@@ -2,7 +2,7 @@
 proposal_id: "catalyst-demo"
 state: PROVED
 witness: independent
-candidate: "a66b7bd @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)"
+candidate: "a3ac3ee @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)"
 ---
 
 # Proposal: Per-Company Theses and Two-Verdict Catalysts
