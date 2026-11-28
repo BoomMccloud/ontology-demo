@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-resolution"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "7941deb @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
 ---
@@ -116,6 +116,57 @@ Candidate: `8ecb255 @ .claude/worktrees/merge-catalysts (branch proposal/catalys
 - None. The requester settled the one decision on 2026-11-28: `ingest --force` skips notes already ingested, so it only re-reads files the log has not fully ingested, and extraction fixes apply to new notes only.
 
 ## Proof
+
+Candidate: `f960761 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`. Its code tree equals the Build commit `00e955e`. The amended witness `tests/test_catalyst_resolution.py` is uncommitted (` M`). No `src/` or ledger change.
+
+**Protected witness**
+- Catalyst-resolution claim as built (suggest, accept, verdicts, status move, window pass, dated history, evidence counted once) — `tests/test_catalyst_resolution.py` / `test_news_suggests_catalyst_links_and_accepted_ones_set_verdicts_move_status_and_keep_a_history`, `test_ingestion_and_consensus_are_unchanged_when_suggesting_fails_or_has_nothing_to_ask[suggestion call fails|no open catalyst]`, `test_merging_or_deleting_a_linked_event_keeps_claim_links_consistent`
+  - Defect and boundary: these were proven RED before the first Build on blob `07949916f70798ed6398969b5d17af92f0712381`. The boundary is the worker, the LLM, the `claim_*` rows, the thesis context, and `GET /thesis/{id}`.
+  - Assertion: unchanged. All four keep every original assertion. The only edits to shared helpers are additive: `_NewsLLM.extract_calls`, and the `NOTE_3` and `NOTE_4` scripts. Proves the guardrail "the existing catalyst-resolution witnesses stay green unchanged", including the refused raw delete of a linked event. Limit: as recorded in the first Proof.
+- Edited note keeps its facts — `tests/test_catalyst_resolution.py` / `test_an_ingested_note_keeps_its_facts_and_claim_links_when_its_file_changes`
+  - Defect and boundary: processing a changed note clears and re-extracts its events, which `claim_links.event_id` points at. The `process` job then retries forever on a foreign-key failure. The boundary is the note file on disk, the worker's `process` job and scan, the ingestion log, the claim rows, and the note reader.
+  - Assertion: the setup is one accepted link and one pending suggestion on the note's events. After the file is edited, the new `process` job succeeds and a scan runs. The note is extracted only once. Its event IDs, every `claim_links` row, the pending suggestions, the verdicts, and the catalyst `event_id`s are all unchanged. `get_note_state` shows `disk_state == "changed"` with the original `content_hash` and `doc_id`. `has_changes` is False, and no job is left unfinished. `GET /catalog?file=nvda_1.md` returns 200 with `data-note-state="changed"` and the entity. A new unrelated note then ingests with `disk_state == "current"`, and its reader page shows neither marker. Proves the edit half of the primary claim and the new-note guardrail. Limit: it does not check the reader's wording, the locales, the catalog list view, or the correction refusal message.
+- Deleted note keeps its facts — `tests/test_catalyst_resolution.py` / `test_an_ingested_note_keeps_its_facts_and_claim_links_when_its_file_is_deleted`
+  - Defect and boundary: the scan's removal step deletes a vanished note's events, fails on the claim foreign key, and blocks every later scan. The boundary is the file system, the scan `ingest` job, the ingestion log, the claim rows, and the note reader.
+  - Assertion: after the file is deleted, the scan leaves no unfinished job. Events, links, suggestions and verdicts are unchanged. The log keeps `doc_id` with `disk_state == "missing"`, and `has_changes` is False. The reader returns 200 with `data-note-state="missing"`. A later note ingests through a scan. The pending suggestion on the deleted note's event can still be accepted and grades the catalyst `followed`. Proves the delete half of the primary claim. Limit: same as the edit test.
+- `ingest --force` and moved notes — `tests/test_catalyst_resolution.py` / `test_ingest_force_skips_ingested_notes_and_new_and_moved_notes_behave_as_before`
+  - Defect and boundary: `ingest --force` re-extracts every ingested note. The boundary is the operator `ingest` job, the pipeline `run`, and the ingestion log.
+  - Assertion: an `ingest` operator job with `force: True` succeeds. `seed.md` and the processed note are each extracted only once, while a not-yet-ingested note is extracted once. The processed note's event IDs are unchanged. A moved note (same content, new path) is relinked: the old path has no log entry, the new path keeps its `doc_id` with `disk_state == "current"`, there is no re-extraction, `has_changes` is False, and no job is left unfinished. Proves the `--force` decision and the moved-note guardrail. Limit: it does not check the CLI help text, and it does not cover a note whose earlier processing never completed.
+- Interface fixed in the module docstring:
+  - `get_note_state(file)` and each `get_ingestion_log()` row carry `"disk_state"`: `"current"`, `"changed"` or `"missing"`. The recorded `content_hash` and `doc_id` stay.
+  - A `process` job for a changed note, and a scan over a changed or deleted note, record that state, succeed, and neither re-extract nor remove the note.
+  - `services.notes.has_changes` stops reporting a note once its state is recorded.
+  - An `ingest` job with `force` re-reads only notes that are not fully ingested.
+  - A moved note keeps its `doc_id` at the new path with `"current"`.
+  - `GET /catalog?file=<rel>` carries `data-note-state="changed"`, or renders a missing note at 200 with `data-note-state="missing"`. A current note carries neither.
+- Protected paths: `tests/test_catalyst_resolution.py`.
+- Protected revision: git blob `27cf3faca1e8501b80418e926c395401c29eaef9` (`git hash-object tests/test_catalyst_resolution.py`) on top of `f960761`. This replaces `07949916f70798ed6398969b5d17af92f0712381`.
+
+**Red evidence**
+- `uv run pytest tests/test_catalyst_resolution.py -v` gives 3 failed and 4 passed, with no errors. Each failure is the missing behavior:
+  - File changes: the edited note's `process` job is `queued`, not `succeeded`. The worker logs "attempt 1 failed: FOREIGN KEY constraint failed", which is the R1 defect.
+  - File deleted: `_unfinished_jobs == [('ingest', 'queued', 'FOREIGN KEY constraint failed')]`, so the scan is blocked by the removal of the linked note.
+  - Force: "ingest --force never re-extracts a fully ingested note". The extract calls were `['seed.md', 'nvda_1.md', 'nvda_1.md', 'nvda_2.md', 'seed.md']`.
+  - The 4 existing witnesses pass on the Build.
+  - Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/logs/catalyst-resolution-red-r1.log`.
+- In each new test, the assertions after its first failing line did not run on this candidate, so they were not observed RED. That covers `disk_state`, `has_changes`, the reader markers, later notes, the moved note, and the accept after delete. Build must make the whole file GREEN without editing it.
+- The note-immutability claim has no proof until this command is observed RED. That is recorded above.
+
+**Supporting test plan**
+- `tests/test_pipeline.py` tests that the "Invariants changed" override. Build rewrites each one to the immutable rule, keeping its other assertions:
+  - `test_pipeline_ingest_idempotent_edit_delete_and_resolution`: an edit at `:476`/`:489` re-extracts, and a delete at `:501` removes artifacts.
+  - `test_pipeline_sets_edge_basis_by_code_not_by_llm`: an edit at `:1745` expects `files_processed == 1` and a SUPERSEDES consensus.
+  - `test_reingesting_one_note_clears_only_its_own_pending_edges`: an edit at `:1994` re-extracts.
+  - `test_registry_person_identity_correction_survives_matching_extraction`: an edit at `:2191` then `process_note` re-extracts.
+  - `test_reingest_never_sets_or_changes_person_accuracy`: an edit at `:2402` re-extracts.
+  - Build should also check `test_selected_note_cannot_replace_a_newer_batch_extraction` and `test_apply_note_correction_writes_reviewed_person_and_edges_and_queues_consensus`. The second edits at `:2525` and expects a `NoteConflictError`, which the immutable rule keeps with the changed-note message.
+- Outside `tests/test_pipeline.py`, `tests/test_db.py::test_moves_handle_root_folder_ambiguity_reused_paths_and_force` also asserts "--force reads and re-extracts everything" (`:986-988`), so Build must rewrite it to the skip rule.
+- A note whose earlier processing never completed still ingests → Build: `tests/test_pipeline.py::test_pipeline_mid_note_failure_leaves_no_rows_and_rerun_yields_one_copy` stays green unchanged, plus one case with `entities_recorded` unset. Catches the immutable skip swallowing an unfinished note.
+- A correction on a changed note refuses with the changed-note message → Build: `tests/test_web_notes.py` or `tests/test_pipeline.py`. Catches a silent refusal.
+- `repair` orphan cleanup leaves changed and missing notes' artifacts alone → Build: `tests/test_repair.py`. Catches repair deleting a missing note's facts.
+- Reader and catalog locale keys in six languages → Build: `tests/test_i18n.py`.
+- The `--force` CLI help text → Build: a CLI help assertion in `tests/test_worker.py` or `tests/test_db.py`.
+- From the first Proof: the mutation cases per kind (`tests/test_ontology_mutations.py`), `_DECLARED_KINDS` (`tests/test_worker.py`), `claim_links` and `claim_history` DDL (`tests/test_db.py`), and router fallback (`tests/test_llm_router.py`) stay Build-owned.
 
 ## Build
 

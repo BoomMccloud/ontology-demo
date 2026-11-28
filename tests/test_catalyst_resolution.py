@@ -41,6 +41,22 @@ Interface these witnesses fix (in addition to tests/test_claims.py's):
     `data-claim-kind="claim.link.accept"` and `data-claim-kind="claim.link.reject"` controls.
   - Table `claim_links` holds every link with an `event_id` column referencing `nodes`; merging an
     event node repoints it, and deleting a linked event node is refused.
+
+Ingested notes are final (Proposal amendment after Audit R1):
+  - `OntologyDB.get_note_state(file)` and each `get_ingestion_log()` row carry `"disk_state"`:
+    `"current"` (the file on disk matches the recorded extraction), `"changed"` (the file's content
+    differs; the recorded `content_hash`, `doc_id` and extraction stay), or `"missing"` (the file is
+    gone; the log entry and every artifact stay). A `process` job for a changed note and a notes scan
+    over a changed or deleted note record that state, succeed, and never re-extract or remove it.
+    Once recorded, `services.notes.has_changes(data_dir, log)` no longer reports the note, so scans
+    don't loop.
+  - The `ingest` operator job with `{"force": True}` (`ingest --force`) re-reads only notes the log
+    has not fully ingested: a fully ingested note is never extracted again; a new note ingests.
+  - A moved note (same content at a new path) is relinked: its log entry moves to the new path
+    with the same `doc_id`, `disk_state` `"current"`, no extraction.
+  - The note reader, `GET /catalog?file=<rel_path>`, carries `data-note-state="changed"` for a changed
+    note (still listing its recorded entities) and renders a missing note with status 200 and
+    `data-note-state="missing"`; a current note carries neither marker.
 """
 
 from __future__ import annotations
@@ -70,6 +86,7 @@ from stock_ontology.models import (
     Node,
 )
 from stock_ontology.services.errors import ServiceError
+from stock_ontology.services.notes import has_changes
 from stock_ontology.services.processing import ProcessingService, process_job_id
 from stock_ontology.web import create_app
 from stock_ontology.worker import Worker
@@ -101,9 +118,15 @@ E_RIVAL = "Rival accelerator posts Rubin-level inference cost"
 E_OFFICE = "NVIDIA opens a Taipei design office"
 E_SHIP_AGAIN = "Report: hyperscalers confirm Rubin rack deliveries"
 E_PRICE = "NVIDIA trims Rubin list prices"
+NOTE_3 = "nvda_3.md"
+NOTE_4 = "nvda_4.md"
+E_NEW = "NVIDIA hosts a Rubin developer day"
+E_LATEST = "NVIDIA publishes Rubin benchmark results"
 EVENTS = {
     NOTE_1: [(E_SHIP, "2026-11-20"), (E_CAPEX, "2026-11-22"), (E_RIVAL, "2026-11-23"), (E_OFFICE, "2026-11-24")],
     NOTE_2: [(E_SHIP_AGAIN, "2026-11-25"), (E_PRICE, "2026-11-26")],
+    NOTE_3: [(E_NEW, "2026-11-27")],
+    NOTE_4: [(E_LATEST, "2026-11-28")],
 }
 R_SHIP = "Rubin racks shipping is the watched event."
 R_CAPEX = "Raised capex guidance is the expected outcome."
@@ -146,6 +169,7 @@ class _NewsLLM:
         self.suggest_calls: list[dict[str, Any]] = []
         self.consensus_calls: list[str] = []
         self.event_ids: dict[str, str] = {}
+        self.extract_calls: list[str] = []
 
     def format_chain_summary(self) -> str:
         return "fake"
@@ -158,6 +182,7 @@ class _NewsLLM:
 
     def extract_document(self, *, source_meta: dict[str, Any], **_: Any) -> ExtractionResult:
         name = Path(str(source_meta["file_path"])).name
+        self.extract_calls.append(name)
         if name == SEED:
             return ExtractionResult(
                 entities=[ExtractedEntity(temp_id="e_nvda", name=NVDA, summary="GPU maker.", aliases=["NVDA"],
@@ -508,3 +533,160 @@ def test_merging_or_deleting_a_linked_event_keeps_claim_links_consistent(tmp_pat
     pending = _suggestions(desk.context(bull))
     assert {(key[0], key[2]) for key in pending} >= {(ship, "followed")}
     assert all(s.event_id != office for s in pending.values())
+
+
+# --- Ingested notes are final (Proposal amendment after Audit R1)
+
+
+def _note_events(desk: _Desk, note: str) -> dict[str, list[str]]:
+    """Every event node named in the note's script, by name, with the IDs stored under that name."""
+    with desk.read() as db:
+        return {name: sorted(str(r[0]) for r in db.conn.execute(
+            "SELECT id FROM nodes WHERE node_type = 'event' AND name = ?", (name,)))
+            for name, _day in EVENTS[note]}
+
+
+def _claim_state(desk: _Desk, thesis_id: str) -> tuple[Any, ...]:
+    ctx = desk.context(thesis_id)
+    with desk.read() as db:
+        links = sorted(tuple(r) for r in db.conn.execute("SELECT * FROM claim_links"))
+        linked = sorted((str(c["id"]), c["event_id"]) for c in db.claims.get_thesis(thesis_id)["catalysts"])
+    return _verdicts(ctx), {k: v.id for k, v in _suggestions(ctx).items()}, links, linked
+
+
+def _note_state(desk: _Desk, note: str) -> dict[str, Any]:
+    with desk.read() as db:
+        state = db.get_note_state(note)
+        log = db.get_ingestion_log()
+    assert state is not None, f"{note} keeps its ingestion log entry"
+    assert log[note].get("disk_state") == state.get("disk_state")
+    return {**state, "has_changes": has_changes(desk.settings.data_dir, log)}
+
+
+def _unfinished_jobs(desk: _Desk) -> list[tuple[str, str, str]]:
+    with desk.read() as db:
+        return [(str(r[0]), str(r[1]), str(r[2] or "")) for r in db.conn.execute(
+            "SELECT kind, state, error FROM jobs WHERE state != 'succeeded'")]
+
+
+def _reader(client: TestClient, note: str) -> tuple[int, str]:
+    response = client.get("/catalog", params={"file": note})
+    return response.status_code, html.unescape(response.text)
+
+
+def _linked_note(tmp_path: Path) -> tuple[_Desk, str, str, dict[str, list[str]], tuple[Any, ...], dict[str, Any], TestClient]:
+    """A processed NOTE_1 with one accepted link and one pending suggestion on its events."""
+    desk = _Desk(tmp_path, _NewsLLM())
+    bull = desk.thesis(NVDA, "Rubin extends NVIDIA's lead.")
+    ship = desk.catalyst(bull, SHIP)
+    desk.catalyst(bull, LATER)
+    first = desk.process(NOTE_1)
+    assert first["state"] == "succeeded", first
+    desk.claim("claim.link.accept", {"link_id": _suggestions(desk.context(bull))[(ship, E_SHIP, "occurred")].id})
+    assert (ship, E_CAPEX, "followed") in _suggestions(desk.context(bull)), "a suggestion stays pending"
+    events = _note_events(desk, NOTE_1)
+    assert all(len(ids) == 1 for ids in events.values()), events
+    claims = _claim_state(desk, bull)
+    with desk.read() as db:
+        recorded = db.get_note_state(NOTE_1)
+    assert recorded is not None
+    client = TestClient(create_app(desk.settings, llm=desk.llm, agent_model=FakeWebLLM().model, note_actions=True))
+    return desk, bull, ship, events, claims, recorded, client
+
+
+def test_an_ingested_note_keeps_its_facts_and_claim_links_when_its_file_changes(tmp_path: Path) -> None:
+    desk, bull, ship, events, claims, recorded, client = _linked_note(tmp_path)
+
+    # The file changes on disk: Process and a scan keep the original facts and flag the note.
+    (desk.settings.data_dir / NOTE_1).write_text("# nvda_1.md\n\nRubin news, rewritten.\n", encoding="utf-8")
+    desk.clock.advance(minutes=1)
+    edited = desk.jobs.request_processing(NOTE_1)
+    desk.drain()
+    status = desk.jobs.get_status(edited.job_id)
+    assert status["state"] == "succeeded", status
+    desk.worker().run_once()
+    assert desk.llm.extract_calls.count(NOTE_1) == 1, "an ingested note is never extracted again"
+    assert _note_events(desk, NOTE_1) == events
+    assert _claim_state(desk, bull) == claims, "links, suggestions and verdicts survive the edit"
+    state = _note_state(desk, NOTE_1)
+    assert (state["disk_state"], state["content_hash"], state["doc_id"]) == (
+        "changed", recorded["content_hash"], recorded["doc_id"],
+    )
+    assert state["has_changes"] is False, "a recorded changed note does not keep the scan busy"
+    assert _unfinished_jobs(desk) == []
+    status_code, page = _reader(client, NOTE_1)
+    assert status_code == 200 and 'data-note-state="changed"' in page and NVDA in page
+
+    # A new unrelated note still ingests.
+    (desk.settings.data_dir / NOTE_3).write_text("# nvda_3.md\n\nDeveloper day.\n", encoding="utf-8")
+    desk.clock.advance(minutes=1)
+    desk.worker().run_once()
+    assert len(_note_events(desk, NOTE_3)[E_NEW]) == 1
+    assert _note_state(desk, NOTE_3)["disk_state"] == "current"
+    status_code, page = _reader(client, NOTE_3)
+    assert status_code == 200 and 'data-note-state="changed"' not in page and 'data-note-state="missing"' not in page
+
+
+def test_an_ingested_note_keeps_its_facts_and_claim_links_when_its_file_is_deleted(tmp_path: Path) -> None:
+    desk, bull, ship, events, claims, recorded, client = _linked_note(tmp_path)
+
+    # The file is deleted: its facts stay, the note is recorded missing, and later notes ingest.
+    (desk.settings.data_dir / NOTE_1).unlink()
+    desk.clock.advance(minutes=1)
+    desk.worker().run_once()
+    assert _unfinished_jobs(desk) == [], "a deleted linked note fails no job and blocks no scan"
+    assert _note_events(desk, NOTE_1) == events
+    assert _claim_state(desk, bull) == claims, "links, suggestions and verdicts survive the delete"
+    state = _note_state(desk, NOTE_1)
+    assert (state["disk_state"], state["doc_id"]) == ("missing", recorded["doc_id"])
+    assert state["has_changes"] is False, "a recorded missing note does not keep the scan busy"
+    status_code, page = _reader(client, NOTE_1)
+    assert status_code == 200 and 'data-note-state="missing"' in page
+
+    (desk.settings.data_dir / NOTE_4).write_text("# nvda_4.md\n\nBenchmarks.\n", encoding="utf-8")
+    desk.clock.advance(minutes=1)
+    desk.worker().run_once()
+    assert len(_note_events(desk, NOTE_4)[E_LATEST]) == 1
+    assert _unfinished_jobs(desk) == []
+
+    # The pending suggestion on the deleted note's event is still usable.
+    desk.claim("claim.link.accept", {"link_id": claims[1][(ship, E_CAPEX, "followed")]})
+    assert _verdicts(desk.context(bull))[ship] == ("occurred", "followed")
+
+
+def test_ingest_force_skips_ingested_notes_and_new_and_moved_notes_behave_as_before(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path, _NewsLLM())
+    bull = desk.thesis(NVDA, "Rubin extends NVIDIA's lead.")
+    desk.catalyst(bull, SHIP)
+    assert desk.process(NOTE_1)["state"] == "succeeded"
+    events = _note_events(desk, NOTE_1)
+    (desk.settings.data_dir / NOTE_2).write_text("# nvda_2.md\n\nMore Rubin news.\n", encoding="utf-8")
+
+    desk.clock.advance(minutes=1)
+    ref = desk.jobs.submit_operator("ingest", {
+        "force": True, "rebuild_consensus": False, "data_dir": str(desk.settings.data_dir),
+        "registry_path": str(desk.settings.registry_path),
+    })
+    desk.drain()
+    status = desk.jobs.get_status(ref.job_id)
+    assert status["state"] == "succeeded", status
+    assert desk.llm.extract_calls.count(SEED) == 1 and desk.llm.extract_calls.count(NOTE_1) == 1, (
+        "ingest --force never re-extracts a fully ingested note", desk.llm.extract_calls,
+    )
+    assert desk.llm.extract_calls.count(NOTE_2) == 1, "a new note still ingests under --force"
+    assert _note_events(desk, NOTE_1) == events
+    assert _note_state(desk, NOTE_2)["disk_state"] == "current"
+
+    # A moved note is relinked: same doc, new path, not changed, missing, or re-extracted.
+    doc_id = _note_state(desk, NOTE_2)["doc_id"]
+    moved = "moved/" + NOTE_2
+    (desk.settings.data_dir / "moved").mkdir()
+    (desk.settings.data_dir / NOTE_2).rename(desk.settings.data_dir / moved)
+    desk.clock.advance(minutes=1)
+    desk.worker().run_once()
+    with desk.read() as db:
+        assert db.get_note_state(NOTE_2) is None, "the old path is not left behind as a missing note"
+    state = _note_state(desk, moved)
+    assert (state["doc_id"], state["disk_state"], state["has_changes"]) == (doc_id, "current", False)
+    assert desk.llm.extract_calls.count(NOTE_2) == 1
+    assert _unfinished_jobs(desk) == []
