@@ -2,7 +2,7 @@
 proposal_id: "catalyst-resolution"
 state: PROVED
 witness: independent
-candidate: "62ebebd @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
+candidate: "fe11970 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
 ---
 
 # Proposal: Theme Catalysts Phase 2, Resolve Catalysts From News
