@@ -209,6 +209,14 @@ class ExtractedEvent(BaseModel):
         default=None,
         description="ISO date YYYY-MM-DD when the event occurred or is expected.",
     )
+    period_start: str | None = Field(
+        default=None,
+        description="ISO date YYYY-MM-DD the reported fiscal period begins. Set on earnings events.",
+    )
+    period_end: str | None = Field(
+        default=None,
+        description="ISO date YYYY-MM-DD the reported fiscal period ends. Set on earnings events.",
+    )
     status: CoercedEventStatus = Field(
         default="occurred",
         description=f"Status: {_choices(EVENT_STATUS.members)}.",

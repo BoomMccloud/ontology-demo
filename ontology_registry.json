@@ -499,6 +499,14 @@
         "event_date": {
           "kind": "date",
           "required": false
+        },
+        "period_start": {
+          "kind": "date",
+          "required": false
+        },
+        "period_end": {
+          "kind": "date",
+          "required": false
         }
       },
       "view": {
