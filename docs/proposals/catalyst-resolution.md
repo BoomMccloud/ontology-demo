@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-resolution"
-state: PROPOSAL
+state: FRAMED
 witness: independent
 candidate: "00e955e @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
 ---
@@ -62,6 +62,56 @@ None. The requester settled them on 2026-11-28:
 5. Notes (2026-11-28, after Audit R1): every ingested note is immutable, and a deleted note keeps its facts, flagged missing.
 
 ## Frame
+
+Candidate: `8ecb255 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`; code tree identical to the Build commit `00e955e`, which this rerun extends rather than discards.
+
+### Verified reality
+- `uv run pytest -q` at the candidate — 682 passed, including the Build's protected witness `tests/test_catalyst_resolution.py` (blob `07949916f70798ed6398969b5d17af92f0712381`), 4 passed; limit: no test changes or removes a note whose events carry claim links.
+- Audit R1 probe `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/probe/test_probe_reprocess.py` — proves an edited linked note's `process` job retries forever on "FOREIGN KEY constraint failed" and a deleted one blocks every later scan.
+- `src/stock_ontology/pipeline.py` — a note's events are deleted in exactly three paths: `_clear_prior_artifacts` (`:511`) before re-extracting a changed note, from `process_note` (`:829`, which re-extracts when the hash differs or `entities_recorded` is unset) and `run` (`:1021`, step 4, when the hash differs or `force`); the step-3 removal loop (`:1075`) for files gone from disk; and `repair.py:119` orphan cleanup for artifacts with no ingestion log entry. Corrections (`_correct_note`) never delete events.
+- `pipeline.py::_current_note_doc` — corrections already refuse with `NoteConflictError` when the file's hash no longer matches the recorded one; limit: that refusal is silent about why.
+- `services/notes.py::save_pasted_note` — the app already never overwrites a note; edits happen to files on disk.
+- `services/notes.py::has_changes` and `scan_notes` — the scan treats a changed or missing file as work to do, so it would keep queueing scans for an immutable changed note unless told otherwise.
+- `src/stock_ontology/cli.py:157` `ingest --force` — "Re-ingest all files even if unchanged", which replaces every note's events.
+
+### Final primary claim
+- The catalyst-resolution claim as built (suggest, accept, verdicts, status move, window pass, dated history, evidence counted once), plus: once a note is processed, its facts are final. If its file changes on disk, the worker keeps the original events, views and edges, records the note as changed, and does not re-extract it; if its file is deleted, its facts stay and the note is recorded as missing. Neither case fails a job, blocks a later scan, or breaks a claim link, and the note reader says the note changed or is missing and that a change should be saved as a new note.
+
+### Routing
+- Witness: `independent`
+- Why: it changes when ingestion replaces stored facts, the core note lifecycle, and protects claim records that point at them.
+- Human-owned irreversible action: pushing `main` and deploying.
+
+### Decisive witness
+- Layer: worker-backed integration with a fake LLM, as the existing witness does.
+- Permanent owner: `tests/test_catalyst_resolution.py` (Proof amends it), with ingestion rules in `tests/test_pipeline.py`.
+- Witness: with a pending suggestion and an accepted link on a note's events, editing the note's file and running `process` and a scan leaves its events, links and verdicts unchanged, records the note as changed, and lets a new unrelated note ingest; deleting the file leaves them unchanged, records it missing, and lets later notes ingest; the note reader page shows each state.
+
+### Guardrail claims
+- A new note, and a note whose earlier processing never completed (`entities_recorded` unset or no log entry), still ingests normally.
+- A moved note (same content, new path) is still relinked, not treated as changed or missing.
+- The existing catalyst-resolution witnesses stay green unchanged, including the refused raw delete of a linked event.
+
+### Supporting obligations
+- An ingestion-log state for changed and missing notes, set by `process_note` and `run`, which skip re-extraction and removal for them; `has_changes` stops reporting them so scans don't loop.
+- The note reader and catalog show the state, with locale keys in six languages.
+- Corrections on a changed note keep refusing, now with the changed-note message.
+- `repair` orphan cleanup is unaffected: changed and missing notes keep their log entries, so their artifacts are not orphans.
+- Docs: README ingestion constraints, `docs/architecture/pipeline.md`.
+
+### Allowed scope
+- Reuse: the ingestion log (`get_note_state`, `update_ingestion_stat`), `process_note`, `run`, `has_changes`, the note reader's `NoteDetail`, and the Build already on the branch.
+- Cheaper alternative: drop pending suggestions and snapshot accepted links when events are replaced; rejected because the requester chose immutable notes instead.
+- Include: the pipeline, notes service, note reader view and template, locales, tests and docs above, on top of the existing Build.
+- Exclude/protect: the claim graph behavior already built and witnessed; extraction prompts and consensus synthesis; `save_pasted_note`; the prototype and `.demo/`.
+
+### Invariants changed
+- `README.md` "Write every note's rows inside one `OntologyDB.transaction()` that first clears that note's prior artifacts" and "Take a note's `doc_id` from its ingestion log entry" — today: a changed note's artifacts are cleared and rewritten; after: an ingested note is never re-extracted; the clear-then-write rule applies only to its first complete processing.
+- `README.md` "Treat an extraction as current only when its source hash matches" — today: a hash mismatch means the extraction is stale and Process re-extracts; after: a hash mismatch marks the note changed, and its recorded extraction stays the current one.
+- `tests/test_pipeline.py` tests that re-extract an edited note or remove a deleted note's artifacts (to be listed by Proof) — today: edits re-extract and deletions remove; after: both keep the original facts.
+
+### Decisions required
+- 1. What does `ingest --force` do to an already-ingested note? It re-extracts unchanged text, which replaces the note's events the same way an edit does. Options: (a) force skips ingested notes entirely, so extraction fixes apply only to new notes; (b) force re-extracts only notes whose events have no claim links; (c) force is removed.
 
 ## Proof
 
