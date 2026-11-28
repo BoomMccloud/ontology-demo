@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-demo"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "a66b7bd @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)"
 ---
@@ -111,6 +111,51 @@ Candidate: `a66b7bd @ .claude/worktrees/merge-catalysts (branch proposal/catalys
 - None. The requester settled the one decision on 2026-11-28: a company can have several theses under the same theme, such as a bull and a bear hunch. There is no uniqueness rule on theme and company, a merge of two companies just repoints their theses, and the theme page lists each thesis with its own status.
 
 ## Proof
+
+Candidate: `554c203 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo); code tree identical to a66b7bd, plus the uncommitted witness file below`
+
+**Protected witness**
+- Primary claim (per-company theses with catalysts, shown on all three pages): `tests/test_claims.py` / `test_analyst_records_per_company_theses_with_catalysts_and_teammates_see_them_everywhere`
+  - Defect and boundary: `claim.thesis.add` takes no companies and stores one company-less thesis per theme. There is no catalyst job kind, no polarity, outcome or verdicts, and membership kinds still exist. Boundary: `ProcessingService.submit_claim` → `Worker.run_once` → stored `claim_*` rows → read-only view contexts and `GET /thesis`, `/theme`, `/entity` pages.
+  - Assertion: one `claim.thesis.add` with `company_ids: [ent_nvda, ent_tsmc]` returns two `thesis_ids`, each with its own `company_id` and status. A second thesis for the same company under the same theme is allowed. `claim.thesis.edit` sets `in` with a reason and `out` with a reason. `claim.catalyst.add` with support and detract attaches catalysts only to the named thesis, and the shared-wording sibling gets none. The thesis, theme and company contexts each show company, status, and every catalyst's event, by_date, polarity, outcome, reason, `occurred == "open"` and `followed == "open"`. The pages render the statement, company name, events, outcomes and `/thesis/{id}` links, and the company page shows only its own theses.
+  - Refusals checked: these 13 writes are refused as `invalid` and change no shown value.
+    - A catalyst with no `thesis_id`, or with an unknown one.
+    - A catalyst with an empty outcome, polarity `neutral`, or a non-ISO `by_date`.
+    - A catalyst add or edit that sets `occurred` or `followed` to anything but `open`.
+    - Empty `company_ids`, or `company_ids` that include a non-company id (no thesis is created for the valid company).
+    - Thesis status `out` with no reason.
+    - Any `claim.membership.add`.
+  - It also checks that catalyst edit and remove, and thesis remove, update every page. Removing a thesis cascades its catalysts, and `suggested` comes back once no thesis on the theme names the company. `nodes`, `edges` and `pending_edges` are byte-identical before and after, which covers guardrail 1.
+  - Proves the primary claim and guardrail 1. Limit: no browser run, no `claims.js` or form rendering, no non-English locales, and HTML checks are substring checks.
+- Guardrail 2 (merge and delete): `tests/test_claims.py` / `test_merging_companies_or_themes_moves_their_theses_and_catalysts_to_the_survivor`
+  - Defect and boundary: `ClaimStore.repoint_node` repoints memberships, not per-company theses. Boundary: `OntologyDB.merge_node_into` → `claim_*` rows → read-only views.
+  - Assertion: deleting a company a thesis points at raises `sqlite3.IntegrityError`. After merging `ent_nvda` into `ent_nvda_corp`, both theses (loser's and survivor's, same theme and wording) survive with `company_id = ent_nvda_corp`, and the loser's catalyst stays on its thesis. After merging `thm_power_dup` into `thm_power`, its thesis moves to the survivor theme. The survivor's company page lists both theses.
+  - Proves guardrail 2. Limit: covers merges only through `merge_node_into` called directly, not through the registry-apply operator flow.
+- Guardrail 3 (empty Phase 1 tables): `tests/test_claims.py` / `test_opening_a_phase_1_database_with_empty_claim_tables_gives_the_new_shape`
+  - Defect and boundary: schema creation is `CREATE TABLE IF NOT EXISTS`, so an existing Phase 1 database keeps the old shape. Boundary: writable `OntologyDB` open on a stored database.
+  - Assertion: a writable open of a database holding the verbatim Phase 1 DDL with 0 rows drops `claim_memberships` and `claim_predictions`. `claim_theses` then has `company_id`, `status` and `reason`, and `claim_catalysts` has `thesis_id`, `polarity`, `reason`, `outcome`, `occurred`, `event_id` and `followed`. A thesis job then succeeds.
+  - Limit: does not check the CHECK constraints or the read-only open of an old database.
+- Guardrail 3 (Phase 1 tables with rows): `tests/test_claims.py` / `test_opening_a_phase_1_database_whose_claim_tables_hold_rows_refuses_and_keeps_them`
+  - Same defect and boundary as above.
+  - Assertion: a writable open of a Phase 1 database holding a thesis and a membership raises an exception whose message mentions "claim". Raw `sqlite3` then still reads both rows unchanged.
+  - Limit: the exception type is left to Build, and how clear the message reads is checked only by the word "claim".
+- Protected paths: `tests/test_claims.py`.
+- Protected revision: uncommitted working-tree file on `554c203`, git blob `1680f47a11eb222b8c3bea642717a67da55f1623`, sha256 `e7a8df96ab8f9328d4d81ac9d8dc397729cbab786cc18da5fb50b1000367d652`. The orchestrator should commit it as the proof revision before Build.
+
+**Red evidence**
+- `uv run pytest tests/test_claims.py -v` → 4 failed in 1.63s. Each failure comes from missing behavior:
+  - Primary witness: `KeyError: 'thesis_ids'`. The current `claim.thesis.add` succeeds but ignores `company_ids` and returns only `thesis_id`.
+  - Merge witness: the same `KeyError: 'thesis_ids'`.
+  - Empty-tables witness: `AssertionError: the Phase 1-only tables are gone`, because `claim_memberships` and `claim_predictions` remain.
+  - Rows witness: `Failed: DID NOT RAISE Exception`.
+  - Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/catalyst-demo-prove-red.log`. `uv run ruff check tests/test_claims.py` passes.
+- The primary claim and the guardrail claims have no proof until this command is observed RED. It was observed RED on the candidate above.
+
+**Supporting test plan**
+- Schema CHECKs (`followed` leaves `open` only when `occurred = 'occurred'`, and `event_id` is set exactly when occurred), status and polarity enums, cascade from thesis to catalysts → Build: `tests/test_db.py`. Catches a schema that accepts an inconsistent verdict pair written outside the job path. It replaces `test_one_membership_per_company_and_thesis_and_many_predictions_per_catalyst` and the membership-shaped round-trip and merge tests.
+- One good and one bad mutation case per new kind (`claim.thesis.add|edit|remove`, `claim.catalyst.add|edit|remove`) and removal of the `claim.membership.*` cases → Build: `tests/test_ontology_mutations.py`. Catches a kind that writes ontology rows or accepts a malformed payload.
+- `JOB_KINDS`, `Worker._executors` and `_DECLARED_KINDS` list exactly the new claim kinds → Build: `tests/test_worker.py` (lines 1180-1260 and `_DECLARED_KINDS`). Catches a declared kind with no executor, or a leftover membership kind.
+- Thesis, theme and company pages render catalyst polarity and verdict labels in every language → Build: `tests/test_i18n.py:306`. Catches missing locale keys for the new fields.
 
 ## Build
 
