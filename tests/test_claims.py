@@ -37,6 +37,7 @@ Interface these witnesses fix:
 
 from __future__ import annotations
 
+import html
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -208,10 +209,11 @@ def test_analyst_records_per_company_theses_with_catalysts_and_teammates_see_the
     client = TestClient(create_app(settings, llm=llm, agent_model=llm.model))
     page = client.get(f"/thesis/{nvda_bull}")
     assert page.status_code == 200, page.text
+    thesis_page = html.unescape(page.text)
     for text in (BULL, "NVIDIA", SUPPORT[0], SUPPORT[3], DETRACT[0], DETRACT[3]):
-        assert text in page.text, text
-    theme_page = client.get(f"/theme/{THEME}").text
-    entity_page = client.get(f"/entity/{WATCHED}").text
+        assert text in thesis_page, text
+    theme_page = html.unescape(client.get(f"/theme/{THEME}").text)
+    entity_page = html.unescape(client.get(f"/entity/{WATCHED}").text)
     for thesis_id in (nvda_bull, tsmc_bull, nvda_bear):
         assert f'href="/thesis/{thesis_id}"' in theme_page, thesis_id
     for text in (SUPPORT[0], SUPPORT[3]):
@@ -266,7 +268,7 @@ def test_analyst_records_per_company_theses_with_catalysts_and_teammates_see_the
     exposed = {row.company.id: row for row in ctx["theme"]["exposed_companies"]}
     assert exposed[WATCHED].suggested is True, "a stated-exposure company no thesis names is suggested"
     assert client.get(f"/thesis/{nvda_bull}").status_code == 404
-    assert f'href="/thesis/{nvda_bull}"' not in client.get(f"/entity/{WATCHED}").text
+    assert f'href="/thesis/{nvda_bull}"' not in html.unescape(client.get(f"/entity/{WATCHED}").text)
     with OntologyDB(settings.db_path, embedding_dim=DIM, read_only=True) as db:
         left = db.conn.execute("SELECT COUNT(*) FROM claim_catalysts").fetchone()[0]
     assert left == 0, "a removed thesis takes its catalysts with it"
