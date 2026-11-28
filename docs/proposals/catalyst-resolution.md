@@ -2,7 +2,7 @@
 proposal_id: "catalyst-resolution"
 state: FRAMED
 witness: independent
-candidate: "00e955e @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
+candidate: "7941deb @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
 ---
 
 # Proposal: Theme Catalysts Phase 2, Resolve Catalysts From News
