@@ -2,7 +2,7 @@
 
 ## Outcome
 
-An analyst can record a conditional prediction in the claim graph and link it to the thesis, candidate membership, catalyst, and ontology records it concerns. As evidence arrives, the analyst can submit news to `predict` and review an editable diff against a recorded graph baseline. The diff can propose a new entity, a new relationship, or a change to a relationship facet. Saved scenarios retain the author, assumptions, and forecast horizon in the claim graph.
+An analyst can record a conditional prediction in the claim graph and link it to the thesis, catalyst, and ontology records it concerns. As evidence arrives, the analyst can submit news to `predict` and review an editable diff against a recorded graph baseline. The diff can propose a new entity, a new relationship, or a change to a relationship facet. Saved scenarios retain the author, assumptions, and forecast horizon in the claim graph.
 
 ## Benefits
 
@@ -10,11 +10,13 @@ Analysts can turn news into a specific research hypothesis and check which assum
 
 ## Phasing
 
-**Phase 1 establishes the claim graph.** The [Theme Catalysts](theme-catalysts.md#phase-1-establish-the-claim-graph) epic captures analyst-authored theses, candidate companies, catalysts, and predictions linked to existing ontology records.
+**Phase 1 establishes the claim graph.** The [Theme Catalysts](theme-catalysts.md#phase-1-establish-the-claim-graph) epic captures analyst-authored per-company theses and their catalysts, each with one expected outcome, linked to existing ontology records.
 
 **Phase 2 establishes the feedback loop.** Use `predict` to propose an editable diff against a recorded baseline and link it to the relevant claim, catalyst, and evidence. Review proposed live graph changes before applying them, and save conditional diffs as scenarios. As outcomes become observable, revisit the original assumptions and record what the evidence supported or contradicted. Phase 2 can extend this workflow to multiple outcomes with coarse probability estimates and track calibration across resolved forecasts.
 
 ## Probability updates and calibration
+
+**Predictions.** Theme Catalysts keeps one expected outcome on each catalyst. Scenario planning splits the outcome into its own prediction record, so one catalyst can carry several mutually exclusive predictions. Existing catalysts move over one to one.
 
 **Probabilities.** Each prediction can carry a probability. The scenarios for one catalyst are mutually exclusive, and their probabilities sum to 100%. The analyst sets a starting probability when saving the scenario.
 
