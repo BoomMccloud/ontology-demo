@@ -2,7 +2,7 @@
 proposal_id: "catalyst-demo"
 state: FRAMED
 witness: independent
-candidate: "49a5f11 + uncommitted ledger and epic edits @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)"
+candidate: "a66b7bd @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)"
 ---
 
 # Proposal: Per-Company Theses and Two-Verdict Catalysts
@@ -55,7 +55,7 @@ None. The requester settled them on 2026-11-28:
 
 ## Frame
 
-Candidate: `49a5f11 + uncommitted docs/proposals edits @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)`
+Candidate: `a66b7bd @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo); framed on 49a5f11, the code tree is unchanged`
 
 ### Verified reality
 - `uv run pytest -q` at the candidate — proves the suite is green before this change: 653 passed; limit: only the offline suite, no browser run.
