@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-demo"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "6f45adf @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)"
 ---
@@ -238,5 +238,69 @@ Protected witness: `tests/test_claims.py` is unchanged from `279a88b`. `git hash
 - One process gap stays on record: the unit tests were not written test-first (see Unit evidence).
 
 ## Audit
+
+Candidate: `c357131 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)`. The source tree is identical to implementation commit 6f45adf, and c357131 changes only `docs/proposals/catalyst-demo.md`.
+
+Independence: fresh-context. This was a subagent that had not built, framed or proved the candidate. Before auditing it had seen only the orchestrator's prompt (ledger path, candidate identity, worktree) and this repository.
+
+Primary-claim verdict: PROVED
+- Evidence: `tests/test_claims.py::test_analyst_records_per_company_theses_with_catalysts_and_teammates_see_them_everywhere` is unchanged from the Proof revision. `git hash-object tests/test_claims.py` gives `0ff273547a54f96fcacbf2f2772421fb7343ebe3`, which matches `279a88b:tests/test_claims.py` and the Proof's recorded blob, and `git diff --quiet 279a88b c357131 -- tests/test_claims.py` exits 0.
+- RED reproduced independently. `src` at 279a88b is identical to d83e6df. In a scratch worktree at 279a88b, `uv run pytest tests/test_claims.py -q` gave 4 failed, with `KeyError: 'thesis_ids'` twice, `AssertionError: the Phase 1-only tables are gone`, and `Failed: DID NOT RAISE Exception`, the same reasons Proof recorded. The scratch worktree was then removed.
+- GREEN at the candidate: `uv run pytest tests/test_claims.py -v` gave 4 passed.
+- Code inspection agrees with the claim:
+  - `check_claim` requires a non-empty, non-repeating `company_ids` and refuses `occurred` or `followed` set to anything but `open`.
+  - `Worker._apply_claim` checks the theme and every company before `add_theses` writes in one transaction.
+  - The schema CHECKs `(occurred = 'occurred') = (event_id IS NOT NULL)` and `followed = 'open' OR occurred = 'occurred'`.
+- Limit: no browser run of `claims.js` or the forms. HTML checks are substring checks on unescaped text. Non-English rendering is covered only by `tests/test_i18n.py`, which this candidate wrote.
+
+Guardrail verdicts:
+- Claim jobs write no `nodes`, `edges` or `pending_edges` row: PROVED.
+  - Evidence: the primary witness asserts those three tables are unchanged, and it was RED then GREEN as above. `_apply_claim` calls only `db.claims` writes and `_require_node` reads.
+  - Limit: checked only for the job sequence the witness runs.
+- Merges move theses and catalysts, and a referenced node can't be deleted: PROVED.
+  - Evidence: `tests/test_claims.py::test_merging_companies_or_themes_moves_their_theses_and_catalysts_to_the_survivor` is protected, was RED (`KeyError: 'thesis_ids'`) and is now GREEN. `ClaimStore.repoint_node` repoints `theme_id`, `company_id` and catalyst `event_id`.
+  - Limit: covers merges through `merge_node_into` called directly, not through the registry-apply operator flow.
+- Empty Phase 1 tables give the new shape, and Phase 1 tables with rows refuse the writable open and keep the rows: PROVED.
+  - Evidence: `test_opening_a_phase_1_database_with_empty_claim_tables_gives_the_new_shape` and `test_opening_a_phase_1_database_whose_claim_tables_hold_rows_refuses_and_keeps_them` are both protected, were RED, and are now GREEN.
+  - `schema._drop_empty_phase_1_claims` raises `LegacyClaimRowsError` naming the tables that hold rows and drops nothing. `OntologyDB.__init__` closes the connection on that error.
+  - Limit: the witness checks the message only for the word "claim". A read-only open of an old-shape database is not covered.
+
+Scope and duty verdict: scope HELD; duties HELD.
+- Every changed file is in Frame's Include list with two exceptions. `src/stock_ontology/db/storage.py` (connection close on a failed schema init) and `tests/test_web_navigation.py` (fixture INSERT gains `company_id`) are each a few lines. Build records both as human-approved expansions. The approval is recorded in Build's Deviations, not in an amended Frame.
+- The Invariants changed entries were all made:
+  - `README.md:29` is rewritten.
+  - The repoint guard in `docs/architecture/README.md` is renamed to the existing `test_merging_companies_or_themes_moves_their_theses_and_catalysts_to_the_survivor`.
+  - `tests/test_db.py` membership tests are replaced, as Proof's supporting plan names.
+  - `_DECLARED_KINDS` in `tests/test_worker.py` and the claim cases in `tests/test_ontology_mutations.py` are updated.
+- Exclusions hold:
+  - No route, `claims.js` call or store write sets `occurred`, `followed` or `event_id`. The only `event_id` write is the merge repoint.
+  - `partials/section_theses.html` has no entry form.
+  - There is no uniqueness rule on theme and company.
+  - `pipeline.py`, `tests/test_architecture.py` and `docs/prototypes` are untouched (`git diff --stat 279a88b c357131` on those paths is empty).
+- Reuse matches Frame: `ClaimStore`, `check_claim`/`claim_date`, `_apply_claim`, `POST /api/claims`, and `tests/test_claims.py` as owner.
+- The constraint-capture duty is met. `README.md` gains a rule entry for reshaping `claim_*` tables only through `init_schema`'s explicit step, with `**Why:**` and `**Guarded by:**` naming the two Phase 1 tests, both of which exist.
+- Limit: the scope check is by file list and targeted inspection, not a line-by-line review of the templates and locales.
+
+Test homes:
+- `tests/test_db.py`: schema CHECKs, all-or-none `add_theses`, cascade and merge repoint. This is the permanent owner of schema and store behavior, as Proof's supporting plan names.
+- `tests/test_worker.py`: declared kinds and claim refusals. This is the owner of executor and kind registration.
+- `tests/test_ontology_mutations.py`: one good and one bad case for each of the six claim kinds. This is the owner of per-kind mutation cases, as Frame names.
+- `tests/test_i18n.py`: thesis rendering with polarity and verdict labels in six languages. This is the owner of locale coverage.
+- `tests/test_web_navigation.py`: fixture INSERT only. It stays in its existing navigation owner and is human-approved.
+
+Full gates: PASS.
+- `uv run pytest -q`: 665 passed in 25.93s.
+- `uv run pytest tests/test_claims.py -v`: 4 passed.
+- `uv run ruff check src tests`: "All checks passed!".
+- Limit: offline suite only, with no browser or deployed-database run.
+
+Residual risks:
+- The supporting unit tests in `tests/test_db.py`, `tests/test_worker.py`, `tests/test_ontology_mutations.py` and `tests/test_i18n.py` were written after the implementation and never observed RED. Build records this. The decisive claims rest on the protected witness, which was RED.
+- A Phase 1 database that is opened only read-only (web app, CLI reads) before any writable worker open keeps the old shape, and the new views would fail against it. This is not covered by the witness.
+- `claim.thesis.add` accepts only `candidate` or `in`, so `out` is reachable only through edit. This is consistent with the claim but not stated in Frame.
+- Reshaping any deployed database whose Phase 1 tables hold rows, pushing `main`, and deploying stay human-owned.
+
+Recommendation: ACCEPT
+Packet: no further candidate work. The next action is the human's decision on merging, pushing and deploying, which this verdict does not authorize. If re-audit is needed after any change, rerun `uv run pytest tests/test_claims.py -v`, `uv run pytest -q` and `uv run ruff check src tests`, and confirm that `git hash-object tests/test_claims.py` still gives `0ff273547a54f96fcacbf2f2772421fb7343ebe3`.
 
 ## Revisions
