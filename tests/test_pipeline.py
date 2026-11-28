@@ -1830,6 +1830,26 @@ def test_pipeline_regenerates_out_of_vocabulary_subtype_and_wrong_kind_date(tmp_
         assert db.get_metadata("registry_version") == reg.schema_stamp()
 
 
+def test_pipeline_stores_earnings_release_date_and_fiscal_period(tmp_path: Path) -> None:
+    from stock_ontology.registry import load_registry
+
+    data_dir, rel = _kappa_note(tmp_path)
+    earnings = {
+        "event_type": "earnings",
+        "event_date": "2026-10-28",
+        "period_start": "2026-07-01",
+        "period_end": "2026-09-30",
+    }
+    # A period written as a label is not a date, so it regenerates like a bad event_date.
+    llm = _SchemaBreakingFakeLLM([{**earnings, "period_start": "Q3 2026"}, earnings])
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
+        report = IngestionPipeline(db, llm, data_dir, registry=load_registry(SHIPPED_REGISTRY)).run()
+        assert report.errors == []
+        assert llm.extract_calls == [rel, rel]
+        [event] = [n for n in db.list_all_nodes() if n.node_type == "event"]
+        assert {k: event.facets.get(k) for k in earnings} == earnings
+
+
 def test_pipeline_does_not_regenerate_for_non_schema_failures(tmp_path: Path) -> None:
     from stock_ontology.registry import load_registry
 

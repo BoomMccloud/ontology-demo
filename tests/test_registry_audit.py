@@ -18,6 +18,7 @@ from stock_ontology.db import OntologyDB
 from stock_ontology.models import Edge, Node
 from stock_ontology.registry import (
     CompanySpec,
+    FiscalYearEntry,
     create_minimal_registry,
     load_registry,
     normalize_ticker,
@@ -576,7 +577,7 @@ def test_sync_suggestions_idempotent_and_preserves_admin_decisions(tmp_path: Pat
     prod_sug = next(s for s in reg.suggestions.relations if s.name == "PRODUCES")
     prod_sug.status = "rejected"
     prod_sug.reviewer_note = "Too specific; fold into product link."
-    reg.companies.append(CompanySpec(name="AMD", ticker="AMD", sector="Semiconductors"))
+    reg.companies.append(CompanySpec(name="AMD", ticker="AMD", sector="Semiconductors", fiscal_year=[FiscalYearEntry(year_end_month=12)]))
 
     with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as ro_db:
         report2 = run_ontology_audit(ro_db, reg)

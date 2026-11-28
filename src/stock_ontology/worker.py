@@ -32,6 +32,7 @@ from stock_ontology.registry import (
     OntologyRegistry,
     RegistryPublication,
     RegistrySuggestions,
+    fiscal_year_problems,
     load_registry,
     normalize_name_key,
     normalize_ticker,
@@ -728,6 +729,8 @@ class Worker:
                 proposed = load_registry(Path(params["proposal_path"]))
             if proposed.revision() != params["proposed_revision"]:
                 raise ValueError("The proposal changed during review. Preview it again.")  # noqa: TRY003
+            if problems := fiscal_year_problems(proposed):
+                raise ValueError("Every company needs a fiscal year: " + "; ".join(problems))  # noqa: TRY003
             suggestion_path = registry_path.with_suffix(".suggestions.json")
             if not suggestion_path.exists():
                 save_registry_json({"suggestions": current.suggestions.model_dump(mode="json")}, suggestion_path)

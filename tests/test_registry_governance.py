@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from datetime import date
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from stock_ontology.cli import app
@@ -12,9 +15,12 @@ from stock_ontology.db import OntologyDB
 from stock_ontology.models import Edge, Node
 from stock_ontology.registry import (
     CompanySpec,
+    FiscalYearEntry,
     FacetSchemaError,
+    OntologyRegistry,
     RelationSpec,
     create_minimal_registry,
+    fiscal_year_problems,
     load_registry,
     save_registry,
 )
@@ -82,7 +88,7 @@ def test_publish_and_apply_require_separate_interactive_decisions(tmp_path: Path
     initial = load_registry(registry_path)
     proposed = initial.model_copy(deep=True)
     proposed.version += 1
-    proposed.companies.append(CompanySpec(name="AMD", ticker="AMD"))
+    proposed.companies.append(CompanySpec(name="AMD", ticker="AMD", fiscal_year=[FiscalYearEntry(year_end_month=12)]))
     proposed.relations.append(RelationSpec(
         name="COLLABORATES_WITH",
         from_types=["entity:company"],
@@ -197,7 +203,7 @@ def test_registry_service_reads_the_applied_registry_not_the_published_file(tmp_
     assert CliRunner().invoke(app, ["registry-apply", *options], input="y\n").exit_code == 0
     published = applied.model_copy(deep=True)
     published.version += 1
-    published.companies.append(CompanySpec(name="AMD", ticker="AMD"))
+    published.companies.append(CompanySpec(name="AMD", ticker="AMD", fiscal_year=[FiscalYearEntry(year_end_month=12)]))
     save_registry(published, registry_path)
 
     service = RegistryService(Settings(db_path=db_path, registry_path=registry_path))
@@ -245,3 +251,58 @@ def test_record_edits_person_corrections_and_rollout_share_one_identity_rule() -
         assert {"identity_aliases", "labels_taken"} <= calls(function), function
         assert "unique_labels" not in calls(function), function
     assert "labels_taken" in calls(worker._rollout_record_metadata)
+
+
+def test_publish_refuses_a_company_without_a_fiscal_year(tmp_path: Path) -> None:
+    _db_path, registry_path, options = _seed_workspace(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["registry-apply", *options], input="y\n").exit_code == 0
+    proposed = load_registry(registry_path).model_copy(deep=True)
+    proposed.version += 1
+    proposed.companies.append(CompanySpec(name="AMD", ticker="AMD"))
+    proposal_path = tmp_path / "proposal.json"
+    save_registry(proposed, proposal_path)
+    official_bytes = registry_path.read_bytes()
+
+    result = runner.invoke(app, ["registry-publish", str(proposal_path), *options], input="y\n")
+
+    assert result.exit_code != 0
+    assert "AMD has no fiscal_year" in result.output
+    assert registry_path.read_bytes() == official_bytes
+
+
+def test_registry_stored_before_fiscal_year_keeps_its_revision() -> None:
+    # The applied registry is stored in the database and its revision is rechecked on every write,
+    # so a company stored without the field must hash exactly as it did before the field existed.
+    legacy = create_minimal_registry().official_definitions()
+    for company in legacy["companies"]:
+        company.pop("fiscal_year")
+    before = "sha256:" + hashlib.sha256(
+        json.dumps(legacy, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    assert OntologyRegistry.model_validate(legacy).revision() == before
+
+
+def test_fiscal_year_end_month_follows_the_dated_history() -> None:
+    spec = CompanySpec(name="Switcher", fiscal_year=[
+        FiscalYearEntry(year_end_month=6),
+        FiscalYearEntry(year_end_month=12, effective_from=date(2024, 1, 1)),
+    ])
+    assert spec.fiscal_year_end_month(date(2023, 12, 31)) == 6
+    assert spec.fiscal_year_end_month(date(2024, 1, 1)) == 12
+    with pytest.raises(ValueError, match="oldest first"):
+        CompanySpec(name="Bad", fiscal_year=[
+            FiscalYearEntry(year_end_month=12, effective_from=date(2024, 1, 1)),
+            FiscalYearEntry(year_end_month=6, effective_from=date(2020, 1, 1)),
+        ])
+    with pytest.raises(ValueError, match="earliest"):
+        CompanySpec(name="Bad", fiscal_year=[
+            FiscalYearEntry(year_end_month=6, effective_from=date(2020, 1, 1)),
+            FiscalYearEntry(year_end_month=12),
+        ])
+
+
+def test_shipped_registry_gives_every_company_a_fiscal_year() -> None:
+    shipped = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
+    assert fiscal_year_problems(shipped) == []
+    assert fiscal_year_problems(create_minimal_registry()) == []
