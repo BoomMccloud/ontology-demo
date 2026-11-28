@@ -96,6 +96,7 @@ Candidate: `8ecb255 @ .claude/worktrees/merge-catalysts (branch proposal/catalys
 - An ingestion-log state for changed and missing notes, set by `process_note` and `run`, which skip re-extraction and removal for them; `has_changes` stops reporting them so scans don't loop.
 - The note reader and catalog show the state, with locale keys in six languages.
 - Corrections on a changed note keep refusing, now with the changed-note message.
+- `ingest --force` skips fully ingested notes; its CLI help says so.
 - `repair` orphan cleanup is unaffected: changed and missing notes keep their log entries, so their artifacts are not orphans.
 - Docs: README ingestion constraints, `docs/architecture/pipeline.md`.
 
@@ -108,10 +109,11 @@ Candidate: `8ecb255 @ .claude/worktrees/merge-catalysts (branch proposal/catalys
 ### Invariants changed
 - `README.md` "Write every note's rows inside one `OntologyDB.transaction()` that first clears that note's prior artifacts" and "Take a note's `doc_id` from its ingestion log entry" — today: a changed note's artifacts are cleared and rewritten; after: an ingested note is never re-extracted; the clear-then-write rule applies only to its first complete processing.
 - `README.md` "Treat an extraction as current only when its source hash matches" — today: a hash mismatch means the extraction is stale and Process re-extracts; after: a hash mismatch marks the note changed, and its recorded extraction stays the current one.
+- `src/stock_ontology/cli.py:157` `--force` help — today: "Re-ingest all files even if unchanged."; after: force re-reads only notes not yet fully ingested.
 - `tests/test_pipeline.py` tests that re-extract an edited note or remove a deleted note's artifacts (to be listed by Proof) — today: edits re-extract and deletions remove; after: both keep the original facts.
 
 ### Decisions required
-- 1. What does `ingest --force` do to an already-ingested note? It re-extracts unchanged text, which replaces the note's events the same way an edit does. Options: (a) force skips ingested notes entirely, so extraction fixes apply only to new notes; (b) force re-extracts only notes whose events have no claim links; (c) force is removed.
+- None. The requester settled the one decision on 2026-11-28: `ingest --force` skips notes already ingested, so it only re-reads files the log has not fully ingested, and extraction fixes apply to new notes only.
 
 ## Proof
 
