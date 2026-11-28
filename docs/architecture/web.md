@@ -34,12 +34,14 @@ search bar.
   templates never read `facets`. The theme page context does the same with
   `ThemeHeader`, `ThemeCompanyRow` (with its `ExposureNote`s and
   `ThemeEvidenceItem`s), `EventRow` and `ViewRow`. The theme page also lists
-  the theme's theses (`ThesisLinkRow`) and titles its stated-exposure list
-  "Mentioned in Notes"; a row no thesis covers is marked a suggested candidate
-  (`ThemeCompanyRow.suggested`). The thesis page (`build_thesis_context`,
-  `thesis.html`) holds `ThesisHeader`, `ThesisMembershipRow`s with their
-  `CatalystRow`, and the membership form's `CompanyOption`s. The company page
-  lists its memberships as `CompanyThesisRow`s.
+  the theme's theses (`ThesisLinkRow`: company, status, reason and
+  `CatalystRow`s), the thesis form's `CompanyOption`s, and titles its
+  stated-exposure list "Mentioned in Notes"; a row no thesis names is marked a
+  suggested candidate (`ThemeCompanyRow.suggested`). The thesis page
+  (`build_thesis_context`, `thesis.html`) holds a `ThesisHeader` (its one
+  company, status and reason) and its `CatalystRow`s (event, by-date,
+  polarity, outcome, reason, and the `occurred` and `followed` verdicts). The
+  company page lists its theses as `CompanyThesisRow`s with their catalysts.
 - `src/stock_ontology/web/search/`: `/search`. `build_search_results` shapes the
   shared search ([search.md](search.md)) into the search page's best-match card
   and sections; `build_search_filter_options` builds the filter choices and
@@ -93,13 +95,14 @@ these routes (`note_actions=True`). Corrections update the selected note's
 links in the shared graph. These writes use the local demo's
 shared account and require an access control layer before non-local hosting.
 
-The theme and thesis pages add, edit, and remove theses and thesis
-memberships. `claims.js` posts JSON `{kind, params}` to `POST /api/claims`,
+The theme page adds theses: one statement for one or more companies, one
+thesis per company. The thesis page edits its statement, status and reason,
+removes it, and adds, edits and removes its catalysts. `claims.js` posts JSON `{kind, params}` to `POST /api/claims`,
 which submits it through `ProcessingService.submit_claim` and returns 202
 `{"job_id", "state"}` (422 for a refused write, 503 without note actions), then
 polls `/api/jobs/{job_id}`. The forms render only when note actions are enabled.
-A suggested candidate on the theme page links to each thesis page with the
-company preselected (`/thesis/{id}?company=<id>`).
+A suggested candidate on the theme page links to the theme page's thesis form
+with the company preselected (`/theme/{id}?company=<id>#add-thesis`).
 
 `/ontology` can review source-backed person or relationship edits when note
 actions are enabled. Its correction endpoints bind the selected processed

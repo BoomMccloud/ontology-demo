@@ -1547,7 +1547,7 @@ def test_search_nodes_by_name_matches_names_and_aliases_within_types(tmp_path: P
 
 
 # ---------------------------------------------------------------------------
-# Claim graph (proposal theme-catalysts-phase-1): theses and thesis memberships
+# Claim graph (proposals theme-catalysts-phase-1, catalyst-demo): per-company theses and catalysts
 # ---------------------------------------------------------------------------
 
 
@@ -1560,26 +1560,35 @@ def _claim_db(path: Path) -> OntologyDB:
              facets={"entity_type": "company", "sector": "Tech"}),
         Node(id="ent_a2", node_type="entity", name="Supplier A Holdings", summary="s",
              facets={"entity_type": "company", "sector": "Tech"}),
+        Node(id="evt_q", node_type="event", name="Qualification", summary="s", facets={"event_type": "earnings"}),
     ]):
         db.upsert_node(node, embedding=_unit_vec(idx))
     return db
 
 
+def _catalyst(db: OntologyDB, thesis_id: str) -> str:
+    return db.claims.add_catalyst(thesis_id, "Qualification", "2027-06-30", "support", "Volume orders.", "Gated.")
+
+
 def test_claim_tables_round_trip_on_a_fresh_and_an_upgraded_database(tmp_path: Path) -> None:
-    claim_tables = {"claim_theses", "claim_memberships", "claim_catalysts", "claim_predictions"}
+    claim_tables = {"claim_theses", "claim_catalysts"}
     with _claim_db(tmp_path / "fresh.db") as db:
-        thesis = db.claims.add_thesis("thm_dc", "The rollout benefits optical suppliers.")
-        member = db.claims.add_membership(thesis, "ent_a", "candidate", "", ("Qualification", "2027-06-30", "Volume orders."))
-        assert db.claims.get_thesis(thesis)["statement"] == "The rollout benefits optical suppliers."
-        assert db.claims.get_membership(member)["catalyst"] == {
-            "id": db.claims.get_membership(member)["catalyst"]["id"],
-            "event": "Qualification", "by_date": "2027-06-30", "expected_effect": "Volume orders.",
-        }
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "The rollout benefits optical suppliers.", "candidate", "")
+        catalyst = _catalyst(db, thesis)
+        stored = db.claims.get_thesis(thesis)
+        assert (stored["statement"], stored["company_id"], stored["status"]) == (
+            "The rollout benefits optical suppliers.", "ent_a", "candidate",
+        )
+        assert [
+            (c["id"], c["event"], c["by_date"], c["polarity"], c["outcome"], c["reason"], c["occurred"],
+             c["event_id"], c["followed"])
+            for c in stored["catalysts"]
+        ] == [(catalyst, "Qualification", "2027-06-30", "support", "Volume orders.", "Gated.", "open", None, "open")]
 
     # A database from before the claim graph gains its tables on the next writable open.
     legacy = tmp_path / "legacy.db"
     with _claim_db(legacy) as db:
-        for table in ("claim_predictions", "claim_catalysts", "claim_memberships", "claim_theses"):
+        for table in ("claim_catalysts", "claim_theses"):
             db.conn.execute(f"DROP TABLE {table}")
         db.conn.commit()
     with OntologyDB(legacy, embedding_dim=8, read_only=True) as db:
@@ -1588,66 +1597,115 @@ def test_claim_tables_round_trip_on_a_fresh_and_an_upgraded_database(tmp_path: P
     with OntologyDB(legacy, embedding_dim=8) as db:
         tables = {r[0] for r in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert claim_tables <= tables
-        thesis = db.claims.add_thesis("thm_dc", "Upgraded.")
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "Upgraded.", "candidate", "")
         assert [t["id"] for t in db.claims.list_theses("thm_dc")] == [thesis]
 
 
-def test_one_membership_per_company_and_thesis_and_many_predictions_per_catalyst(tmp_path: Path) -> None:
+def test_thesis_status_and_catalyst_polarity_are_closed_sets(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        thesis = db.claims.add_thesis("thm_dc", "T")
-        member = db.claims.add_membership(thesis, "ent_a", "in", "Ships in volume.")
         with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_membership(thesis, "ent_a", "candidate", "", ("E", "2027-01-01", "X"))
-        # A catalyst can carry more than one prediction.
-        db.claims.edit_membership(member, "candidate", "", ("Qualification", "2027-06-30", "Entry effect."))
-        catalyst_id = db.claims.get_membership(member)["catalyst"]["id"]
-        db.conn.execute(
-            "INSERT INTO claim_predictions (id, catalyst_id, direction, expected_effect, created_at, updated_at) "
-            "VALUES ('prd_exit', ?, 'exit', 'Would remove exposure.', 'now', 'now')",
-            (catalyst_id,),
-        )
+            db.claims.add_theses("thm_dc", ["ent_a"], "T", "watching", "")
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        assert db.claims.edit_thesis(thesis, "T", "out", "Lost the socket.")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.claims.add_catalyst(thesis, "E", "2027-01-01", "neutral", "X", "R")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.claims.add_catalyst(thesis, "E", "2027-01-01", "support", "", "R")
+        assert db.conn.execute("SELECT COUNT(*) FROM claim_catalysts").fetchone()[0] == 0
+
+
+def test_one_thesis_add_writes_every_company_or_none(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        ids = db.claims.add_theses("thm_dc", ["ent_a", "ent_a2"], "T", "candidate", "")
+        assert [db.claims.get_thesis(i)["company_id"] for i in ids] == ["ent_a", "ent_a2"]
+        # A second thesis for the same company under the same theme is allowed.
+        db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        assert len(db.claims.company_theses("ent_a")) == 2
+        with pytest.raises(sqlite3.IntegrityError):
+            db.claims.add_theses("thm_dc", ["ent_a", "ent_missing"], "Partial", "candidate", "")
+        assert db.conn.execute("SELECT COUNT(*) FROM claim_theses WHERE statement = 'Partial'").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("occurred", "event_id", "followed"),
+    [
+        ("occurred", None, "open"),  # occurred names its event
+        ("open", "evt_q", "open"),  # an event only when it occurred
+        ("did_not_occur", "evt_q", "open"),
+        ("open", None, "followed"),  # followed leaves open only once it occurred
+        ("did_not_occur", None, "did_not_follow"),
+        ("maybe", None, "open"),
+        ("occurred", "evt_q", "perhaps"),
+    ],
+)
+def test_catalyst_verdicts_refuse_an_inconsistent_pair(
+    tmp_path: Path, occurred: str, event_id: str | None, followed: str
+) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        catalyst = _catalyst(db, thesis)
+        with pytest.raises(sqlite3.IntegrityError):
+            db.conn.execute(
+                "UPDATE claim_catalysts SET occurred = ?, event_id = ?, followed = ? WHERE id = ?",
+                (occurred, event_id, followed, catalyst),
+            )
+
+
+def test_catalyst_verdicts_accept_a_consistent_pair(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        catalyst = _catalyst(db, thesis)
+        for occurred, event_id, followed in [
+            ("did_not_occur", None, "open"), ("occurred", "evt_q", "open"), ("occurred", "evt_q", "did_not_follow"),
+        ]:
+            db.conn.execute(
+                "UPDATE claim_catalysts SET occurred = ?, event_id = ?, followed = ? WHERE id = ?",
+                (occurred, event_id, followed, catalyst),
+            )
         db.conn.commit()
-        count = db.conn.execute("SELECT COUNT(*) FROM claim_predictions WHERE catalyst_id = ?", (catalyst_id,))
-        assert count.fetchone()[0] == 2
-        assert db.claims.get_membership(member)["catalyst"]["expected_effect"] == "Entry effect."
-        # Removing the thesis removes its memberships, catalysts, and predictions.
+
+
+def test_removing_a_thesis_removes_its_catalysts(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        (thesis, other) = db.claims.add_theses("thm_dc", ["ent_a", "ent_a2"], "T", "candidate", "")
+        _catalyst(db, thesis)
+        kept = _catalyst(db, other)
         assert db.claims.remove_thesis(thesis)
-        for table in ("claim_memberships", "claim_catalysts", "claim_predictions"):
-            assert db.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
+        assert [r[0] for r in db.conn.execute("SELECT id FROM claim_catalysts")] == [kept]
 
 
-def test_a_watching_membership_commits_with_its_catalyst_or_not_at_all(tmp_path: Path) -> None:
+def test_merge_node_into_moves_theses_and_catalysts_to_the_survivor(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        thesis = db.claims.add_thesis("thm_dc", "T")
-        # The catalyst insert fails after the membership row is written (by_date is NOT NULL).
-        with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_membership(thesis, "ent_a", "candidate", "", ("Qualification", None, "Volume orders."))  # type: ignore[arg-type]
-        for table in ("claim_memberships", "claim_catalysts", "claim_predictions"):
-            assert db.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
-
-
-def test_merge_node_into_moves_theses_and_resolves_membership_collisions(tmp_path: Path) -> None:
-    with _claim_db(tmp_path / "claims.db") as db:
-        thesis = db.claims.add_thesis("thm_dc2", "T")
-        survivor_member = db.claims.add_membership(thesis, "ent_a", "in", "Ships in volume.")
-        loser_member = db.claims.add_membership(thesis, "ent_a2", "candidate", "", ("Qualification", "2027-06-30", "X"))
+        (loser,) = db.claims.add_theses("thm_dc2", ["ent_a2"], "T", "candidate", "")
+        (survivor,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "in", "Ships in volume.")
+        catalyst = _catalyst(db, loser)
 
         db.merge_node_into("thm_dc2", "thm_dc")
-        assert db.claims.get_thesis(thesis)["theme_id"] == "thm_dc"
-
         db.merge_node_into("ent_a2", "ent_a")
-        rows = db.claims.list_memberships(thesis)
-        assert [(m["id"], m["company_id"], m["status"]) for m in rows] == [(survivor_member, "ent_a", "in")]
-        assert db.claims.get_membership(loser_member) is None
-        assert rows[0]["catalyst"]["event"] == "Qualification", "the survivor keeps the loser's catalyst"
-        dangling = db.conn.execute(
-            "SELECT COUNT(*) FROM claim_memberships m LEFT JOIN nodes n ON n.id = m.company_id WHERE n.id IS NULL"
-        ).fetchone()[0]
-        assert dangling == 0
+        rows = db.claims.list_theses("thm_dc")
+        assert [(t["id"], t["company_id"], t["status"]) for t in rows] == [
+            (loser, "ent_a", "candidate"), (survivor, "ent_a", "in"),
+        ], "both theses survive; there is no uniqueness rule on theme and company"
+        assert [c["id"] for c in rows[0]["catalysts"]] == [catalyst]
+
+
+def test_merge_node_into_repoints_a_catalyst_event(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        db.upsert_node(Node(id="evt_q2", node_type="event", name="Qualification dup", summary="s",
+                            facets={"event_type": "earnings"}),
+                       embedding=_unit_vec(7))
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        catalyst = _catalyst(db, thesis)
+        db.conn.execute("UPDATE claim_catalysts SET occurred = 'occurred', event_id = 'evt_q2' WHERE id = ?", (catalyst,))
+        db.conn.commit()
+        db.merge_node_into("evt_q2", "evt_q")
+        assert db.claims.get_catalyst(catalyst)["event_id"] == "evt_q"
 
 
 def test_a_node_a_claim_points_at_cannot_be_deleted_out_from_under_it(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        db.claims.add_thesis("thm_dc", "T")
-        with pytest.raises(sqlite3.IntegrityError):
-            db.conn.execute("DELETE FROM nodes WHERE id = 'thm_dc'")
+        db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        for node_id in ("thm_dc", "ent_a"):
+            with pytest.raises(sqlite3.IntegrityError):
+                db.conn.execute("DELETE FROM nodes WHERE id = ?", (node_id,))
+            db.conn.rollback()

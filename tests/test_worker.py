@@ -420,7 +420,7 @@ _DECLARED_KINDS = {
     )},
     **{kind: (0, "claim") for kind in (
         "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
-        "claim.membership.add", "claim.membership.edit", "claim.membership.remove",
+        "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
     )},
     "process": (20, "process"),
 }
@@ -1177,47 +1177,48 @@ def _claim_job(settings: Settings, kind: str, params: dict[str, Any]) -> dict[st
     return ProcessingService(settings).get_status(ref.job_id)
 
 
-def test_claim_jobs_refuse_a_missing_theme_company_thesis_or_membership(tmp_path: Path) -> None:
+def test_claim_jobs_refuse_a_missing_theme_company_thesis_or_catalyst(tmp_path: Path) -> None:
     from stock_ontology.services import job_priority
 
     settings = _claim_settings(tmp_path)
-    assert job_priority("claim.membership.add") == job_priority("note.relink") == 0
+    assert job_priority("claim.catalyst.add") == job_priority("note.relink") == 0
 
     def refused(kind: str, params: dict[str, Any]) -> str:
         status = _claim_job(settings, kind, params)
         assert status["state"] == "failed", status
         return str(status["error_code"])
 
-    assert refused("claim.thesis.add", {"theme_id": "thm_missing", "statement": "S"}) == "invalid"
-    assert refused("claim.thesis.add", {"theme_id": "ent_nvda", "statement": "S"}) == "invalid", "not a theme"
-    thesis_id = _claim_job(settings, "claim.thesis.add", {"theme_id": "thm_power", "statement": "S"})["result"]["thesis_id"]
-    member = {"status": "in", "reason": "R"}
-    assert refused("claim.membership.add", {"thesis_id": "ths_missing", "company_id": "ent_nvda", **member}) == "invalid"
-    assert refused("claim.membership.add", {"thesis_id": thesis_id, "company_id": "ent_missing", **member}) == "invalid"
-    assert refused("claim.membership.add", {"thesis_id": thesis_id, "company_id": "ent_kenji", **member}) == "invalid", (
-        "a person is not a company"
-    )
-    _claim_job(settings, "claim.membership.add", {"thesis_id": thesis_id, "company_id": "ent_nvda", **member})
-    assert refused("claim.membership.add", {"thesis_id": thesis_id, "company_id": "ent_nvda", **member}) == "conflict"
+    def thesis(**params: Any) -> dict[str, Any]:
+        return {"theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S", **params}
+
+    assert refused("claim.thesis.add", thesis(theme_id="thm_missing")) == "invalid"
+    assert refused("claim.thesis.add", thesis(theme_id="ent_nvda")) == "invalid", "not a theme"
+    assert refused("claim.thesis.add", thesis(company_ids=["ent_missing"])) == "invalid"
+    assert refused("claim.thesis.add", thesis(company_ids=["ent_kenji"])) == "invalid", "a person is not a company"
+    (thesis_id,) = _claim_job(settings, "claim.thesis.add", thesis())["result"]["thesis_ids"]
+    catalyst = {"event": "E", "by_date": "2027-06-30", "polarity": "support", "outcome": "O", "reason": "R"}
+    assert refused("claim.catalyst.add", {"thesis_id": "ths_missing", **catalyst}) == "invalid"
     assert refused("claim.thesis.edit", {"thesis_id": "ths_missing", "statement": "S"}) == "not_found"
     assert refused("claim.thesis.remove", {"thesis_id": "ths_missing"}) == "not_found"
-    assert refused("claim.membership.edit", {"membership_id": "mbr_missing", "reason": "R"}) == "not_found"
-    assert refused("claim.membership.remove", {"membership_id": "mbr_missing"}) == "not_found"
+    assert refused("claim.catalyst.edit", {"catalyst_id": "cat_missing", "reason": "R"}) == "not_found"
+    assert refused("claim.catalyst.remove", {"catalyst_id": "cat_missing"}) == "not_found"
+    assert _claim_job(settings, "claim.catalyst.add", {"thesis_id": thesis_id, **catalyst})["state"] == "succeeded"
 
 
-def test_claim_membership_edit_rechecks_the_whole_membership(tmp_path: Path) -> None:
+def test_claim_thesis_edit_rechecks_the_whole_thesis(tmp_path: Path) -> None:
     settings = _claim_settings(tmp_path)
-    thesis_id = _claim_job(settings, "claim.thesis.add", {"theme_id": "thm_power", "statement": "S"})["result"]["thesis_id"]
-    membership_id = _claim_job(settings, "claim.membership.add", {
-        "thesis_id": thesis_id, "company_id": "ent_nvda", "status": "watching",
-        "catalyst_event": "Qualification", "catalyst_by": "2027-06-30", "expected_effect": "Volume orders.",
-    })["result"]["membership_id"]
+    (thesis_id,) = _claim_job(settings, "claim.thesis.add", {
+        "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S",
+    })["result"]["thesis_ids"]
     # Moving a candidate in needs a written reason.
-    status = _claim_job(settings, "claim.membership.edit", {"membership_id": membership_id, "status": "in"})
+    status = _claim_job(settings, "claim.thesis.edit", {"thesis_id": thesis_id, "status": "in"})
     assert (status["state"], status["error_code"]) == ("failed", "invalid")
-    status = _claim_job(settings, "claim.membership.edit", {
-        "membership_id": membership_id, "status": "in", "reason": "Qualified in March.",
+    status = _claim_job(settings, "claim.thesis.edit", {
+        "thesis_id": thesis_id, "status": "in", "reason": "Qualified in March.",
     })
+    assert status["state"] == "succeeded", status
+    # An edit that only changes the status keeps the stored reason.
+    status = _claim_job(settings, "claim.thesis.edit", {"thesis_id": thesis_id, "status": "out"})
     assert status["state"] == "succeeded", status
 
 
@@ -1226,7 +1227,7 @@ def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> No
 
     settings = _claim_settings(tmp_path)
     llm = FakeWebLLM()
-    body = {"kind": "claim.thesis.add", "params": {"theme_id": "thm_power", "statement": "S"}}
+    body = {"kind": "claim.thesis.add", "params": {"theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S"}}
     readonly = TestClient(create_app(settings, llm=llm, agent_model=llm.model))
     assert readonly.post("/api/claims", json=body).status_code == 503
     assert "data-claim-kind" not in readonly.get("/theme/thm_power").text
@@ -1235,9 +1236,8 @@ def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> No
     assert 'data-claim-kind="claim.thesis.add"' in client.get("/theme/thm_power").text
     queued = client.post("/api/claims", json=body)
     assert queued.status_code == 202 and queued.json()["state"] == "queued"
-    bad = client.post("/api/claims", json={"kind": "claim.membership.add", "params": {
-        "thesis_id": "t", "company_id": "c", "status": "watching", "catalyst_event": "E",
-        "catalyst_by": "end of Q2", "expected_effect": "X",
+    bad = client.post("/api/claims", json={"kind": "claim.catalyst.add", "params": {
+        "thesis_id": "t", "event": "E", "by_date": "end of Q2", "polarity": "support", "outcome": "X", "reason": "R",
     }})
     assert bad.status_code == 422
     assert client.post("/api/claims", json={"kind": "note.relink", "params": {}}).status_code == 422

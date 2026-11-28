@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-demo"
-state: PROVED
+state: BUILT
 witness: independent
 candidate: "a3ac3ee @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)"
 ---
@@ -171,6 +171,71 @@ The file also gains `import html`.
 - Thesis, theme and company pages render catalyst polarity and verdict labels in every language → Build: `tests/test_i18n.py:306`. Catches missing locale keys for the new fields.
 
 ## Build
+
+Candidate: `uncommitted working tree on 279a88b @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-demo)`. Nothing is committed, pushed or merged, and the ledger is not edited.
+
+### Files changed
+
+- `src/stock_ontology/db/schema.py`: `claim_theses` gains `company_id` (FK to `nodes`), `status` (`candidate|in|out`, default `candidate`) and `reason`, with no uniqueness rule on theme and company. `claim_catalysts` keys on `thesis_id` (cascades on delete) and has `polarity` (`support|detract`), `reason`, `outcome` (must not be empty), `occurred` (`open|occurred|did_not_occur`, default `open`), `event_id` (FK to `nodes`) and `followed` (`open|followed|did_not_follow`, default `open`). Two CHECKs: `event_id` is set exactly when `occurred = 'occurred'`, and `followed` stays `open` until it has. `claim_memberships` and `claim_predictions` are gone. `_drop_empty_phase_1_claims` runs first in `init_schema`: it drops empty Phase 1 tables, and when any of them holds a row it raises `LegacyClaimRowsError` and drops nothing. Satisfies guardrail 3.
+- `src/stock_ontology/db/storage.py`: human-approved scope expansion. `OntologyDB.__init__` now wraps `self._init_schema()` in `try/except Exception: self.close(); raise`, so a refused `LegacyClaimRowsError` open no longer leaks its connection. Nothing else in the file changed.
+- `src/stock_ontology/db/claims.py`: `ClaimStore` is rebuilt for the new shape. Reads: `get_thesis`, `list_theses`, `company_theses` (each carries its `catalysts`), `get_catalyst`, and `covered_company_ids`, which now reads `claim_theses.company_id`. Writes: `add_theses` (one transaction for all companies), `edit_thesis`, `remove_thesis`, `add_catalyst`, `edit_catalyst`, `remove_catalyst`. `repoint_node` moves `theme_id`, `company_id` and catalyst `event_id`. Satisfies the primary claim and guardrail 2.
+- `src/stock_ontology/services/processing.py`: `JOB_KINDS` adds `claim.catalyst.add|edit|remove` and deletes `claim.membership.*`. `check_claim` requires a non-empty `company_ids` list with no repeats, checks the status, and requires a reason for `in` and `out`. It checks catalyst fields with `claim_date` and the polarity list, and refuses `occurred` or `followed` set to anything but `open`. `check_membership` is replaced by `check_thesis`.
+- `src/stock_ontology/worker.py`: `_apply_claim` handles the six claim kinds.
+  - `thesis.add` checks the theme and every company before writing anything, and returns `thesis_ids`.
+  - `thesis.edit` merges the change with the stored row and rechecks the whole thesis.
+  - A `catalyst.add` for an unknown thesis fails as `invalid`.
+  - The executors are still derived from `JOB_KINDS`.
+- `src/stock_ontology/web/research/views.py`:
+  - `CatalystRow` has the witness fields.
+  - `ThesisLinkRow`, `ThesisHeader` and `CompanyThesisRow` are per company and carry catalysts. `ThesisMembershipRow` is removed.
+  - The entity context key is now `theses`.
+  - `build_theme_context` adds `company_options` and `selected_company`. `build_thesis_context` drops `company_id`.
+- `src/stock_ontology/web/research/routes.py`: `/theme/{id}?company=` preselects a company in the thesis form, and `/thesis/{id}` drops `?company=`.
+- `src/stock_ontology/web/templates/thesis.html`, `templates/theme.html`, `templates/partials/section_theses.html`: show each thesis's company, status and reason, and each catalyst's event, by-date, polarity, outcome, reason and both verdicts. The theme page adds theses for one or more companies. The thesis page edits the thesis's statement, status and reason and removes it, and adds, edits and removes catalysts. Forms render only when `claim_actions` is set.
+- `src/stock_ontology/web/static/claims.js`: a multi-select submits a list. After a thesis add it opens the thesis when one was created, and reloads otherwise.
+- `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: membership and watching keys removed. Keys added for the `out` status, catalysts, polarity, outcome, verdicts and the catalyst forms. `page_context.thesis` now takes `{company}`.
+- `tests/test_db.py`: the membership tests are replaced, `test_one_membership_per_company_and_thesis_and_many_predictions_per_catalyst` among them. The new tests cover:
+  - the status and polarity CHECKs
+  - all-or-none `add_theses`
+  - a second thesis for the same company under one theme
+  - verdict CHECKs, with 7 inconsistent pairs refused and 3 consistent ones accepted
+  - the cascade from thesis to catalysts
+  - merge repointing of theses, catalysts and `event_id`
+  - the refused delete of a theme or company a thesis points at
+- `tests/test_worker.py`: `_DECLARED_KINDS` updated. The refusal test now covers a missing theme, company, thesis or catalyst. `test_claim_thesis_edit_rechecks_the_whole_thesis` replaces the membership-edit test. The route test uses the new payloads.
+- `tests/test_ontology_mutations.py`: one good and one bad case for each of the six claim kinds. The membership cases are removed.
+- `tests/test_i18n.py`: renders a thesis with a support and a detract catalyst in all six languages and checks the status, polarity and verdict labels.
+- `tests/test_web_navigation.py`: human-approved scope expansion. The `client` fixture's `claim_theses` INSERT gains `company_id` `"ent_nvda"`. Nothing else in the file changed.
+- `README.md:29` (an Invariants changed entry): each thesis names one company under one theme, and its status is that company's standing. Catalysts carry two verdicts that start `open`.
+- `README.md` constraint entry (rule 8): reshape `claim_*` tables only through the explicit `init_schema` step, which refuses when old rows exist. Guarded by both Phase 1 witnesses in `tests/test_claims.py`.
+- `docs/architecture/README.md`: claim kinds, shape checks, and the repoint rule's renamed guards (an Invariants changed entry).
+- `docs/architecture/storage.md`, `docs/architecture/web.md`: claim tables, the `ClaimStore` API, view models and forms.
+
+Protected witness: `tests/test_claims.py` is unchanged from `279a88b`. `git hash-object` gives `0ff273547a54f96fcacbf2f2772421fb7343ebe3`, and `git diff --quiet 279a88b -- tests/test_claims.py` exits 0.
+
+### Unit evidence
+
+- `uv run pytest tests/test_db.py tests/test_worker.py tests/test_ontology_mutations.py tests/test_i18n.py -q` — GREEN: 146 passed; log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/catalyst-demo-build-units.log`. That run was on the first pass. The full gate below reruns these files on the final tree.
+- No unit RED was observed. I wrote the schema and store unit tests after the implementation, not test-first as rule 5 asks. Only the Proof's protected witness has RED evidence.
+
+### Green evidence
+
+- Decisive witness: `uv run pytest tests/test_claims.py -v` — pass, 4 passed in 1.79s; log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/catalyst-demo-build2-witness.log`.
+- Gate: `uv run pytest -q` — pass, 665 passed in 25.84s, against 653 before Proof; log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/catalyst-demo-build2-gate.log`.
+- Gate: `uv run ruff check src tests` — pass, "All checks passed!"; log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/catalyst-demo-build2-ruff.log`.
+- Not verified: no browser run of `claims.js` or the forms.
+
+### Intervention record
+
+- None: the change has no user-facing outcome to measure yet. The demo prototype is a separate proposal.
+
+### Deviations
+
+- None remaining. The three earlier deviations were settled by the human:
+  1. The witness was revised by Proof at `279a88b`.
+  2. The `tests/test_web_navigation.py` scope expansion was approved and applied.
+  3. The `src/stock_ontology/db/storage.py` scope expansion was approved and applied.
+- One process gap stays on record: the unit tests were not written test-first (see Unit evidence).
 
 ## Audit
 

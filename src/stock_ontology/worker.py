@@ -50,7 +50,7 @@ from stock_ontology.services import (
 from stock_ontology.services.processing import JOB_KINDS, SCAN_PRIORITY
 from stock_ontology.services.notes import has_changes
 from stock_ontology.services.corrections import review_note_correction
-from stock_ontology.services.processing import check_membership, process_job_id
+from stock_ontology.services.processing import CATALYST_FIELDS, check_thesis, process_job_id
 from stock_ontology.services.registry import changed_fields, identity_labels, labels_taken, unique_labels
 
 logger = logging.getLogger(__name__)
@@ -595,53 +595,41 @@ class Worker:
         claims = db.claims
         if kind == "claim.thesis.add":
             self._require_node(db, params["theme_id"], "theme")
-            return {"thesis_id": claims.add_thesis(params["theme_id"], params["statement"])}
+            for company_id in params["company_ids"]:
+                self._require_node(db, company_id, "entity", "company")
+            return {"thesis_ids": claims.add_theses(
+                params["theme_id"], params["company_ids"], params["statement"], params["status"], params["reason"],
+            )}
         if kind == "claim.thesis.edit":
-            if not claims.edit_thesis(params["thesis_id"], params["statement"]):
+            current = claims.get_thesis(params["thesis_id"])
+            if current is None:
                 raise ServiceError("not_found", f"Thesis not found: {params['thesis_id']}")
-            return {"thesis_id": params["thesis_id"]}
+            fields = {key: params.get(key, current[key]) for key in ("statement", "status", "reason")}
+            check_thesis(fields["status"], fields["reason"])
+            claims.edit_thesis(current["id"], fields["statement"], fields["status"], fields["reason"])
+            return {"thesis_id": current["id"]}
         if kind == "claim.thesis.remove":
             if not claims.remove_thesis(params["thesis_id"]):
                 raise ServiceError("not_found", f"Thesis not found: {params['thesis_id']}")
             return {"thesis_id": params["thesis_id"]}
-        if kind == "claim.membership.add":
-            thesis_id, company_id = params["thesis_id"], params["company_id"]
+        if kind == "claim.catalyst.add":
+            thesis_id = params["thesis_id"]
             if claims.get_thesis(thesis_id) is None:
                 raise ServiceError("invalid", f"Thesis not found: {thesis_id}")
-            self._require_node(db, company_id, "entity", "company")
-            if claims.find_membership(thesis_id, company_id) is not None:
-                raise ServiceError("conflict", "This company is already in the thesis; edit its membership instead.")
-            fields = check_membership(params)
-            membership_id = claims.add_membership(thesis_id, company_id, *self._membership_row(fields))
-            return {"membership_id": membership_id, "thesis_id": thesis_id}
-        if kind == "claim.membership.edit":
-            current = claims.get_membership(params["membership_id"])
+            catalyst_id = claims.add_catalyst(thesis_id, *(params[key] for key in CATALYST_FIELDS))
+            return {"catalyst_id": catalyst_id, "thesis_id": thesis_id}
+        if kind == "claim.catalyst.edit":
+            current = claims.get_catalyst(params["catalyst_id"])
             if current is None:
-                raise ServiceError("not_found", f"Membership not found: {params['membership_id']}")
-            catalyst = current["catalyst"] or {}
-            fields = check_membership({
-                "status": "watching" if current["status"] == "candidate" else "in",
-                "reason": current["reason"],
-                "catalyst_event": catalyst.get("event", ""),
-                "catalyst_by": catalyst.get("by_date", ""),
-                "expected_effect": catalyst.get("expected_effect", ""),
-                **{key: value for key, value in params.items() if key != "membership_id"},
-            })
-            claims.edit_membership(current["id"], *self._membership_row(fields))
-            return {"membership_id": current["id"], "thesis_id": current["thesis_id"]}
-        if kind == "claim.membership.remove":
-            current = claims.get_membership(params["membership_id"])
-            if current is None or not claims.remove_membership(current["id"]):
-                raise ServiceError("not_found", f"Membership not found: {params['membership_id']}")
-            return {"membership_id": current["id"], "thesis_id": current["thesis_id"]}
+                raise ServiceError("not_found", f"Catalyst not found: {params['catalyst_id']}")
+            claims.edit_catalyst(current["id"], *(params.get(key, current[key]) for key in CATALYST_FIELDS))
+            return {"catalyst_id": current["id"], "thesis_id": current["thesis_id"]}
+        if kind == "claim.catalyst.remove":
+            current = claims.get_catalyst(params["catalyst_id"])
+            if current is None or not claims.remove_catalyst(current["id"]):
+                raise ServiceError("not_found", f"Catalyst not found: {params['catalyst_id']}")
+            return {"catalyst_id": current["id"], "thesis_id": current["thesis_id"]}
         raise ServiceError("invalid", f"Unknown claim write: {kind}")
-
-    @staticmethod
-    def _membership_row(fields: dict[str, str]) -> tuple[str, str, tuple[str, str, str] | None]:
-        """(stored status, reason, entry catalyst or None) for checked membership fields."""
-        if fields["status"] == "in":
-            return "in", fields["reason"], None
-        return "candidate", fields["reason"], (fields["catalyst_event"], fields["catalyst_by"], fields["expected_effect"])
 
     def _operator_settings(self, job: Job) -> Settings:
         updates: dict[str, Any] = {}

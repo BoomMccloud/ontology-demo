@@ -305,7 +305,8 @@ def test_every_vocab_member_has_an_enum_key_in_every_locale() -> None:
 
 def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -> None:
     """The thesis page, the theme page's thesis list and forms, and the company page's thesis
-    section resolve every locale key in all six languages (proposal theme-catalysts-phase-1)."""
+    section, with a catalyst's polarity and both verdicts, resolve every locale key in all six
+    languages (proposals theme-catalysts-phase-1, catalyst-demo)."""
     from fastapi.testclient import TestClient
     from web_support import DIM as WEB_DIM
     from web_support import FakeWebLLM, seed_web_db
@@ -323,11 +324,14 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
         Worker(settings, llm_factory=lambda _s: None).run_once(scan=False)
         return ProcessingService(settings).get_status(ref.job_id)["result"]
 
-    thesis_id = apply("claim.thesis.add", {"theme_id": "thm_power", "statement": "Cooling wins."})["thesis_id"]
-    apply("claim.membership.add", {
-        "thesis_id": thesis_id, "company_id": "ent_nvda", "status": "watching",
-        "catalyst_event": "Qualification", "catalyst_by": "2027-06-30", "expected_effect": "Volume orders.",
-    })
+    (thesis_id,) = apply("claim.thesis.add", {
+        "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "Cooling wins.",
+    })["thesis_ids"]
+    for polarity in ("support", "detract"):
+        apply("claim.catalyst.add", {
+            "thesis_id": thesis_id, "event": "Qualification", "by_date": "2027-06-30", "polarity": polarity,
+            "outcome": "Volume orders.", "reason": "Qualification gates the orders.",
+        })
     llm = FakeWebLLM()
     client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
     key_re = re.compile(r"(?<![.\w])(?:thesis|theme|entity|page_context|api)\.[a-z_]+\b")
@@ -336,4 +340,7 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
             page = client.get(url, params={"lang": lang})
             assert page.status_code == 200, (lang, url)
             assert key_re.findall(page.text) == [], (lang, url, key_re.findall(page.text))
-        assert translate("thesis.status_candidate", lang=lang) in client.get(f"/thesis/{thesis_id}?lang={lang}").text
+        thesis_page = client.get(f"/thesis/{thesis_id}?lang={lang}").text
+        for key in ("thesis.status_candidate", "thesis.polarity_support", "thesis.polarity_detract",
+                    "thesis.verdict_open"):
+            assert translate(key, lang=lang) in thesis_page, (lang, key)

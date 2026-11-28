@@ -29,12 +29,19 @@ Pure definitions. Nothing here opens a connection.
   facets, source_doc_id, created_at; rows cascade when an endpoint node is
   deleted; `merge_node_into` repoints them to the survivor and drops self-loops). It then adds columns that shipped
   later, listed in `_ADDED_COLUMNS`. It also creates the claim tables, which
-  sit outside the ontology: `claim_theses` (a thesis statement anchored to a
-  theme node), `claim_memberships` (one per company and thesis: status `in` or
-  `candidate` and a reason), `claim_catalysts` (the event a membership waits
-  for and its by-date), and `claim_predictions` (one or more per catalyst:
-  `entry` or `exit` and the expected effect). Claim rows point at `nodes` by ID
-  and no ontology table refers to them. Only the worker's claim jobs write
+  sit outside the ontology: `claim_theses` (a thesis statement for one company
+  node under one theme node, with that company's `status` `candidate`, `in`,
+  or `out` and a reason; no uniqueness rule on theme and company) and
+  `claim_catalysts` (one or more per thesis: the event to watch, its by-date,
+  `polarity` `support` or `detract`, the expected `outcome` and a `reason`,
+  and two verdicts, `occurred` (`open`, `occurred`, `did_not_occur`) and
+  `followed` (`open`, `followed`, `did_not_follow`), both defaulting `open`;
+  CHECKs keep `event_id` set exactly when the event occurred and `followed`
+  open until it has). Claim rows point at `nodes` by ID and no ontology table
+  refers to them. A database holding the Phase 1 claim tables
+  (`claim_memberships`, `claim_predictions`, or theses without a company) has
+  them dropped and recreated on a writable open when they are empty; when any
+  holds a row, the open raises `LegacyClaimRowsError` and drops nothing. Only the worker's claim jobs write
   them; ingestion and repair never read them, except that `merge_node_into`
   repoints them. A node a claim points at can't be deleted. `ingestion_log.entities_recorded`
   distinguishes a complete but empty membership from an older unknown one. It
@@ -62,16 +69,17 @@ table, a new facet merge rule. A column added to an existing table goes in
   connection opened before the applied registry changed raises
   `RegistryChangedError` (a `FacetSchemaError`); reopen and retry.
 - Claims: `OntologyDB.claims` is a `ClaimStore` (`db/claims.py`) on the same
-  connection. Writes (`add_thesis`, `edit_thesis`, `remove_thesis`,
-  `add_membership`, `edit_membership`, `remove_membership`) run only in the
-  worker's claim jobs. A candidate membership and its entry catalyst and
-  prediction commit in one transaction. Removing a thesis or membership
-  cascades to its catalysts and predictions. Reads (`get_thesis`,
-  `list_theses`, `get_membership`, `list_memberships`, `company_memberships`,
+  connection. Writes (`add_theses`, `edit_thesis`, `remove_thesis`,
+  `add_catalyst`, `edit_catalyst`, `remove_catalyst`) run only in the
+  worker's claim jobs. `add_theses` writes one thesis per company in one
+  transaction. No write sets a verdict; Phase 2 resolution will. Removing a
+  thesis cascades to its catalysts. Reads (`get_thesis`, `list_theses`,
+  `company_theses`, each with its `catalysts`, `get_catalyst`, and
   `covered_company_ids`) work on read-only and older databases.
-  `merge_node_into` calls `repoint_node`, which moves theses and memberships to
-  the survivor; when the survivor already has a membership in the same thesis,
-  it keeps its own and takes the loser's catalysts.
+  `merge_node_into` calls `repoint_node`, which moves every thesis on a merged
+  theme or company, with its catalysts, to the survivor, and repoints a
+  catalyst's `event_id`; the survivor may then hold two theses with the same
+  wording.
 - Jobs: `OntologyDB.jobs` is a `JobStore` (`db/jobs.py`) on the same
   connection, so job state commits with the graph writes it describes.
   `claim(now, lease_seconds)` takes the most urgent due job or reclaims one

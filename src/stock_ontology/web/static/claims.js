@@ -1,4 +1,4 @@
-// Thesis and membership forms on the theme and thesis pages. Each form queues a claim job through
+// Thesis and catalyst forms on the theme and thesis pages. Each form queues a claim job through
 // POST /api/claims, then polls /api/jobs/{job_id} until the worker applies it.
 (() => {
   const roots = document.querySelectorAll("[data-claim-forms]");
@@ -25,7 +25,12 @@
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (form.dataset.claimConfirm && !window.confirm(form.dataset.claimConfirm)) return;
-        const params = Object.fromEntries(new FormData(form));
+        const data = new FormData(form);
+        const params = Object.fromEntries(data);
+        // A multi-select of companies submits every chosen one as a list.
+        for (const select of form.querySelectorAll("select[multiple][name]")) {
+          params[select.name] = data.getAll(select.name);
+        }
         const buttons = form.querySelectorAll("button");
         buttons.forEach((button) => { button.disabled = true; });
         status.hidden = false;
@@ -48,11 +53,11 @@
             status.textContent = job.error || root.dataset.failedLabel;
             return;
           }
-          const thesisId = job.result && job.result.thesis_id;
+          const thesisIds = (job.result && job.result.thesis_ids) || [];
           if (form.dataset.claimDone) {
             window.location.assign(form.dataset.claimDone);
-          } else if (form.hasAttribute("data-claim-open-thesis") && thesisId) {
-            window.location.assign(`/thesis/${encodeURIComponent(thesisId)}`);
+          } else if (form.hasAttribute("data-claim-open-thesis") && thesisIds.length === 1) {
+            window.location.assign(`/thesis/${encodeURIComponent(thesisIds[0])}`);
           } else {
             window.location.reload();
           }
