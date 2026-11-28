@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-resolution"
-state: BUILT
+state: REVISING
 witness: independent
 candidate: "00e955e @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
 ---
@@ -225,9 +225,54 @@ All logs are in `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Sr
 
 ## Audit
 
-<!-- Replaced only by proposal-audit, and only after its outgoing verdict has been
-appended to Revisions. Record primary/guardrail and scope/duty verdicts,
-deterministic gate references, residual risks, and ACCEPT/REVISE/REJECT. -->
+Candidate: `170cf9e @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`. The implementation is `00e955e`, and `170cf9e` changes only the ledger's candidate line (`git diff 00e955e 170cf9e --stat`). The worktree was clean when audited.
+
+Independence: fresh-context. The auditing context saw only the ledger, `.codex/skills/proposal-audit/`, the repository at the candidate, and its own probe runs. It did not build or prove the candidate.
+
+Primary-claim verdict: PROVED. Evidence: `git hash-object tests/test_catalyst_resolution.py` gives `07949916f70798ed6398969b5d17af92f0712381`. That matches Proof's protected revision and `git show 10ae407:tests/test_catalyst_resolution.py`. The file's only commit is `fe11970`, so Build did not touch it. Proof records RED in `catalyst-resolution-red.log`: 4 failed on behavior, not on setup. `uv run pytest tests/test_catalyst_resolution.py -v` now gives 4 passed. I inspected the `00e955e` diff of `worker.py` (`_queue_suggestions`, `_run_suggest`, `_run_window`, `_apply_link`), `db/claims.py`, `db/schema.py` and `services/processing.py`. It matches the witnessed behavior: suggestions stay pending until accepted, an outcome before occurrence is refused, support moves the thesis to `in` and detract to `out`, the window closes only open overdue catalysts, history rows are dated, and claim jobs make no ontology writes. Limit: one fake-LLM script. It does not prove prompt quality, live provider behavior, or rumor corroboration. Proof says assertions after each test's first failing line were never observed RED. The suggestion pass offers every catalyst not closed as did not occur, while the Frame says "open". The witness requires the wider set, so I accept Build's reading.
+
+Guardrail verdicts:
+- Ingestion and consensus unchanged when the suggestion call fails or no open catalyst exists: PROVED. Evidence: both parametrized cases of `test_ingestion_and_consensus_are_unchanged_when_suggesting_fails_or_has_nothing_to_ask` pass, and the suggestion runs as a separate `catalyst.suggest` job. Limit: the claim covers only those two conditions. It does not cover reprocessing or removing a note whose events carry links, which fails (see duties).
+- No suggestion applies without an analyst's accept: PROVED. Evidence: the primary witness checks verdicts and status before accepting, and `_run_suggest` only calls `add_links`. Limit: the window rule is the stated exception.
+- Merge repoints links, delete of a linked event refused: PROVED. Evidence: `test_merging_or_deleting_a_linked_event_keeps_claim_links_consistent` passes, `repoint_node` repoints `claim_links.event_id` and `same_as_event_id`, and `tests/test_db.py` covers keeping the accepted duplicate. Limit: only `merge_node_into` is witnessed. The same refusal breaks note ingestion (see duties).
+
+Scope and duty verdict: scope HELD; duties VIOLATED.
+- Scope evidence: `git diff --stat 10ae407 00e955e` touches only Frame-listed paths. Removed test lines are import rewrites, so `tests/test_ontology_mutations.py` and `tests/test_worker.py` only gain cases and kinds. `tests/test_claims.py`, `.demo/`, extraction prompts and consensus synthesis are untouched.
+- Invariant evidence: the `docs/architecture/storage.md` and `docs/architecture/README.md` changes match Frame's `Invariants changed`. The new `README.md` constraint entry has a `**Why:**`, and its `**Guarded by:**` test, `tests/test_db.py::test_claim_link_role_state_and_history_change_are_closed_sets`, exists.
+- Duty evidence: Frame protects "the `process` job's ingestion writes", and the candidate breaks them. Every news note about a company with a catalyst now gets automatic suggestions. Those `claim_links` rows reference its event nodes without cascade, and that includes pending and rejected rows. `delete_document_artifacts` (`db/storage.py:497`, called from `pipeline.py:517` and `:1079` and from `repair.py:119`) then hits a foreign-key error. I reproduced this with offline probes in the scratchpad. The probe file is `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/probe/test_probe_reprocess.py`, run with `PYTHONPATH=tests uv run pytest -q -s`.
+  - Editing a processed note whose events have only pending suggestions leaves its `process` job `queued`, `transient`, "FOREIGN KEY constraint failed". It retries indefinitely.
+  - Deleting such a note from disk makes the scan's `ingest` job fail the same way. A new unrelated note, `other.md`, was never ingested across three `run_once()` passes, so one removed note blocks every later note.
+  - Build lists this as a residual risk "outside this Frame". It is a change to protected ingestion behavior, not an out-of-frame risk.
+- Limit: the probes use the witness's fake-LLM desk, not a live database.
+
+Test homes:
+- `tests/test_catalyst_resolution.py`: the Proof-authored decisive witness in its Frame-named permanent owner, unchanged.
+- `tests/test_ontology_mutations.py`: a good and a bad case per new job kind, owned by the existing kind inventory.
+- `tests/test_worker.py`: `_DECLARED_KINDS`, which owns kind priorities and submitters.
+- `tests/test_db.py`: DDL, closed sets, older-database open and merge repointing, owned by the schema and store tests.
+- `tests/test_llm_router.py`: router fallback for the new call.
+- `tests/test_i18n.py`: the new thesis-page strings in six languages.
+
+Full gates: PASS. Commands, run by me at the candidate:
+- `uv run pytest tests/test_catalyst_resolution.py -v`: 4 passed.
+- `uv run pytest -q`: 682 passed.
+- `uv run ruff check src tests`: all checks passed.
+
+Limit: the gates are offline only. They pass because no test reprocesses or removes a note whose events carry claim links.
+
+Residual risks:
+- Suggestions are queued only after `process` jobs, not after scan or batch `ingest`.
+- Prompt quality, provider fallback against live providers, and rumor corroboration are unproven.
+- A merge through `repair` or registry-apply, beyond `merge_node_into`, is unwitnessed.
+
+Recommendation: REVISE
+
+Packet:
+- The cause is upstream. Frame requires the no-cascade foreign key on `claim_links.event_id`. The protected witness asserts that a raw delete of an event referenced only by a pending suggestion raises `IntegrityError`. A Build-only fix would contradict both, so the fix starts at Frame.
+- Frame: add a guardrail that reprocessing, removing or repairing a note whose events carry claim links still succeeds and does not block later scans. Decide what happens to that note's suggested, rejected and accepted links, and to a catalyst `event_id`, when the events are replaced.
+- Proof: amend or add the decisive witness in `tests/test_catalyst_resolution.py` to show a note edit and a note removal succeeding with links present. Observe it RED on this candidate.
+- Build: change `db/storage.py::delete_document_artifacts` and/or `db/claims.py` and `worker.py` to match, and leave the other witnesses intact.
+- Re-audit needs: the new witness's RED and GREEN logs, the unchanged or Proof-amended witness hash, and `uv run pytest -q` and `uv run ruff check src tests` passing.
 
 ## Revisions
 
