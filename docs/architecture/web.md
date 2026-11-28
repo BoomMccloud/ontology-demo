@@ -40,7 +40,10 @@ search bar.
   suggested candidate (`ThemeCompanyRow.suggested`). The thesis page
   (`build_thesis_context`, `thesis.html`) holds a `ThesisHeader` (its one
   company, status and reason) and its `CatalystRow`s (event, by-date,
-  polarity, outcome, reason, and the `occurred` and `followed` verdicts). The
+  polarity, outcome, reason, the `occurred` and `followed` verdicts, their
+  `occurred_on` and `followed_on` dates, and `evidence_count` with its
+  `EvidenceRow`s, which counts accepted links once per underlying event), its
+  pending `SuggestionRow`s, and its dated `HistoryRow`s. The
   company page lists its theses as `CompanyThesisRow`s with their catalysts.
 - `src/stock_ontology/web/search/`: `/search`. `build_search_results` shapes the
   shared search ([search.md](search.md)) into the search page's best-match card
@@ -97,7 +100,8 @@ shared account and require an access control layer before non-local hosting.
 
 The theme page adds theses: one statement for one or more companies, one
 thesis per company. The thesis page edits its statement, status and reason,
-removes it, and adds, edits and removes its catalysts. `claims.js` posts JSON `{kind, params}` to `POST /api/claims`,
+removes it, adds, edits and removes its catalysts, and accepts or rejects
+each link the worker suggested from news (`claim.link.accept|reject`). `claims.js` posts JSON `{kind, params}` to `POST /api/claims`,
 which submits it through `ProcessingService.submit_claim` and returns 202
 `{"job_id", "state"}` (422 for a refused write, 503 without note actions), then
 polls `/api/jobs/{job_id}`. The forms render only when note actions are enabled.

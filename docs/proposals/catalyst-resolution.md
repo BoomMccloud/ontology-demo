@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-resolution"
-state: PROVED
+state: BUILT
 witness: independent
 candidate: "fe11970 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
 ---
@@ -154,8 +154,74 @@ Candidate: `850d16a @ .claude/worktrees/merge-catalysts (branch proposal/catalys
 
 ## Build
 
-<!-- Replaced only by proposal-build. Reference changed paths, protected witnesses,
-exact GREEN command(s), concise result, candidate identity, and deviations. -->
+Candidate: `10ae407 + uncommitted working-tree changes @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`. Nothing is committed, pushed or merged.
+
+### Files changed
+
+- `src/stock_ontology/db/schema.py`: adds `claim_links` and `claim_history` (DDL, CHECKs, FKs, indexes). `claim_links` has `event_id` and `same_as_event_id` referencing `nodes` with no cascade, a catalyst FK that cascades, and UNIQUE(catalyst, event, role). `claim_history` cascades with its thesis and is ordered by `at, seq`. Satisfies the schema obligation and the merge/delete guardrail.
+- `src/stock_ontology/db/claims.py`: `ClaimStore` gains these reads: `company_catalysts`, `overdue_catalysts`, `get_link`, `thesis_links`, `catalyst_links`, `thesis_history`, `note_event_ids`, `about_pairs`. It gains these writes: `add_links` (`ON CONFLICT ... DO NOTHING`), `set_link_state`, `set_occurred`, `set_followed`, `move_thesis`, `record`. `repoint_node` now repoints `claim_links.event_id` and `same_as_event_id`. Where both nodes hold a link for one catalyst and role, the accepted row is kept.
+- `src/stock_ontology/models.py`: `CatalystLinkSuggestion` and `CatalystLinkSuggestions`, matching the witness interface.
+- `src/stock_ontology/llm/prompts.py`, `llm/base.py`, `llm/router.py`: one structured call, `suggest_catalyst_links`. It is added to the `LLMClient` Protocol and to `BaseLLMProvider` through `generate_structured`, so every provider inherits it. The router falls back the same way as `synthesize_consensus`. No provider file changed.
+- `src/stock_ontology/services/processing.py`: `JOB_KINDS` adds `claim.link.accept` and `claim.link.reject` as (0, `claim`), `catalyst.suggest` as (20, `worker`) and `catalyst.window` as (0, `worker`). `check_claim` adds the link payload `{link_id}`. The `JobKind` docstring names the new `worker` submitter.
+- `src/stock_ontology/worker.py`: changes in four places.
+  - `_run_process` queues `job_suggest_<process job id>` when the note's events are ABOUT a company with a catalyst not closed as did_not_occur. That is a separate job, so a failure never fails the process job.
+  - `_run_suggest` calls the LLM, keeps only links that join an offered catalyst to a new event about its company, and stores them as pending.
+  - `run_once()` with scan queues `catalyst.window` when an open catalyst's by_date is before the clock's date. `_run_window` marks those catalysts did_not_occur and writes history only.
+  - `_apply_link` handles accept and reject. It sets an open verdict, refuses an outcome before occurrence as `invalid`, moves a followed support catalyst's thesis to `in` and a detract one's to `out` with a reason, and writes worker-clock history. These satisfy the primary claim.
+- `src/stock_ontology/web/research/views.py`: `CatalystRow` adds `occurred_on`, `followed_on`, `evidence_count` (accepted links counted once per underlying event) and `evidence`. New `EvidenceRow`, `SuggestionRow` and `HistoryRow`. `build_thesis_context` adds `suggestions` and `history`.
+- `src/stock_ontology/web/templates/thesis.html`: verdict dates, an evidence list, a pending-suggestions table with `claim.link.accept` and `claim.link.reject` forms (shown only with claim actions), and a history table. All text is autoescaped, nothing is marked `|safe`, and `claims.js` is unchanged because its generic form handler already posts these forms.
+- `src/stock_ontology/locales/{en,zh,ko,ja,es,fr}.json`: 26 new `thesis.*` keys in each language.
+- `tests/test_ontology_mutations.py`: adds cases and kinds only. There is a good and a bad case for each of the four new kinds, plus their helpers and a `_LinkingLLM` fake.
+- `tests/test_worker.py`: `_DECLARED_KINDS` adds the four kinds.
+- `tests/test_db.py`: new tests for the round trip and older-database open, the closed role/state/change sets, and merge repointing with an accepted duplicate.
+- `tests/test_llm_router.py`: a test that `suggest_catalyst_links` falls back through `generate_structured`.
+- `tests/test_i18n.py`: a test that suggestions, evidence and history render in all six languages.
+- `docs/architecture/storage.md`: the verdict invariant now says verdicts are set only by accepting a link or by the window pass. Also documents the new tables and methods.
+- `docs/architecture/README.md`: catalyst add and edit still refuse verdicts, and the link and window kinds set them. Also documents the worker's suggestion and window flow.
+- `docs/architecture/web.md`: the new thesis-page rows and actions.
+- `README.md`: the architecture paragraph on resolution, plus one constraint entry: use `ON CONFLICT DO NOTHING`, never `INSERT OR IGNORE`, for `claim_*` duplicate rows. Why: the first `add_links` silently dropped a CHECK-violating role. Guarded by: `tests/test_db.py::test_claim_link_role_state_and_history_change_are_closed_sets`.
+- `docs/proposals/epics/theme-catalysts.md`: a Phase 2 built note.
+
+The ledger, `tests/test_claims.py`, `.demo/`, extraction prompts and consensus synthesis are untouched.
+
+### Unit evidence
+
+- Protected witness `tests/test_catalyst_resolution.py`: `git hash-object` gives `07949916f70798ed6398969b5d17af92f0712381`, the same as the Proof's protected revision. It was never edited.
+- RED: the new unit tests were run against the pre-build source (HEAD exported to the scratchpad, using this worktree's venv with `PYTHONPATH` pointed at it). Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/logs/catalyst-resolution-build-unit-red.log`.
+  - The three new `test_db.py` tests failed.
+  - `test_worker.py::test_kind_table_declares_each_kind_once_with_its_priority_and_submitter` failed.
+  - `test_i18n.py::test_thesis_suggestions_evidence_and_history_render_in_every_language` failed.
+  - `test_llm_router.py` and `test_ontology_mutations.py` failed at collection with an ImportError, because `CatalystLinkSuggestion(s)` was missing.
+- During build, `uv run pytest -q tests/test_db.py -k "claim_link or links"` went RED: `test_claim_link_role_state_and_history_change_are_closed_sets` reported DID NOT RAISE, because `INSERT OR IGNORE` swallowed the CHECK. After the `ON CONFLICT` fix it was GREEN with 3 passed.
+- `uv run pytest -q tests/test_ontology_mutations.py tests/test_worker.py` — GREEN, 87 passed.
+- `uv run pytest -q tests/test_llm_router.py -k catalyst` — GREEN, 1 passed.
+- `uv run pytest -q tests/test_i18n.py -k resolution` — GREEN, 1 passed.
+
+### Green evidence
+
+All logs are in `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/logs/`.
+
+- Decisive witness: `uv run pytest tests/test_catalyst_resolution.py -v` — pass, 4 passed. Log: `catalyst-resolution-build-witness.log`.
+- Gate: `uv run pytest -q` — pass, 682 passed (baseline 665, plus 4 witness tests and 13 new unit and mutation tests). Log: `catalyst-resolution-build-gate.log`.
+- Gate: `uv run ruff check src tests` — pass, all checks passed. Log: `catalyst-resolution-build-ruff.log`.
+
+### Intervention record
+
+- `None`. There is no intervention ledger entry, because this is an offline build with no live user-facing outcome measured yet. The demo run against the real app is human-owned.
+
+### Deviations
+
+- None blocking. No path outside the Frame's scope was changed.
+- Interpretation of "open catalyst" for the suggestion pass. The witness requires an already graded catalyst to still be offered, so a repeat report on note 2 can be suggested for `ship`, which is occurred and followed by then. The suggestion pass therefore offers every catalyst not closed as did_not_occur. The window pass uses the strict meaning, `occurred = 'open'`. The witness docstring's "open catalysts" wording is looser than this. Audit should confirm the reading.
+- Choices Audit should review:
+  - Accepting a link on a did_not_occur catalyst is refused as `invalid`.
+  - A `did_not_follow` accept sets the verdict but never moves status.
+  - A followed accept on a thesis already at the target status writes no status row.
+  - A `catalyst.suggest` job whose events no longer exist fails `not_found`. That is its bad mutation case.
+- Residual risks, all outside this Frame:
+  - Suggestions are queued only after `process` jobs, not after scan or `ingest` batch ingestion. The demo's `simulate_news.py` uses `request_processing`, so it is covered.
+  - Because links reference events without cascade, as the Frame requires, reprocessing a note whose events carry any link fails on delete, and so does `repair`'s orphan cleanup on such events. Catalyst `event_id` already had this property.
+  - Prompt quality, live provider behavior and rumor corroboration are unproven.
 
 ## Audit
 

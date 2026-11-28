@@ -70,16 +70,29 @@ table, a new facet merge rule. A column added to an existing table goes in
   `RegistryChangedError` (a `FacetSchemaError`); reopen and retry.
 - Claims: `OntologyDB.claims` is a `ClaimStore` (`db/claims.py`) on the same
   connection. Writes (`add_theses`, `edit_thesis`, `remove_thesis`,
-  `add_catalyst`, `edit_catalyst`, `remove_catalyst`) run only in the
-  worker's claim jobs. `add_theses` writes one thesis per company in one
-  transaction. No write sets a verdict; Phase 2 resolution will. Removing a
-  thesis cascades to its catalysts. Reads (`get_thesis`, `list_theses`,
-  `company_theses`, each with its `catalysts`, `get_catalyst`, and
-  `covered_company_ids`) work on read-only and older databases.
-  `merge_node_into` calls `repoint_node`, which moves every thesis on a merged
-  theme or company, with its catalysts, to the survivor, and repoints a
-  catalyst's `event_id`; the survivor may then hold two theses with the same
-  wording.
+  `add_catalyst`, `edit_catalyst`, `remove_catalyst`, and the resolution
+  writes `add_links`, `set_link_state`, `set_occurred`, `set_followed`,
+  `move_thesis` and `record`) run only in the worker's claim, suggestion and
+  window jobs. `add_theses` writes one thesis per company in one transaction.
+  Verdicts are set only by accepting a suggested link (`claim.link.accept`) or
+  by the window pass (`catalyst.window`); catalyst add and edit never set them.
+  `claim_links` holds each suggested event for a catalyst (`event_id` and
+  optional `same_as_event_id` reference `nodes`; role `occurred`, `followed` or
+  `did_not_follow`; state `suggested`, `accepted` or `rejected`; one row per
+  catalyst, event and role). `claim_history` holds a thesis's dated changes,
+  stamped with the worker's clock and ordered by time, then write order.
+  Removing a thesis cascades to its catalysts, their links and its history.
+  Reads (`get_thesis`, `list_theses`, `company_theses`, each with its
+  `catalysts`, `get_catalyst`, `covered_company_ids`, `company_catalysts`,
+  `overdue_catalysts`, `get_link`, `thesis_links`, `catalyst_links`,
+  `thesis_history`, `note_event_ids` and `about_pairs`) work on read-only and
+  older databases. `merge_node_into` calls `repoint_node`, which moves every
+  thesis on a merged theme or company, with its catalysts, to the survivor,
+  and repoints a catalyst's `event_id` and a link's `event_id` and
+  `same_as_event_id` (where both nodes hold a link for one catalyst and role,
+  one row stays, an accepted one if any); the survivor may then hold two
+  theses with the same wording. A linked event can't be deleted, so a note
+  whose events carry links can't be reprocessed until those links go.
 - Jobs: `OntologyDB.jobs` is a `JobStore` (`db/jobs.py`) on the same
   connection, so job state commits with the graph writes it describes.
   `claim(now, lease_seconds)` takes the most urgent due job or reclaims one

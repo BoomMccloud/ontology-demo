@@ -17,7 +17,7 @@ from stock_ontology.llm.base import (
     classify_error,
 )
 from stock_ontology.llm.providers import build_provider
-from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import CatalystLinkSuggestions, ConsensusSynthesis, ExtractionResult, Node
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +233,16 @@ class LLMRouter:
                 themes=themes,
                 prior_consensus=prior_consensus,
             ),
+        )
+        return result
+
+    def suggest_catalyst_links(
+        self, *, catalysts: list[dict[str, Any]], events: list[dict[str, Any]]
+    ) -> CatalystLinkSuggestions:
+        result, _, _ = self._execute(
+            self.chat_providers,
+            "suggest_catalyst_links",
+            lambda p: p.suggest_catalyst_links(catalysts=catalysts, events=events),
         )
         return result
 

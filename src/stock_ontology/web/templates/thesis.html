@@ -64,8 +64,16 @@
             {% if row.reason %}<div class="entry-meta">{{ t('thesis.why_label') }} {{ row.reason }}</div>{% endif %}
           </td>
           <td>
-            <div>{{ t('thesis.occurred') }}: <span class="badge badge-neutral">{{ t('thesis.verdict_' ~ row.occurred) }}</span></div>
-            <div>{{ t('thesis.followed') }}: <span class="badge badge-neutral">{{ t('thesis.verdict_' ~ row.followed) }}</span></div>
+            <div>{{ t('thesis.occurred') }}: <span class="badge badge-neutral">{{ t('thesis.verdict_' ~ row.occurred) }}</span>{% if row.occurred_on %} {{ t('thesis.verdict_on', date=row.occurred_on) }}{% endif %}</div>
+            <div>{{ t('thesis.followed') }}: <span class="badge badge-neutral">{{ t('thesis.verdict_' ~ row.followed) }}</span>{% if row.followed_on %} {{ t('thesis.verdict_on', date=row.followed_on) }}{% endif %}</div>
+            {% if row.evidence %}
+              <div class="entry-meta">{{ t('thesis.evidence_count', count=row.evidence_count) }}</div>
+              <ul>
+                {% for item in row.evidence %}
+                  <li>{{ item.event_name }}{% if item.event_date %} ({{ item.event_date }}){% endif %} &middot; {{ t('thesis.role_' ~ item.role) }}{% if item.repeat %} &middot; {{ t('thesis.evidence_repeat') }}{% endif %}</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
             {% if claim_actions %}
               <details class="u-mt-10px">
                 <summary class="u-cursor-pointer">{{ t('thesis.edit_catalyst') }}</summary>
@@ -97,6 +105,76 @@
   </table>
   {% else %}
     <p>{{ t('thesis.catalysts_empty') }}</p>
+  {% endif %}
+</section>
+
+{% if suggestions %}
+<section id="sec-thesis-suggestions" class="section-block" aria-label="{{ t('thesis.suggestions') }}">
+  <h2>{{ t('thesis.suggestions') }} ({{ suggestions | length }})</h2>
+  <p class="entry-meta">{{ t('thesis.suggestions_hint') }}</p>
+  <table class="catalog-table">
+    <thead>
+      <tr>
+        <th>{{ t('thesis.col_news') }}</th>
+        <th>{{ t('thesis.col_catalyst') }}</th>
+        <th>{{ t('thesis.col_reason') }}</th>
+        {% if claim_actions %}<th>{{ t('thesis.col_decision') }}</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in suggestions %}
+        <tr>
+          <td>
+            {{ item.event_name }}{% if item.event_date %} ({{ item.event_date }}){% endif %}
+            {% if item.same_as_name %}<div class="entry-meta">{{ t('thesis.same_as', event=item.same_as_name) }}</div>{% endif %}
+          </td>
+          <td>
+            <div>{{ item.catalyst_event }}</div>
+            <div class="entry-meta">{{ t('thesis.role_' ~ item.role) }}</div>
+          </td>
+          <td>{{ item.reason }}</td>
+          {% if claim_actions %}
+            <td>
+              <form class="note-form" data-claim-kind="claim.link.accept">
+                <input type="hidden" name="link_id" value="{{ item.id }}">
+                <button type="submit" class="retro-btn">{{ t('thesis.accept') }}</button>
+              </form>
+              <form class="note-form" data-claim-kind="claim.link.reject">
+                <input type="hidden" name="link_id" value="{{ item.id }}">
+                <button type="submit" class="retro-btn">{{ t('thesis.reject') }}</button>
+              </form>
+            </td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section id="sec-thesis-history" class="section-block" aria-label="{{ t('thesis.history') }}">
+  <h2>{{ t('thesis.history') }} ({{ history | length }})</h2>
+  {% if history %}
+  <table class="catalog-table">
+    <thead>
+      <tr>
+        <th>{{ t('thesis.col_when') }}</th>
+        <th>{{ t('thesis.col_change') }}</th>
+        <th>{{ t('thesis.col_detail') }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in history %}
+        <tr>
+          <td class="mono">{{ item.at[:16] | replace('T', ' ') }}</td>
+          <td>{{ t('thesis.change_' ~ item.change) }}</td>
+          <td>{{ item.detail }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p>{{ t('thesis.history_empty') }}</p>
   {% endif %}
 </section>
 

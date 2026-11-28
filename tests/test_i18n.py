@@ -344,3 +344,67 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
         for key in ("thesis.status_candidate", "thesis.polarity_support", "thesis.polarity_detract",
                     "thesis.verdict_open"):
             assert translate(key, lang=lang) in thesis_page, (lang, key)
+
+
+def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_path: Path) -> None:
+    """The thesis page's pending suggestions, accepted evidence with its date, and dated history
+    resolve every locale key in all six languages (proposal catalyst-resolution)."""
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+    from web_support import DIM as WEB_DIM
+    from web_support import FakeWebLLM, seed_web_db
+
+    from stock_ontology.models import CatalystLinkSuggestion, CatalystLinkSuggestions
+    from stock_ontology.services import ProcessingService
+    from stock_ontology.services.processing import job_priority
+    from stock_ontology.web import create_app
+    from stock_ontology.worker import Worker
+
+    class _Linker:
+        def suggest_catalyst_links(self, *, catalysts: list[Any], events: list[Any], **_: Any) -> CatalystLinkSuggestions:
+            return CatalystLinkSuggestions(links=[
+                CatalystLinkSuggestion(catalyst_id=c["id"], event_id=e["id"], role=role, reason="It matches.")
+                for c in catalysts for e in events for role in ("occurred", "followed")
+            ])
+
+    db_path = tmp_path / "resolution_i18n.db"
+    seed_web_db(db_path)
+    settings = Settings(db_path=db_path, embedding_dim=WEB_DIM, data_dir=tmp_path, registry_path=tmp_path / "none.json")
+    worker = Worker(settings, llm_factory=lambda _s: _Linker())
+
+    def apply(kind: str, params: dict[str, Any]) -> dict[str, Any]:
+        ref = ProcessingService(settings).submit_claim(kind, params)
+        worker.run_once(scan=False)
+        status = ProcessingService(settings).get_status(ref.job_id)
+        assert status["state"] == "succeeded", status
+        return status["result"]
+
+    (thesis_id,) = apply("claim.thesis.add", {
+        "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "Cooling wins.",
+    })["thesis_ids"]
+    apply("claim.catalyst.add", {
+        "thesis_id": thesis_id, "event": "Qualification", "by_date": "2027-06-30", "polarity": "support",
+        "outcome": "Volume orders.", "reason": "Qualification gates the orders.",
+    })
+    now = datetime.now(UTC)
+    with OntologyDB(db_path, embedding_dim=WEB_DIM) as db:
+        db.jobs.insert(job_id="job_suggest_i18n", kind="catalyst.suggest", target="", revision="",
+                       priority=job_priority("catalyst.suggest"), payload={"event_ids": ["evt_q3"]},
+                       created_at=now.isoformat(), now=now)
+    worker.run_once(scan=False)
+    with OntologyDB(db_path, embedding_dim=WEB_DIM, read_only=True) as db:
+        links = {link["role"]: link["id"] for link in db.claims.thesis_links(thesis_id)}
+    apply("claim.link.accept", {"link_id": links["occurred"]})
+
+    llm = FakeWebLLM()
+    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
+    key_re = re.compile(r"(?<![.\w])(?:thesis|theme|entity|page_context|api)\.[a-z_]+\b")
+    for lang in SUPPORTED_LANGUAGE_CODES:
+        page = client.get(f"/thesis/{thesis_id}", params={"lang": lang})
+        assert page.status_code == 200, lang
+        assert key_re.findall(page.text) == [], (lang, key_re.findall(page.text))
+        for key in ("thesis.suggestions", "thesis.accept", "thesis.reject", "thesis.history",
+                    "thesis.change_link_accepted", "thesis.change_occurred", "thesis.role_followed"):
+            assert translate(key, lang=lang) in page.text, (lang, key)
+        assert translate("thesis.evidence_count", lang=lang, count=1) in page.text, lang

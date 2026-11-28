@@ -178,6 +178,38 @@ def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
                 CHECK (followed = 'open' OR occurred = 'occurred')
             );
             CREATE INDEX IF NOT EXISTS idx_claim_catalysts_thesis ON claim_catalysts(thesis_id);
+
+            -- An ingested event offered as evidence for one catalyst: that it occurred, that its
+            -- outcome followed, or that it did not follow. The worker suggests links; only an
+            -- analyst's accept applies one. `same_as_event_id` names an earlier event this one
+            -- repeats, so repeated coverage of one underlying event counts once.
+            CREATE TABLE IF NOT EXISTS claim_links (
+                id TEXT PRIMARY KEY,
+                catalyst_id TEXT NOT NULL REFERENCES claim_catalysts(id) ON DELETE CASCADE,
+                event_id TEXT NOT NULL REFERENCES nodes(id),
+                role TEXT NOT NULL CHECK(role IN ('occurred', 'followed', 'did_not_follow')),
+                state TEXT NOT NULL DEFAULT 'suggested' CHECK(state IN ('suggested', 'accepted', 'rejected')),
+                reason TEXT NOT NULL DEFAULT '',
+                same_as_event_id TEXT REFERENCES nodes(id),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (catalyst_id, event_id, role)
+            );
+            CREATE INDEX IF NOT EXISTS idx_claim_links_catalyst ON claim_links(catalyst_id);
+            CREATE INDEX IF NOT EXISTS idx_claim_links_event ON claim_links(event_id);
+
+            -- A thesis's dated history: links accepted or rejected, verdicts set, and status moves.
+            -- `seq` keeps the order rows were written within one timestamp.
+            CREATE TABLE IF NOT EXISTS claim_history (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                thesis_id TEXT NOT NULL REFERENCES claim_theses(id) ON DELETE CASCADE,
+                catalyst_id TEXT,
+                at TEXT NOT NULL,
+                change TEXT NOT NULL CHECK(change IN ('link_accepted', 'link_rejected', 'occurred',
+                    'did_not_occur', 'followed', 'did_not_follow', 'status')),
+                detail TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_claim_history_thesis ON claim_history(thesis_id);
             """
         )
         _add_missing_columns(conn)

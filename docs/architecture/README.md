@@ -71,11 +71,14 @@ resolves, and lists notes and derives each note's status from the extraction
 log. `ProcessingService` submits jobs as JSON files in the command spool next
 to the database (`<db>.commands/`), reports job status, and reopens a failed
 job. `submit_claim(kind, params)` queues a claim graph write
-(`claim.thesis.add|edit|remove`, `claim.catalyst.add|edit|remove`). It checks
+(`claim.thesis.add|edit|remove`, `claim.catalyst.add|edit|remove`,
+`claim.link.accept|reject`). It checks
 the write's shape first and refuses (`invalid`) a thesis with no companies, an
 *in* or *out* status without a reason, and a catalyst without its event, a
 `YYYY-MM-DD` by-date, a `support` or `detract` polarity, an outcome, and a
-reason, or one that sets `occurred` or `followed` to anything but `open`. A note's processing job ID comes from its path and content revision, so
+reason, or one that sets `occurred` or `followed` to anything but `open`;
+catalyst add and edit never set a verdict, and only the link and window kinds
+do. A note's processing job ID comes from its path and content revision, so
 duplicate requests share a job. `RegistryService.get_applied(db)` is the one
 registry read for graph writes. `GraphQueries` delegates to the `OntologyDB`
 overview methods and adds the consensus status (`current`, `pending`,
@@ -86,7 +89,18 @@ overview methods and adds the consensus status (`current`, `pending`,
 urgent due job under a lease (corrections and claim writes, then operator
 jobs, then note extraction), and runs it. A claim job checks that its theme,
 companies, thesis, or catalyst exists, writes only the `claim_*` tables, and
-finishes in the same transaction. Every graph commit for a job calls
+finishes in the same transaction. After a `process` job whose note's events
+are `ABOUT` a company with a catalyst not closed as did not occur, the worker
+queues a `catalyst.suggest` job; it asks the LLM
+(`suggest_catalyst_links`) which events bear on those catalysts and stores
+the answers as pending `claim_links`, so a failed call never fails the note.
+`claim.link.accept` sets an open verdict from the link (an outcome only after
+the event occurred) and moves the thesis to `in` for a followed `support`
+catalyst or `out` for a `detract` one, with a reason; `claim.link.reject`
+changes no verdict. On a scan pass (`run_once()`), the worker queues a
+`catalyst.window` job when an open catalyst's by-date is before today; it
+marks each such catalyst did not occur and leaves the thesis's status alone.
+Each writes the thesis's dated `claim_history`. Every graph commit for a job calls
 `IngestionPipeline.commit_check`, which refuses a lost or expired claim and
 records the consensus revisions the commit queued. A job that committed its
 write and then died resumes at the consensus stage without re-extracting. A

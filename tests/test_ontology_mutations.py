@@ -16,9 +16,11 @@ import json
 import shutil
 import sqlite3
 import tempfile
+import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,8 @@ import sqlite_vec
 from stock_ontology.config import Settings, note_revision
 from stock_ontology.db import OntologyDB
 from stock_ontology.models import (
+    CatalystLinkSuggestion,
+    CatalystLinkSuggestions,
     ConsensusSynthesis,
     Edge,
     ExtractedEdge,
@@ -43,7 +47,7 @@ from stock_ontology.registry import FacetSchemaError, OntologyRegistry, Relation
 from stock_ontology.repair import RepairReport, _delete_orphan_artifacts, validate_rollout
 from stock_ontology.services import ProcessingService
 from stock_ontology.services.corrections import review_note_correction
-from stock_ontology.services.processing import JOB_KINDS, JobKind
+from stock_ontology.services.processing import JOB_KINDS, JobKind, job_priority
 from stock_ontology.services.registry import RegistryService
 from stock_ontology.worker import Worker, load_repair_registry, plan_rollout
 from web_support import note_tree
@@ -726,6 +730,80 @@ NVIDIA_T = ("NVIDIA", "T", "candidate", "")
 OPEN_CATALYST = (*CATALYST.values(), "open", "open")
 
 
+# --- catalyst resolution (proposal catalyst-resolution). The worker queues `catalyst.suggest`
+# after a processed note and `catalyst.window` on a scan pass; these cases insert those jobs
+# directly. `note.md`'s event `NVIDIA rack ramp` is ABOUT NVIDIA.
+
+RAMP = "NVIDIA rack ramp"
+
+
+class _LinkingLLM(_FakeLLM):
+    """Suggests every offered event for every offered catalyst, in one role."""
+
+    def __init__(self, role: str = "occurred") -> None:
+        super().__init__()
+        self.role = role
+
+    def suggest_catalyst_links(self, *, catalysts: list[Any], events: list[Any], **_: Any) -> CatalystLinkSuggestions:
+        return CatalystLinkSuggestions(links=[
+            CatalystLinkSuggestion(catalyst_id=c["id"], event_id=e["id"], role=self.role, reason="It matches.")
+            for c in catalysts for e in events
+        ])
+
+
+def _insert_worker_job(ws: Workspace, kind: str, payload: dict[str, Any]) -> str:
+    """Queue a job the worker would queue itself."""
+    job_id = f"job_{kind}_{uuid.uuid4().hex[:8]}"
+    now = datetime.now(UTC)
+    with ws.write() as db:
+        db.jobs.insert(job_id=job_id, kind=kind, target="note.md", revision="", priority=job_priority(kind),
+                       payload=payload, created_at=now.isoformat(), now=now)
+    return job_id
+
+
+def _suggest(event_ids: Callable[[Workspace], list[str]]) -> Callable[[Workspace], str]:
+    def submit(ws: Workspace) -> str:
+        _seed_catalyst(ws)
+        ws.llm = _LinkingLLM()
+        return _insert_worker_job(ws, "catalyst.suggest", {"file": "note.md", "event_ids": event_ids(ws)})
+
+    return submit
+
+
+def _seed_link(ws: Workspace, role: str) -> str:
+    """A catalyst on NVIDIA's thesis with one suggested link to `RAMP` in `role`; returns the link's ID."""
+    _seed_catalyst(ws)
+    ws.llm = _LinkingLLM(role)
+    ws.run_ok(_insert_worker_job(ws, "catalyst.suggest", {"file": "note.md", "event_ids": [ws.node_id(RAMP)]}))
+    with ws.read() as db:
+        (link_id,) = [str(r[0]) for r in db.conn.execute("SELECT id FROM claim_links")]
+    return link_id
+
+
+def _link(kind: str, link_id: Callable[[Workspace], str]) -> Callable[[Workspace], str]:
+    return _claim(kind, lambda ws: {"link_id": link_id(ws)})
+
+
+def _window(before: str) -> Callable[[Workspace], str]:
+    def submit(ws: Workspace) -> str:
+        _seed_catalyst(ws)
+        return _insert_worker_job(ws, "catalyst.window", {"before": before})
+
+    return submit
+
+
+def _links_are(*expected: tuple[Any, ...], catalyst: tuple[Any, ...] = OPEN_CATALYST) -> Callable[[Workspace, dict[str, Any]], None]:
+    """The seeded thesis and catalyst, the catalyst's verdicts, and its links as (event, role, state)."""
+    def check(ws: Workspace, status: dict[str, Any]) -> None:
+        _claims_are(theses=[NVIDIA_T], catalysts=[catalyst])(ws, status)
+        with ws.read() as db:
+            assert [tuple(r) for r in db.conn.execute(
+                "SELECT n.name, l.role, l.state FROM claim_links l JOIN nodes n ON n.id = l.event_id ORDER BY 1, 2"
+            )] == list(expected)
+
+    return check
+
+
 GOOD_CASES: list[Case] = [
     Case("process", "new-note", _process("new.md"), added=NEW_NOTE_ROWS),
     Case("ingest", "scan-finds-new-note", _ingest("new.md"), added=NEW_NOTE_ROWS),
@@ -819,6 +897,30 @@ GOOD_CASES: list[Case] = [
         "keeps-its-thesis",
         _claim("claim.catalyst.remove", lambda ws: {"catalyst_id": _seed_catalyst(ws)}),
         check=_claims_are(theses=[NVIDIA_T]),
+    ),
+    Case(
+        "catalyst.suggest",
+        "pending-link-from-news",
+        _suggest(lambda ws: [ws.node_id(RAMP)]),
+        check=_links_are((RAMP, "occurred", "suggested")),
+    ),
+    Case(
+        "claim.link.accept",
+        "occurred-sets-the-verdict",
+        _link("claim.link.accept", lambda ws: _seed_link(ws, "occurred")),
+        check=_links_are((RAMP, "occurred", "accepted"), catalyst=(*CATALYST.values(), "occurred", "open")),
+    ),
+    Case(
+        "claim.link.reject",
+        "verdicts-stay-open",
+        _link("claim.link.reject", lambda ws: _seed_link(ws, "occurred")),
+        check=_links_are((RAMP, "occurred", "rejected")),
+    ),
+    Case(
+        "catalyst.window",
+        "overdue-did-not-occur",
+        _window("2027-07-01"),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[(*CATALYST.values(), "did_not_occur", "open")]),
     ),
 ]
 
@@ -939,6 +1041,34 @@ BAD_CASES: list[Case] = [
         _claim("claim.catalyst.remove", lambda ws: {"catalyst_id": "cat_missing"}),
         fails_with="not_found",
         because="Catalyst not found",
+    ),
+    Case(
+        "catalyst.suggest",
+        "events-gone",
+        _suggest(lambda ws: ["evt_missing"]),
+        fails_with="not_found",
+        because="events exist any more",
+    ),
+    Case(
+        "claim.link.accept",
+        "outcome-before-occurrence",
+        _link("claim.link.accept", lambda ws: _seed_link(ws, "followed")),
+        fails_with="invalid",
+        because="only after the catalyst's event occurred",
+    ),
+    Case(
+        "claim.link.reject",
+        "missing-link",
+        _link("claim.link.reject", lambda ws: "lnk_missing"),
+        fails_with="not_found",
+        because="Link not found",
+    ),
+    Case(
+        "catalyst.window",
+        "date-not-valid",
+        _window("soon"),
+        fails_with="invalid",
+        because="window's date is not valid",
     ),
 ]
 

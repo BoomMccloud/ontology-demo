@@ -36,7 +36,7 @@ from stock_ontology.llm import (
     create_llm_client,
 )
 from stock_ontology.llm.agent_model import AgentModelChain, build_agent_models
-from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import CatalystLinkSuggestions, ConsensusSynthesis, ExtractionResult, Node
 from stock_ontology.web import create_app
 
 
@@ -274,6 +274,32 @@ def test_router_fallback_across_error_types_and_operations() -> None:
     assert p_primary.chat_calls == 4
     assert p_secondary.chat_calls == 4
 
+
+def test_router_falls_back_for_catalyst_link_suggestions_through_generate_structured() -> None:
+    """`suggest_catalyst_links` reaches each provider through `generate_structured` with its own
+    schema, and falls back like consensus (proposal catalyst-resolution)."""
+
+    class _ServerError(RuntimeError):
+        status_code = 503
+
+    answer = {"links": [{"catalyst_id": "cat_1", "event_id": "evt_1", "role": "occurred", "reason": "Shipped."}]}
+    primary = _StubProvider("dashscope", side_effects=[_ServerError("503 Service Unavailable")])
+    secondary = _StubProvider("gemini", side_effects=[answer])
+    router = LLMRouter([primary, secondary], cooldown_seconds=0.0)
+
+    result = router.suggest_catalyst_links(
+        catalysts=[{"id": "cat_1", "event": "Rubin ships", "evidence": []}],
+        events=[{"id": "evt_1", "name": "Rubin racks ship"}],
+    )
+    assert isinstance(result, CatalystLinkSuggestions)
+    assert [(link.catalyst_id, link.event_id, link.role, link.same_as_event_id) for link in result.links] == [
+        ("cat_1", "evt_1", "occurred", None),
+    ]
+    assert [(a.provider, a.operation, a.error_kind) for a in router.last_attempts] == [
+        ("dashscope", "suggest_catalyst_links", "server"),
+        ("gemini", "suggest_catalyst_links", None),
+    ]
+    assert (primary.chat_calls, secondary.chat_calls) == (1, 1)
 
 def test_router_cooldown_and_disabled_fallback_and_all_failed() -> None:
     class _RateLimitError(RuntimeError):

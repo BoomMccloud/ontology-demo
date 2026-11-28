@@ -86,6 +86,8 @@ The first Phase 1 build (proposal `theme-catalysts-phase-1`) stored a thesis sha
 
 ### Phase 2. Establish the feedback loop
 
+Built by proposal `catalyst-resolution` (2026-11-28) except proposed facts and rumor corroboration: the worker suggests links from each processed note's events, the analyst accepts or rejects each on the thesis page, a followed outcome moves the status automatically, the window pass closes missed catalysts, and the thesis keeps a dated history.
+
 Link ontology events to the catalyst they resolve, and as evidence for its outcome. The analyst marks whether the catalyst occurred and, separately, whether its outcome followed. Each can have a different date. Keep an item open when the evidence is insufficient. When a catalyst's window passes without the event, record it as did not occur and leave the thesis's status unchanged.
 
 When a catalyst's outcome follows, the analyst moves the thesis's status as its polarity sets and records the reasoning. Retain the original expectation and a dated history of evidence, decisions, and status changes. When the evidence warrants a new fact, record it as a proposed fact and review it before applying it through the existing write workflow. [Scenarios & Prediction](scenarios-and-prediction.md) covers proposals for graph changes and forecasts. Count repeated coverage of the same underlying event as one piece of evidence, and corroborate material changes prompted by rumors.

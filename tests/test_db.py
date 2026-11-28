@@ -1709,3 +1709,84 @@ def test_a_node_a_claim_points_at_cannot_be_deleted_out_from_under_it(tmp_path: 
             with pytest.raises(sqlite3.IntegrityError):
                 db.conn.execute("DELETE FROM nodes WHERE id = ?", (node_id,))
             db.conn.rollback()
+
+
+# --- catalyst resolution (proposal catalyst-resolution): links from events to catalysts, and history
+
+
+def _link(catalyst_id: str, event_id: str, role: str = "occurred", same_as: str | None = None) -> dict[str, Any]:
+    return {"catalyst_id": catalyst_id, "event_id": event_id, "role": role, "reason": "Matches.",
+            "same_as_event_id": same_as}
+
+
+def test_claim_links_and_history_round_trip_and_reach_an_older_database(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "fresh.db") as db:
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        catalyst = _catalyst(db, thesis)
+        with db.transaction():
+            assert db.claims.add_links([_link(catalyst, "evt_q"), _link(catalyst, "evt_q")], "2026-11-28T09:00:00+00:00") == 1
+            db.claims.record(thesis, catalyst, "link_accepted", "occurred: Qualification", "2026-11-28T09:01:00+00:00")
+            db.claims.record(thesis, catalyst, "occurred", "Qualification", "2026-11-28T09:01:00+00:00")
+            db.claims.record(thesis, None, "status", "earlier", "2026-11-28T08:00:00+00:00")
+        (link,) = db.claims.thesis_links(thesis)
+        assert (link["event_id"], link["role"], link["state"], link["same_as_event_id"]) == (
+            "evt_q", "occurred", "suggested", None,
+        ), "a repeated suggestion for one catalyst, event, and role is stored once"
+        assert db.claims.get_link(link["id"]) == link
+        assert [h["change"] for h in db.claims.thesis_history(thesis)] == ["status", "link_accepted", "occurred"]
+
+    legacy = tmp_path / "legacy.db"
+    with _claim_db(legacy) as db:
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        for table in ("claim_links", "claim_history"):
+            db.conn.execute(f"DROP TABLE {table}")
+        db.conn.commit()
+    with OntologyDB(legacy, embedding_dim=8, read_only=True) as db:
+        assert db.claims.thesis_links(thesis) == [] and db.claims.thesis_history(thesis) == []
+    with OntologyDB(legacy, embedding_dim=8) as db:
+        tables = {r[0] for r in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        assert {"claim_links", "claim_history"} <= tables
+
+
+def test_claim_link_role_state_and_history_change_are_closed_sets(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        catalyst = _catalyst(db, thesis)
+        with pytest.raises(sqlite3.IntegrityError), db.transaction():
+            db.claims.add_links([_link(catalyst, "evt_q", role="rumored")], "2026-11-28")
+        with pytest.raises(sqlite3.IntegrityError), db.transaction():
+            db.claims.add_links([_link(catalyst, "evt_missing")], "2026-11-28")
+        with db.transaction():
+            db.claims.add_links([_link(catalyst, "evt_q")], "2026-11-28")
+        (link,) = db.claims.thesis_links(thesis)
+        with pytest.raises(sqlite3.IntegrityError), db.transaction():
+            db.claims.set_link_state(link["id"], "maybe", "2026-11-28")
+        with pytest.raises(sqlite3.IntegrityError), db.transaction():
+            db.claims.record(thesis, catalyst, "edited", "", "2026-11-28")
+        assert db.claims.thesis_history(thesis) == []
+
+
+def test_merge_node_into_repoints_links_and_keeps_an_accepted_duplicate(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        for idx, event_id in enumerate(("evt_q2", "evt_q3"), start=6):
+            db.upsert_node(Node(id=event_id, node_type="event", name=f"Qualification {event_id}", summary="s",
+                                facets={"event_type": "earnings"}), embedding=_unit_vec(idx))
+        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        catalyst = _catalyst(db, thesis)
+        with db.transaction():
+            db.claims.add_links([_link(catalyst, "evt_q"), _link(catalyst, "evt_q2"),
+                                 _link(catalyst, "evt_q3", role="followed", same_as="evt_q2")], "2026-11-28")
+        accepted = next(link["id"] for link in db.claims.thesis_links(thesis) if link["event_id"] == "evt_q2")
+        with db.transaction():
+            db.claims.set_link_state(accepted, "accepted", "2026-11-28")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.conn.execute("DELETE FROM nodes WHERE id = 'evt_q2'")
+        db.conn.rollback()
+
+        db.merge_node_into("evt_q2", "evt_q")
+        assert sorted((link["id"] == accepted, link["event_id"], link["role"], link["state"], link["same_as_event_id"])
+                      for link in db.claims.thesis_links(thesis)) == [
+            (False, "evt_q3", "followed", "suggested", "evt_q"),
+            (True, "evt_q", "occurred", "accepted", None),
+        ], "the accepted duplicate survives and a repeat now names the survivor"
+        assert db.conn.execute("PRAGMA foreign_key_check").fetchall() == []

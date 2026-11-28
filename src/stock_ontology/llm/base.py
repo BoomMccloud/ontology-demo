@@ -12,15 +12,17 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from stock_ontology.llm.prompts import (
+    CATALYST_LINK_SYSTEM_PROMPT,
     CONSENSUS_SYSTEM_PROMPT,
     EXTRACTION_SYSTEM_PROMPT,
+    build_catalyst_link_prompt,
     build_consensus_prompt,
     STAGE_SCHEMAS,
     STAGE_SYSTEM_PROMPTS,
     build_extraction_prompt,
     build_stage_prompt,
 )
-from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import CatalystLinkSuggestions, ConsensusSynthesis, ExtractionResult, Node
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -211,6 +213,10 @@ class LLMClient(Protocol):
         prior_consensus: Node | None,
     ) -> ConsensusSynthesis: ...
 
+    def suggest_catalyst_links(
+        self, *, catalysts: list[dict[str, Any]], events: list[dict[str, Any]]
+    ) -> CatalystLinkSuggestions: ...
+
     def embed_texts(self, texts: list[str]) -> list[list[float]]: ...
 
 
@@ -305,6 +311,16 @@ class BaseLLMProvider(ABC):
                 prior_consensus=prior_consensus,
             ),
             schema=ConsensusSynthesis,
+        )
+
+    def suggest_catalyst_links(
+        self, *, catalysts: list[dict[str, Any]], events: list[dict[str, Any]]
+    ) -> CatalystLinkSuggestions:
+        """Suggest which of a note's new events bear on which open catalysts."""
+        return self.generate_structured(
+            system_instruction=CATALYST_LINK_SYSTEM_PROMPT,
+            prompt=build_catalyst_link_prompt(catalysts=catalysts, events=events),
+            schema=CatalystLinkSuggestions,
         )
 
     def describe(self) -> dict[str, Any]:

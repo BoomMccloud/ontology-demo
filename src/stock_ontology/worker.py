@@ -47,10 +47,10 @@ from stock_ontology.services import (
     ServiceError,
     job_priority,
 )
-from stock_ontology.services.processing import JOB_KINDS, SCAN_PRIORITY
+from stock_ontology.services.processing import JOB_KINDS, SCAN_PRIORITY, SUGGEST_KIND, WINDOW_KIND
 from stock_ontology.services.notes import has_changes
 from stock_ontology.services.corrections import review_note_correction
-from stock_ontology.services.processing import CATALYST_FIELDS, check_thesis, process_job_id
+from stock_ontology.services.processing import CATALYST_FIELDS, check_thesis, claim_date, process_job_id
 from stock_ontology.services.registry import changed_fields, identity_labels, labels_taken, unique_labels
 
 logger = logging.getLogger(__name__)
@@ -229,6 +229,50 @@ def plan_rollout(
     )
 
 
+def _event_date(event: Any) -> str | None:
+    value = event.facets.get("event_date") if event is not None else None
+    return str(value) if value else None
+
+
+def _offered_event(event: Any) -> dict[str, Any]:
+    return {"id": event.id, "name": event.name, "summary": event.summary, "event_date": _event_date(event)}
+
+
+def _offered_catalysts(db: OntologyDB, catalysts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the LLM sees of each catalyst: what it watches for, its verdicts, and its evidence so far."""
+    offered = []
+    for catalyst in catalysts:
+        links = [link for link in db.claims.catalyst_links(catalyst["id"]) if link["state"] != "rejected"]
+        names = {node.id: node.name for node in db.get_nodes([str(link["event_id"]) for link in links])}
+        offered.append({
+            "id": catalyst["id"], "event": catalyst["event"], "by_date": catalyst["by_date"],
+            "polarity": catalyst["polarity"], "outcome": catalyst["outcome"], "reason": catalyst["reason"],
+            "occurred": catalyst["occurred"], "followed": catalyst["followed"],
+            "evidence": [{"event_id": str(link["event_id"]), "name": names.get(str(link["event_id"]), ""),
+                          "role": str(link["role"])} for link in links],
+        })
+    return offered
+
+
+def _checked_links(
+    db: OntologyDB, answer: list[Any], catalysts: list[dict[str, Any]], about: set[tuple[str, str]],
+) -> list[dict[str, Any]]:
+    """Keep the suggested links that join an offered catalyst to a new event about its company. A
+    `same_as_event_id` that names no stored event, or the link's own event, is dropped."""
+    companies = {str(c["id"]): str(c["company_id"]) for c in catalysts}
+    repeats = {link.same_as_event_id for link in answer if link.same_as_event_id}
+    stored = {node.id for node in db.get_nodes(sorted(repeats)) if node.node_type == "event"}
+    kept = []
+    for link in answer:
+        company = companies.get(link.catalyst_id)
+        if company is None or (link.event_id, company) not in about:
+            continue
+        same_as = link.same_as_event_id if link.same_as_event_id in stored - {link.event_id} else None
+        kept.append({"catalyst_id": link.catalyst_id, "event_id": link.event_id, "role": link.role,
+                     "reason": link.reason.strip(), "same_as_event_id": same_as})
+    return kept
+
+
 class Worker:
     """Claims and runs jobs. `run_once` drains due work; `run_until` waits for one job."""
 
@@ -260,6 +304,8 @@ class Worker:
             "registry.apply.preview": self._run_apply_preview,
             "registry.publish": self._run_publish,
             **dict.fromkeys((kind for kind in JOB_KINDS if kind.startswith("claim.")), self._run_claim),
+            SUGGEST_KIND: self._run_suggest,
+            WINDOW_KIND: self._run_window,
         }
         if mismatched := sorted(set(self._executors) ^ set(JOB_KINDS)):
             raise ValueError(f"Job kinds and worker executors disagree: {', '.join(mismatched)}")  # noqa: TRY003
@@ -338,7 +384,7 @@ class Worker:
         with self._session():
             self._queue(self.intake)
             ran = self._drain()
-            if scan and self._queue_scan():
+            if scan and (self._queue_window() | self._queue_scan()):
                 ran += self._drain()
             return ran
 
@@ -393,6 +439,21 @@ class Worker:
             db.jobs.insert(
                 job_id=f"job_scan_{now.strftime('%Y%m%dT%H%M%S%f')}", kind="ingest", target="", revision="",
                 priority=SCAN_PRIORITY, payload={"scan": True}, created_at=now.isoformat(), now=now,
+            )
+            return True
+
+        return self._queue(queue)
+
+    def _queue_window(self) -> bool:
+        """Queue one window pass when an open catalyst's by-date is before today's date."""
+        def queue(db: OntologyDB) -> bool:
+            now = self.clock()
+            today = now.date().isoformat()
+            if db.jobs.has_active(WINDOW_KIND) or not db.claims.overdue_catalysts(today):
+                return False
+            db.jobs.insert(
+                job_id=f"job_window_{now.strftime('%Y%m%dT%H%M%S%f')}", kind=WINDOW_KIND, target="", revision="",
+                priority=job_priority(WINDOW_KIND), payload={"before": today}, created_at=now.isoformat(), now=now,
             )
             return True
 
@@ -528,7 +589,24 @@ class Worker:
         else:
             pipeline = self._pipeline(db, job)
         updated = self._finish_consensus(db, pipeline, job)
+        self._queue_suggestions(db, job)
         return {"file": job.target, "revision": job.revision, "consensus_updated_for": updated}
+
+    def _queue_suggestions(self, db: OntologyDB, job: Job) -> None:
+        """Queue a link-suggestion job for the note's events when a company they are about has a
+        catalyst that still takes evidence. A separate job, so its failure never fails this one."""
+        entry = db.get_ingestion_log().get(job.target)
+        if entry is None:
+            return
+        event_ids = db.claims.note_event_ids(str(entry["doc_id"]))
+        if not event_ids or not db.claims.company_catalysts({c for _, c in db.claims.about_pairs(event_ids)}):
+            return
+        now = self.clock()
+        db.jobs.insert(
+            job_id=f"job_suggest_{job.job_id}", kind=SUGGEST_KIND, target=job.target, revision=job.revision,
+            priority=job_priority(SUGGEST_KIND), payload={"file": job.target, "event_ids": event_ids},
+            created_at=now.isoformat(), now=now,
+        )
 
     def _supersede(self, db: OntologyDB, job: Job, revision: str) -> None:
         now = self.clock()
@@ -583,6 +661,86 @@ class Worker:
             result = self._apply_claim(db, job.kind, job.payload)
             db.jobs.finish(job.job_id, job.claim_id or "", result, self.clock())
 
+    def _run_suggest(self, db: OntologyDB, job: Job) -> None:
+        """Ask the LLM which of a note's events bear on the open catalysts of the companies they
+        are about, and store each answer as a pending suggestion. Nothing is applied here."""
+        events = [node for node in db.get_nodes(list(job.payload["event_ids"])) if node.node_type == "event"]
+        if not events:
+            raise ServiceError("not_found", "None of the note's events exist any more; a newer job covers the note.")
+        about = db.claims.about_pairs(event.id for event in events)
+        catalysts = db.claims.company_catalysts({company for _, company in about})
+        links: list[dict[str, Any]] = []
+        if catalysts:
+            answer = self.llm().suggest_catalyst_links(
+                catalysts=_offered_catalysts(db, catalysts), events=[_offered_event(event) for event in events],
+            )
+            links = _checked_links(db, answer.links, catalysts, about)
+        with db.transaction(immediate=True):
+            self._check(db, job)
+            added = db.claims.add_links(links, self.clock().isoformat())
+            db.jobs.finish(job.job_id, job.claim_id or "", {"file": job.target, "suggested": added}, self.clock())
+
+    def _run_window(self, db: OntologyDB, job: Job) -> None:
+        """Mark each open catalyst whose by-date is before the job's date as did not occur. The
+        thesis's status stays as it is."""
+        try:
+            before = claim_date(str(job.payload.get("before", "")))
+        except ServiceError as exc:
+            raise ServiceError("invalid", f"The window's date is not valid: {exc.message}") from exc
+        now = self.clock().isoformat()
+        with db.transaction(immediate=True):
+            self._check(db, job)
+            closed = db.claims.overdue_catalysts(before)
+            for catalyst in closed:
+                db.claims.set_occurred(catalyst["id"], "did_not_occur", None, now)
+                db.claims.record(catalyst["thesis_id"], catalyst["id"], "did_not_occur",
+                                 f"No event by {catalyst['by_date']}: {catalyst['event']}", now)
+            db.jobs.finish(job.job_id, job.claim_id or "", {"closed": [c["id"] for c in closed]}, self.clock())
+
+    def _apply_link(self, db: OntologyDB, kind: str, link_id: str) -> dict[str, Any]:
+        """Accept or reject one suggested link. Accepting sets the verdict it supports when that
+        verdict is still open, and a followed outcome moves the thesis as the catalyst's polarity sets."""
+        claims = db.claims
+        link = claims.get_link(link_id)
+        if link is None:
+            raise ServiceError("not_found", f"Link not found: {link_id}")
+        if link["state"] != "suggested":
+            raise ServiceError("invalid", f"This link was already {link['state']}.")
+        catalyst = claims.get_catalyst(link["catalyst_id"])
+        thesis = claims.get_thesis(catalyst["thesis_id"]) if catalyst else None
+        if catalyst is None or thesis is None:
+            raise ServiceError("not_found", f"Catalyst not found: {link['catalyst_id']}")
+        event = db.get_node(link["event_id"])
+        label = event.name if event is not None else str(link["event_id"])
+        day = _event_date(event)
+        dated = f"{label} ({day})" if day else label
+        now = self.clock().isoformat()
+        result = {"link_id": link_id, "catalyst_id": catalyst["id"], "thesis_id": thesis["id"]}
+        if kind == "claim.link.reject":
+            claims.set_link_state(link_id, "rejected", now)
+            claims.record(thesis["id"], catalyst["id"], "link_rejected", f"{link['role']}: {label}", now)
+            return result
+        role = link["role"]
+        if catalyst["occurred"] == "did_not_occur":
+            raise ServiceError("invalid", "This catalyst's window closed without its event.")
+        if role != "occurred" and catalyst["occurred"] != "occurred":
+            raise ServiceError("invalid", "Grade the outcome only after the catalyst's event occurred.")
+        claims.set_link_state(link_id, "accepted", now)
+        claims.record(thesis["id"], catalyst["id"], "link_accepted", f"{role}: {label}", now)
+        if role == "occurred" and catalyst["occurred"] == "open":
+            claims.set_occurred(catalyst["id"], "occurred", link["event_id"], now)
+            claims.record(thesis["id"], catalyst["id"], "occurred", dated, now)
+        elif role != "occurred" and catalyst["followed"] == "open":
+            claims.set_followed(catalyst["id"], role, now)
+            claims.record(thesis["id"], catalyst["id"], role, dated, now)
+            status = {"support": "in", "detract": "out"}[catalyst["polarity"]]
+            if role == "followed" and thesis["status"] != status:
+                reason = f"The {catalyst['polarity']} catalyst's outcome followed: {catalyst['outcome']} ({dated})"
+                check_thesis(status, reason)
+                claims.move_thesis(thesis["id"], status, reason, now)
+                claims.record(thesis["id"], catalyst["id"], "status", f"{thesis['status']} to {status}: {reason}", now)
+        return result
+
     @staticmethod
     def _require_node(db: OntologyDB, node_id: str, node_type: str, entity_type: str | None = None) -> None:
         node = db.get_node(node_id)
@@ -629,6 +787,8 @@ class Worker:
             if current is None or not claims.remove_catalyst(current["id"]):
                 raise ServiceError("not_found", f"Catalyst not found: {params['catalyst_id']}")
             return {"catalyst_id": current["id"], "thesis_id": current["thesis_id"]}
+        if kind in ("claim.link.accept", "claim.link.reject"):
+            return self._apply_link(db, kind, params["link_id"])
         raise ServiceError("invalid", f"Unknown claim write: {kind}")
 
     def _operator_settings(self, job: Job) -> Settings:

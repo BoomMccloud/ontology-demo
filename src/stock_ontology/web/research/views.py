@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -371,7 +371,9 @@ class ThemeCompanyRow:
 class CatalystRow:
     """An event to watch on one thesis: by when, whether it supports or detracts from the thesis,
     the expected outcome and why, and its two verdicts (`occurred`, `followed`), both `open` until
-    Phase 2 resolves them."""
+    an accepted link or the window pass sets them. On the thesis page, `occurred_on` and
+    `followed_on` are the dates of the events that set them, `evidence_count` counts accepted links
+    once per underlying event, and `evidence` lists those links."""
 
     id: str
     event: str
@@ -381,6 +383,47 @@ class CatalystRow:
     reason: str
     occurred: str
     followed: str
+    occurred_on: str | None = None
+    followed_on: str | None = None
+    evidence_count: int = 0
+    evidence: tuple[EvidenceRow, ...] = ()
+
+
+@dataclass(frozen=True)
+class EvidenceRow:
+    """An accepted link on a catalyst: the event, its date, and the role it plays."""
+
+    event_id: str
+    event_name: str
+    event_date: str | None
+    role: str
+    repeat: bool
+
+
+@dataclass(frozen=True)
+class SuggestionRow:
+    """A pending link the worker suggested from news: an analyst accepts or rejects it."""
+
+    id: str
+    catalyst_id: str
+    catalyst_event: str
+    event_id: str
+    event_name: str
+    event_date: str | None
+    role: str
+    reason: str
+    same_as_event_id: str | None
+    same_as_name: str | None
+
+
+@dataclass(frozen=True)
+class HistoryRow:
+    """One dated change on a thesis: a link accepted or rejected, a verdict set, or a status move."""
+
+    at: str
+    catalyst_id: str | None
+    change: str
+    detail: str
 
 
 @dataclass(frozen=True)
@@ -746,6 +789,66 @@ def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisR
     ]
 
 
+def _event_date(node: Any) -> str | None:
+    value = node.facets.get("event_date") if node is not None else None
+    return str(value) if value else None
+
+
+def _resolution(
+    db: GraphStore, thesis: dict[str, Any],
+) -> tuple[list[CatalystRow], list[SuggestionRow], list[HistoryRow]]:
+    """The thesis's catalysts with their verdict dates and evidence, its pending suggestions, and its history."""
+    links = db.claims.thesis_links(str(thesis["id"]))
+    event_ids = {str(link["event_id"]) for link in links} | {
+        str(link["same_as_event_id"]) for link in links if link["same_as_event_id"]
+    } | {str(c["event_id"]) for c in thesis["catalysts"] if c["event_id"]}
+    events = {node.id: node for node in db.get_nodes(sorted(event_ids))}
+
+    def name(event_id: str) -> str:
+        node = events.get(event_id)
+        return node.name if node is not None else event_id
+
+    catalysts = []
+    for row, catalyst in zip(_catalyst_rows(thesis), thesis["catalysts"], strict=True):
+        accepted = [link for link in links if link["catalyst_id"] == row.id and link["state"] == "accepted"]
+        counted: set[str] = set()
+        evidence = []
+        for link in accepted:
+            event_id, same_as = str(link["event_id"]), link["same_as_event_id"]
+            repeat = bool(same_as) and str(same_as) in counted
+            if not repeat:
+                counted.add(event_id)
+            evidence.append(EvidenceRow(event_id=event_id, event_name=name(event_id),
+                                        event_date=_event_date(events.get(event_id)), role=str(link["role"]),
+                                        repeat=repeat))
+        outcome = next((link for link in accepted if link["role"] == row.followed), None)
+        catalysts.append(replace(
+            row,
+            occurred_on=_event_date(events.get(str(catalyst["event_id"]))) if catalyst["event_id"] else None,
+            followed_on=_event_date(events.get(str(outcome["event_id"]))) if outcome else None,
+            evidence_count=len(counted),
+            evidence=tuple(evidence),
+        ))
+    watched = {str(c["id"]): str(c["event"]) for c in thesis["catalysts"]}
+    suggestions = [
+        SuggestionRow(
+            id=str(link["id"]), catalyst_id=str(link["catalyst_id"]), catalyst_event=watched[str(link["catalyst_id"])],
+            event_id=str(link["event_id"]), event_name=name(str(link["event_id"])),
+            event_date=_event_date(events.get(str(link["event_id"]))), role=str(link["role"]),
+            reason=str(link["reason"]),
+            same_as_event_id=str(link["same_as_event_id"]) if link["same_as_event_id"] else None,
+            same_as_name=name(str(link["same_as_event_id"])) if link["same_as_event_id"] else None,
+        )
+        for link in links if link["state"] == "suggested"
+    ]
+    history = [
+        HistoryRow(at=str(h["at"]), catalyst_id=str(h["catalyst_id"]) if h["catalyst_id"] else None,
+                   change=str(h["change"]), detail=str(h["detail"]))
+        for h in db.claims.thesis_history(str(thesis["id"]))
+    ]
+    return catalysts, suggestions, history
+
+
 def build_thesis_context(
     db: GraphStore,
     thesis_id: str,
@@ -762,13 +865,16 @@ def build_thesis_context(
     theme_name = theme.name if theme is not None else str(thesis["theme_id"])
     company_id = str(thesis["company_id"])
     company = _company_headers(db, [company_id])[company_id]
+    catalysts, suggestions, history = _resolution(db, thesis)
     return {
         "thesis": ThesisHeader(
             id=str(thesis["id"]), statement=str(thesis["statement"]),
             theme_id=str(thesis["theme_id"]), theme_name=theme_name,
             company_id=company_id, company=company, status=str(thesis["status"]), reason=str(thesis["reason"]),
         ),
-        "catalysts": list(_catalyst_rows(thesis)),
+        "catalysts": catalysts,
+        "suggestions": suggestions,
+        "history": history,
         "page_context": translate(
             "page_context.thesis", lang=lang, statement=thesis["statement"], company=company.name, theme=theme_name,
         ),

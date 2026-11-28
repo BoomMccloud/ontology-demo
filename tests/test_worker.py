@@ -421,8 +421,11 @@ _DECLARED_KINDS = {
     **{kind: (0, "claim") for kind in (
         "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
         "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
+        "claim.link.accept", "claim.link.reject",
     )},
     "process": (20, "process"),
+    "catalyst.suggest": (20, "worker"),
+    "catalyst.window": (0, "worker"),
 }
 
 

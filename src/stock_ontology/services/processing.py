@@ -37,13 +37,16 @@ BACKOFF_SECONDS = 60
 class JobKind:
     """How one job kind is queued: its claim `priority` (lower runs first) and who may `submit` it:
     `correction` (the note reader and Ontology page), `operator` (CLI and registry actions),
-    `process` (note extraction), `claim` (thesis and catalyst writes from the claim forms), or `retired` (no longer submitted; already-queued jobs still run)."""
+    `process` (note extraction), `claim` (thesis and catalyst writes from the claim forms), `worker` (queued
+    only by the worker itself), or `retired` (no longer submitted; already-queued jobs still run)."""
 
     priority: int
     submit: str
 
 
 PROCESS_KIND = "process"
+SUGGEST_KIND = "catalyst.suggest"
+WINDOW_KIND = "catalyst.window"
 # The one table of job kinds. The worker keys its executors by it and refuses to start when they
 # disagree; a submission or spooled job of a kind not listed here is refused as `invalid`.
 JOB_KINDS: dict[str, JobKind] = {
@@ -57,8 +60,13 @@ JOB_KINDS: dict[str, JobKind] = {
     **{kind: JobKind(0, "claim") for kind in (
         "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
         "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
+        "claim.link.accept", "claim.link.reject",
     )},
     PROCESS_KIND: JobKind(20, "process"),
+    # Queued by the worker: link suggestions for a processed note's events, and closing catalysts
+    # whose window passed. Both write only `claim_*` rows.
+    SUGGEST_KIND: JobKind(20, "worker"),
+    WINDOW_KIND: JobKind(0, "worker"),
 }
 # A notes scan is an `ingest` job queued by the worker itself, after note extraction.
 SCAN_PRIORITY = 20
@@ -216,6 +224,8 @@ def check_claim(kind: str, params: dict[str, Any]) -> dict[str, Any]:
         return {"catalyst_id": _claim_text(params, "catalyst_id", required=True), **changes}
     if kind == "claim.catalyst.remove":
         return {"catalyst_id": _claim_text(params, "catalyst_id", required=True)}
+    if kind in ("claim.link.accept", "claim.link.reject"):
+        return {"link_id": _claim_text(params, "link_id", required=True)}
     raise _invalid(f"Unknown claim write: {kind}")
 
 

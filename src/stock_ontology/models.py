@@ -370,3 +370,25 @@ class ConsensusSynthesis(BaseModel):
     @classmethod
     def _fold_cautious(cls, data: Any) -> Any:
         return fold_cautious_conviction(data)
+
+
+class CatalystLinkSuggestion(BaseModel):
+    """One new event offered as evidence for one catalyst; an analyst accepts or rejects it."""
+
+    catalyst_id: str = Field(description="ID of an offered catalyst. Only cite IDs present in the input.")
+    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
+    role: Literal["occurred", "followed", "did_not_follow"] = Field(
+        description="occurred: the event is the one the catalyst watches for. followed: it shows the expected "
+        "outcome happened. did_not_follow: it shows the expected outcome did not happen."
+    )
+    reason: str = Field(description="One short sentence on why this event bears on the catalyst.")
+    same_as_event_id: str | None = Field(
+        default=None,
+        description="ID of the catalyst's earlier evidence event that this event reports again, or null.",
+    )
+
+
+class CatalystLinkSuggestions(BaseModel):
+    """The links a model suggests between a note's new events and open catalysts."""
+
+    links: list[CatalystLinkSuggestion] = Field(default_factory=list)
