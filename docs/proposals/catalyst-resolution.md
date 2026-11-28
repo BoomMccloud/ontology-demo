@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-resolution"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "62ebebd @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)"
 ---
@@ -113,9 +113,44 @@ Candidate: `1b24356 + uncommitted ledger edits @ .claude/worktrees/merge-catalys
 
 ## Proof
 
-<!-- Replaced only by proposal-prove, or by the orchestrator with the builder-route
-deferred-witness status. Reference native witness path, exact command, concise RED
-result, and candidate identity. -->
+Candidate: `850d16a @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, plus the new untracked witness `tests/test_catalyst_resolution.py`. No `src/` change.
+
+**Protected witness**
+- Primary claim (news suggests links, accept sets verdicts and moves status, window pass, dated history) — `tests/test_catalyst_resolution.py` / `test_news_suggests_catalyst_links_and_accepted_ones_set_verdicts_move_status_and_keep_a_history`
+  - Defect and boundary: nothing after a `process` job asks which new events bear on open catalysts, and no claim job, store, or view sets or shows a verdict, link, or history. The boundary crossed is note ingestion in the worker, then the LLM, then the `claim_*` rows, then the read-only thesis context and `GET /thesis/{id}`.
+  - Assertion: after a fake-LLM note is processed, the LLM is offered only the open catalysts of the company the events are `ABOUT` (a TSMC catalyst is excluded). Pending suggestions show role, reason, and event, and no verdict or status changes yet. The page lists the reasons plus `claim.link.accept` and `claim.link.reject` controls. Accepting `followed` before occurrence is refused `invalid`. Reject leaves verdicts open. Accepting an `occurred` link sets `occurred`, `event_id`, and `occurred_on`. Accepting `followed` sets it with `followed_on` and moves a support thesis to `in` (detract to `out`) with a reason, and the original event, outcome, and by_date stay. A second note suggests only its new events, and a `same_as_event_id` repeat keeps `evidence_count` at 2 and the verdict as first set. `run_once()` with the clock at 2027-02-15 marks only the overdue open catalyst `did_not_occur`, leaves an overdue occurred one and a future one alone, and moves no status. History rows come in order with worker-clock timestamps (`link_rejected`, `link_accepted`, `occurred`, `followed`, `status`, `did_not_occur`), and the refused accept writes none. `nodes`, `edges`, and `pending_edges` are unchanged across claim and window jobs. Proves the primary claim. Limit: one fake-LLM script. It does not prove prompt quality, provider fallback, the six locales, or rumor corroboration (Proposal only, not in the Frame claim).
+- Guardrail (ingestion and consensus unchanged when the suggestion call fails or has nothing to ask) — `tests/test_catalyst_resolution.py` / `test_ingestion_and_consensus_are_unchanged_when_suggesting_fails_or_has_nothing_to_ask[suggestion call fails|no open catalyst]`
+  - Defect and boundary: a suggestion step added to the note lifecycle could fail or slow the `process` job. The boundary is the worker's process executor and the LLM.
+  - Assertion: in both cases the `process` job succeeds, its events are written, and the fake's consensus view is published. On failure the call was made, a separate non-`process` job exists, there are no suggestions, and the catalyst stays open. With no open catalyst on the company, there is no call, no extra job, and no suggestions. Proves the guardrail. Limit: it does not cover retry and backoff of the failed suggestion job.
+- Guardrail (no suggestion applies without accept) — covered by the primary witness's checks that verdicts and status stay unchanged before accepting.
+- Guardrail (merge repoints links, delete of a linked event refused) — `tests/test_catalyst_resolution.py` / `test_merging_or_deleting_a_linked_event_keeps_claim_links_consistent`
+  - Defect and boundary: `claim_links.event_id` must reference `nodes` without cascade and be repointed by `merge_node_into`. The boundary is ontology maintenance and the claim graph.
+  - Assertion: a raw `DELETE` of an event that only a pending suggestion references raises `sqlite3.IntegrityError`. Today it would succeed, because edges cascade. After `merge_node_into`, no `claim_links.event_id` names the loser, the survivor is linked, `foreign_key_check` is empty, and the context's pending rows name the survivor. Proves the guardrail. Limit: it does not cover `repair` or registry-apply merge paths beyond `merge_node_into`.
+- Interface fixed in the module docstring:
+  - `suggest_catalyst_links(*, catalysts, events, **context)` returns `models.CatalystLinkSuggestions(links=[CatalystLinkSuggestion(catalyst_id, event_id, role, reason, same_as_event_id)])`.
+  - Claim kinds `claim.link.accept {link_id}` and `claim.link.reject {link_id}`.
+  - The worker queues the suggestion job during `run_once(scan=False)` and the window job during `run_once()`.
+  - `build_thesis_context` adds `suggestions`, `history` (`.at`, `.catalyst_id`, `.change`, `.detail`), and catalyst `.occurred_on`, `.followed_on`, `.evidence_count`.
+  - The `claim_links.event_id` FK.
+- Protected paths: `tests/test_catalyst_resolution.py`.
+- Protected revision: git blob `07949916f70798ed6398969b5d17af92f0712381` (`git hash-object tests/test_catalyst_resolution.py`) on top of `850d16a`.
+
+**Red evidence**
+- `uv run pytest tests/test_catalyst_resolution.py -v` gives 4 failed, 0 errors. The seed note, theses, catalysts, and `process` jobs all succeed with the shipped registry adopted, so every failure is the missing behavior:
+  - Primary: `a processed note about a company with open catalysts must ask for links` (`suggest_calls == []`).
+  - `suggestion call fails`: `the worker asked for links and the call failed` (no call made).
+  - `no open catalyst`: `build_thesis_context must list the thesis's pending suggestions` (no `suggestions` key). Its ingestion and consensus checks passed first.
+  - Merge/delete: same missing `suggestions`.
+  - Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-Srd2IS/99adb73d-1ffb-4b88-ba3f-13a991992434/scratchpad/logs/catalyst-resolution-red.log`.
+- Each test's assertions after its first failing line were not run on this candidate, so they were not observed RED. Build must make the whole file GREEN without editing it.
+- The primary claim and guardrails have no proof until this command is observed RED. That is recorded above.
+
+**Supporting test plan**
+- The new job kinds in `JOB_KINDS` and `Worker._executors` → Build: `tests/test_ontology_mutations.py` gets a good and a bad case per added kind. The existing `test_every_declared_job_kind_has_a_good_and_a_bad_case` already fails if one is missing. `tests/test_worker.py::_DECLARED_KINDS` is updated with each kind's priority and submitter. Build edits to these two files are limited to adding cases and kinds. This catches a kind added without a mutation case or a declared priority.
+- `claim_links` and `claim_history` DDL, CHECKs, and opening an older database → Build: `tests/test_db.py`. Catches a missing table on an existing database, or a role or state outside its allowed set.
+- `LLMRouter.suggest_catalyst_links` fallback and provider `generate_structured` wiring → Build: `tests/test_llm_router.py` with fakes only. Catches no fallback when the first provider fails.
+- Locale keys for the new thesis-page strings in all six languages → Build: `tests/test_i18n.py`. Catches a missing translation.
+- Catalyst add and edit still refuse verdict fields → existing `tests/test_claims.py`, unchanged. Catches verdicts being settable outside link accept and the window pass.
 
 ## Build
 
