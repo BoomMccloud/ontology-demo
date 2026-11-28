@@ -130,7 +130,11 @@ class OntologyDB:
         else:
             if self.db_path != ":memory:":
                 self.conn.execute("PRAGMA journal_mode = WAL;")
-            self._init_schema()
+            try:
+                self._init_schema()
+            except Exception:
+                self.close()
+                raise
         if self.read_only:
             self.registry = self.applied_registry() or self.registry
         else:

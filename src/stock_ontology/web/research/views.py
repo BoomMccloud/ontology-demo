@@ -356,8 +356,8 @@ class ThemeEvidenceItem:
 class ThemeCompanyRow:
     """One company on a theme page. `is_exposed` means a note states an EXPOSED_TO link.
 
-    `suggested` means no thesis on the theme has a membership for the company, so the notes
-    only suggest it as a candidate."""
+    `suggested` means no thesis on the theme names the company, so the notes only suggest it as
+    a candidate."""
 
     company: EntityHeader
     is_exposed: bool
@@ -368,60 +368,64 @@ class ThemeCompanyRow:
 
 
 @dataclass(frozen=True)
-class ThesisLinkRow:
-    """One thesis on a theme page, linking to its thesis page."""
+class CatalystRow:
+    """An event to watch on one thesis: by when, whether it supports or detracts from the thesis,
+    the expected outcome and why, and its two verdicts (`occurred`, `followed`), both `open` until
+    Phase 2 resolves them."""
 
     id: str
-    statement: str
-    member_count: int
-    candidate_count: int
+    event: str
+    by_date: str
+    polarity: str
+    outcome: str
+    reason: str
+    occurred: str
+    followed: str
 
 
 @dataclass(frozen=True)
-class CatalystRow:
-    """The event a candidate membership waits for, by when, and what it would do."""
+class ThesisLinkRow:
+    """One thesis on a theme page: its company, that company's status, and its catalysts."""
 
-    event: str
-    by_date: str
-    expected_effect: str
+    id: str
+    statement: str
+    company_id: str
+    company: EntityHeader
+    status: str
+    reason: str
+    catalysts: tuple[CatalystRow, ...]
 
 
 @dataclass(frozen=True)
 class ThesisHeader:
-    """Title block of a thesis page."""
+    """Title block of a thesis page: the one company it is about and that company's standing."""
 
     id: str
     statement: str
     theme_id: str
     theme_name: str
-
-
-@dataclass(frozen=True)
-class ThesisMembershipRow:
-    """One company on a thesis page. `status` is `in` or `candidate`."""
-
-    id: str
+    company_id: str
     company: EntityHeader
     status: str
     reason: str
-    catalyst: CatalystRow | None
 
 
 @dataclass(frozen=True)
 class CompanyThesisRow:
-    """One thesis a company belongs to, shown on the company page."""
+    """One of the company's theses, shown on the company page."""
 
     thesis_id: str
     statement: str
     status: str
+    reason: str
     theme_id: str
     theme_name: str
-    catalyst: CatalystRow | None
+    catalysts: tuple[CatalystRow, ...]
 
 
 @dataclass(frozen=True)
 class CompanyOption:
-    """A company the membership form can add."""
+    """A company the thesis form can name."""
 
     id: str
     name: str
@@ -677,41 +681,68 @@ def _theme_company_rows(
     return out
 
 
-def _catalyst_row(catalyst: dict[str, Any] | None) -> CatalystRow | None:
-    if not catalyst:
-        return None
-    return CatalystRow(
-        event=str(catalyst["event"]), by_date=str(catalyst["by_date"]),
-        expected_effect=str(catalyst["expected_effect"]),
+def _catalyst_rows(thesis: dict[str, Any]) -> tuple[CatalystRow, ...]:
+    return tuple(
+        CatalystRow(
+            id=str(c["id"]), event=str(c["event"]), by_date=str(c["by_date"]), polarity=str(c["polarity"]),
+            outcome=str(c["outcome"]), reason=str(c["reason"]), occurred=str(c["occurred"]),
+            followed=str(c["followed"]),
+        )
+        for c in thesis["catalysts"]
+    )
+
+
+def _company_headers(db: GraphStore, company_ids: list[str]) -> dict[str, EntityHeader]:
+    """Company headers by ID; a missing node shows its ID as its name."""
+    nodes = {node.id: node for node in db.get_nodes(company_ids)}
+    out = {}
+    for company_id in company_ids:
+        node = nodes.get(company_id)
+        entity = {"id": company_id, "name": node.name if node else company_id,
+                  "summary": node.summary if node else "", "aliases": node.aliases if node else [],
+                  "facets": {"ticker": node.facets.get("ticker")} if node else {}}
+        out[company_id] = _entity_header(entity, "company")
+    return out
+
+
+def _company_options(db: GraphStore) -> list[CompanyOption]:
+    return sorted(
+        (
+            CompanyOption(id=node.id, name=node.name)
+            for node in db.list_nodes(node_type="entity", limit=1000)
+            if is_company_entity(str(node.facets.get("entity_type", "")))
+        ),
+        key=lambda option: option.name.casefold(),
     )
 
 
 def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
-    rows = []
-    for thesis in db.claims.list_theses(theme_id):
-        memberships = db.claims.list_memberships(thesis["id"])
-        rows.append(ThesisLinkRow(
-            id=str(thesis["id"]),
-            statement=str(thesis["statement"]),
-            member_count=sum(1 for m in memberships if m["status"] == "in"),
-            candidate_count=sum(1 for m in memberships if m["status"] != "in"),
-        ))
-    return rows
+    theses = db.claims.list_theses(theme_id)
+    companies = _company_headers(db, [str(t["company_id"]) for t in theses])
+    return [
+        ThesisLinkRow(
+            id=str(t["id"]), statement=str(t["statement"]), company_id=str(t["company_id"]),
+            company=companies[str(t["company_id"])], status=str(t["status"]), reason=str(t["reason"]),
+            catalysts=_catalyst_rows(t),
+        )
+        for t in theses
+    ]
 
 
 def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisRow]:
-    memberships = db.claims.company_memberships(company_id)
-    theme_names = {node.id: node.name for node in db.get_nodes([str(m["theme_id"]) for m in memberships])}
+    theses = db.claims.company_theses(company_id)
+    theme_names = {node.id: node.name for node in db.get_nodes([str(t["theme_id"]) for t in theses])}
     return [
         CompanyThesisRow(
-            thesis_id=str(m["thesis_id"]),
-            statement=str(m["statement"]),
-            status=str(m["status"]),
-            theme_id=str(m["theme_id"]),
-            theme_name=theme_names.get(str(m["theme_id"]), str(m["theme_id"])),
-            catalyst=_catalyst_row(m["catalyst"]),
+            thesis_id=str(t["id"]),
+            statement=str(t["statement"]),
+            status=str(t["status"]),
+            reason=str(t["reason"]),
+            theme_id=str(t["theme_id"]),
+            theme_name=theme_names.get(str(t["theme_id"]), str(t["theme_id"])),
+            catalysts=_catalyst_rows(t),
         )
-        for m in memberships
+        for t in theses
     ]
 
 
@@ -719,52 +750,27 @@ def build_thesis_context(
     db: GraphStore,
     thesis_id: str,
     *,
-    company_id: str = "",
     lang: str = DEFAULT_LANGUAGE,
 ) -> dict[str, Any]:
-    """Prepare a thesis page: the thesis, its company memberships, and the membership form's choices.
+    """Prepare a thesis page: the thesis, its one company and status, and its catalysts.
 
-    `company_id` preselects a company in the form (the theme page's suggested-candidate links).
     Raises KeyError when the thesis does not exist."""
     thesis = db.claims.get_thesis(thesis_id)
     if thesis is None:
         raise KeyError(thesis_id)
     theme = db.get_node(str(thesis["theme_id"]))
     theme_name = theme.name if theme is not None else str(thesis["theme_id"])
-    memberships = db.claims.list_memberships(thesis_id)
-    companies = {node.id: node for node in db.get_nodes([str(m["company_id"]) for m in memberships])}
-    rows = []
-    for m in memberships:
-        node = companies.get(str(m["company_id"]))
-        entity = {"id": m["company_id"], "name": node.name if node else m["company_id"],
-                  "summary": node.summary if node else "", "aliases": node.aliases if node else [],
-                  "facets": {"ticker": node.facets.get("ticker")} if node else {}}
-        rows.append(ThesisMembershipRow(
-            id=str(m["id"]),
-            company=_entity_header(entity, "company"),
-            status=str(m["status"]),
-            reason=str(m["reason"]),
-            catalyst=_catalyst_row(m["catalyst"]),
-        ))
-    taken = {str(m["company_id"]) for m in memberships}
-    options = sorted(
-        (
-            CompanyOption(id=node.id, name=node.name)
-            for node in db.list_nodes(node_type="entity", limit=1000)
-            if is_company_entity(str(node.facets.get("entity_type", ""))) and node.id not in taken
-        ),
-        key=lambda option: option.name.casefold(),
-    )
+    company_id = str(thesis["company_id"])
+    company = _company_headers(db, [company_id])[company_id]
     return {
         "thesis": ThesisHeader(
             id=str(thesis["id"]), statement=str(thesis["statement"]),
             theme_id=str(thesis["theme_id"]), theme_name=theme_name,
+            company_id=company_id, company=company, status=str(thesis["status"]), reason=str(thesis["reason"]),
         ),
-        "memberships": rows,
-        "company_options": options,
-        "selected_company": company_id if any(option.id == company_id for option in options) else "",
+        "catalysts": list(_catalyst_rows(thesis)),
         "page_context": translate(
-            "page_context.thesis", lang=lang, statement=thesis["statement"], theme=theme_name,
+            "page_context.thesis", lang=lang, statement=thesis["statement"], company=company.name, theme=theme_name,
         ),
     }
 
@@ -820,7 +826,7 @@ def build_entity_context(
         "views": [_view_row(vw, data_dir) for vw in views],
         "themes": [_theme_link_row(thm) for thm in overview["themes"]],
         "related_entities": [_related_entity_row(rel) for rel in overview["related_entities"]],
-        "thesis_memberships": _company_thesis_rows(db, entity_id),
+        "theses": _company_thesis_rows(db, entity_id),
         "page_context": translate(
             "page_context.entity",
             lang=lang,
@@ -835,9 +841,12 @@ def build_theme_context(
     theme_id: str,
     *,
     data_dir: Path | None = None,
+    company_id: str = "",
     lang: str = DEFAULT_LANGUAGE,
 ) -> dict[str, Any]:
-    """Prepare context for an investment theme catalog page."""
+    """Prepare context for an investment theme catalog page.
+
+    `company_id` preselects a company in the thesis form (the suggested-candidate links)."""
     theme_data = db.find_theme_companies(theme_id)
     theme = theme_data["theme"]
     facets = theme.get("facets", {})
@@ -876,12 +885,15 @@ def build_theme_context(
     events = [_event_row(pair[1], data_dir) for pair in events_by_id.values()]
     views = [_view_row(pair[1], data_dir) for pair in views_by_id.values()]
     company_rows = _theme_company_rows(db, theme_id, theme_data["companies"], data_dir)
+    options = _company_options(db)
 
     return {
         "theme": _theme_header(theme),
         "stage": facets.get("stage", ""),
         "extra_facets": format_facet_pairs(facets, extra_keys, lang=lang),
         "theses": _thesis_link_rows(db, theme_id),
+        "company_options": options,
+        "selected_company": company_id if any(option.id == company_id for option in options) else "",
         "exposed_companies": [row for row in company_rows if row.is_exposed],
         "mentioned_companies": [row for row in company_rows if not row.is_exposed],
         "events": events,

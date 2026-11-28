@@ -71,10 +71,11 @@ resolves, and lists notes and derives each note's status from the extraction
 log. `ProcessingService` submits jobs as JSON files in the command spool next
 to the database (`<db>.commands/`), reports job status, and reopens a failed
 job. `submit_claim(kind, params)` queues a claim graph write
-(`claim.thesis.add|edit|remove`, `claim.membership.add|edit|remove`). It checks
-the write's shape first and refuses an *in* membership without a reason or a
-*watching* one without its event, a `YYYY-MM-DD` by-date, and expected effect
-(`invalid`). A note's processing job ID comes from its path and content revision, so
+(`claim.thesis.add|edit|remove`, `claim.catalyst.add|edit|remove`). It checks
+the write's shape first and refuses (`invalid`) a thesis with no companies, an
+*in* or *out* status without a reason, and a catalyst without its event, a
+`YYYY-MM-DD` by-date, a `support` or `detract` polarity, an outcome, and a
+reason, or one that sets `occurred` or `followed` to anything but `open`. A note's processing job ID comes from its path and content revision, so
 duplicate requests share a job. `RegistryService.get_applied(db)` is the one
 registry read for graph writes. `GraphQueries` delegates to the `OntologyDB`
 overview methods and adds the consensus status (`current`, `pending`,
@@ -84,7 +85,7 @@ overview methods and adds the consensus status (`current`, `pending`,
 `worker.py` moves spooled submissions into the `jobs` table, claims the most
 urgent due job under a lease (corrections and claim writes, then operator
 jobs, then note extraction), and runs it. A claim job checks that its theme,
-company, thesis, or membership exists, writes only the `claim_*` tables, and
+companies, thesis, or catalyst exists, writes only the `claim_*` tables, and
 finishes in the same transaction. Every graph commit for a job calls
 `IngestionPipeline.commit_check`, which refuses a lost or expired claim and
 records the consensus revisions the commit queued. A job that committed its
@@ -109,10 +110,11 @@ disposable copy.
   theme or company node calls `OntologyDB.claims.repoint_node` first, as
   `merge_node_into` does. The `claim_*` foreign keys refuse the delete otherwise.
   **Why:** claim records are user data nothing can rebuild from notes, and a
-  merge that moved only edges would strand a thesis membership on a deleted
-  company (proposal `theme-catalysts-phase-1`, 2026-11-26).
-  **Guarded by:** `tests/test_claims.py::test_merging_a_company_moves_its_thesis_membership_to_the_survivor`
-  and `tests/test_db.py::test_merge_node_into_moves_theses_and_resolves_membership_collisions`.
+  merge that moved only edges would strand a thesis on a deleted company
+  (proposal `theme-catalysts-phase-1`, 2026-11-26; reshaped per company by
+  `catalyst-demo`, 2026-11-28).
+  **Guarded by:** `tests/test_claims.py::test_merging_companies_or_themes_moves_their_theses_and_catalysts_to_the_survivor`
+  and `tests/test_db.py::test_merge_node_into_moves_theses_and_catalysts_to_the_survivor`.
 
 If the test fails on a dependency you actually want, update `ALLOWED` in the
 test and the layer list here together.

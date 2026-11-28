@@ -37,7 +37,7 @@ BACKOFF_SECONDS = 60
 class JobKind:
     """How one job kind is queued: its claim `priority` (lower runs first) and who may `submit` it:
     `correction` (the note reader and Ontology page), `operator` (CLI and registry actions),
-    `process` (note extraction), `claim` (thesis and membership writes from the claim forms), or `retired` (no longer submitted; already-queued jobs still run)."""
+    `process` (note extraction), `claim` (thesis and catalyst writes from the claim forms), or `retired` (no longer submitted; already-queued jobs still run)."""
 
     priority: int
     submit: str
@@ -53,10 +53,10 @@ JOB_KINDS: dict[str, JobKind] = {
     **{kind: JobKind(10, "operator") for kind in (
         "ingest", "reembed", "repair", "registry.publish", "registry.apply", "registry.apply.preview",
     )},
-    # Claim graph writes: the team's theses and thesis memberships, outside the ontology.
+    # Claim graph writes: the team's per-company theses and their catalysts, outside the ontology.
     **{kind: JobKind(0, "claim") for kind in (
         "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
-        "claim.membership.add", "claim.membership.edit", "claim.membership.remove",
+        "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
     )},
     PROCESS_KIND: JobKind(20, "process"),
 }
@@ -115,7 +115,10 @@ def _recorded_status(job: Job, spooled: list[Submission]) -> dict[str, Any]:
 
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-MEMBERSHIP_FIELDS = ("status", "reason", "catalyst_event", "catalyst_by", "expected_effect")
+THESIS_STATUSES = ("candidate", "in", "out")
+CATALYST_FIELDS = ("event", "by_date", "polarity", "outcome", "reason")
+POLARITIES = ("support", "detract")
+VERDICTS = ("occurred", "followed")
 
 
 def _invalid(message: str) -> ServiceError:
@@ -137,58 +140,82 @@ def _claim_text(params: dict[str, Any], key: str, *, required: bool = False) -> 
 def claim_date(value: str) -> str:
     """A real calendar date written YYYY-MM-DD, or an `invalid` error."""
     if not _ISO_DATE.fullmatch(value):
-        raise _invalid("catalyst_by must be a date written YYYY-MM-DD.")
+        raise _invalid("by_date must be a date written YYYY-MM-DD.")
     try:
         return date.fromisoformat(value).isoformat()
     except ValueError as exc:
-        raise _invalid("catalyst_by must be a real date.") from exc
+        raise _invalid("by_date must be a real date.") from exc
 
 
-def check_membership(fields: dict[str, Any]) -> dict[str, str]:
-    """Validate a whole membership. *In* needs a written reason. *Watching* needs the event it waits
-    for, a by-date, and why it would move the company in. Returns the cleaned fields."""
-    status = fields.get("status")
-    if status not in ("in", "watching"):
-        raise _invalid("status must be in or watching.")
-    cleaned = {key: _claim_text(fields, key) for key in MEMBERSHIP_FIELDS if key != "status"}
-    cleaned["status"] = status
-    if status == "in":
-        if not cleaned["reason"]:
-            raise _invalid("An in decision needs a written reason.")
-        return {**cleaned, "catalyst_event": "", "catalyst_by": "", "expected_effect": ""}
-    for key in ("catalyst_event", "catalyst_by", "expected_effect"):
-        if not cleaned[key]:
-            raise _invalid(f"Watching needs {key}.")
-    cleaned["catalyst_by"] = claim_date(cleaned["catalyst_by"])
+def check_thesis(status: str, reason: str, statuses: tuple[str, ...] = THESIS_STATUSES) -> None:
+    """A thesis status is one of `statuses`; *in* and *out* need a written reason."""
+    if status not in statuses:
+        raise _invalid(f"status must be one of {', '.join(statuses)}.")
+    if status != "candidate" and not reason:
+        raise _invalid(f"Status {status} needs a written reason.")
+
+
+def _company_ids(params: dict[str, Any]) -> list[str]:
+    value = params.get("company_ids")
+    if not isinstance(value, list) or not value:
+        raise _invalid("company_ids must list one or more companies.")
+    ids = [_claim_text({"company_id": item}, "company_id", required=True) for item in value]
+    if len(set(ids)) != len(ids):
+        raise _invalid("company_ids lists a company twice.")
+    return ids
+
+
+def _catalyst_fields(params: dict[str, Any], *, whole: bool) -> dict[str, str]:
+    """The catalyst fields present in `params` (all of them when `whole`), cleaned. A claim write
+    never grades a catalyst: `occurred` and `followed` may only be given as `open`."""
+    for key in VERDICTS:
+        if key in params and params[key] != "open":
+            raise _invalid(f"{key} starts open; a claim write can't set it.")
+    cleaned = {
+        key: _claim_text(params, key, required=True) for key in CATALYST_FIELDS if whole or key in params
+    }
+    if "by_date" in cleaned:
+        cleaned["by_date"] = claim_date(cleaned["by_date"])
+    if "polarity" in cleaned and cleaned["polarity"] not in POLARITIES:
+        raise _invalid("polarity must be support or detract.")
     return cleaned
 
 
 def check_claim(kind: str, params: dict[str, Any]) -> dict[str, Any]:
     """Validate a claim write's shape and return the payload to queue. The worker checks that the
-    referenced theme, company, thesis, or membership exists, and rechecks an edit as a whole."""
+    referenced theme, company, thesis, or catalyst exists, and rechecks a thesis edit as a whole."""
     if kind == "claim.thesis.add":
+        status = _claim_text(params, "status") or "candidate"
+        reason = _claim_text(params, "reason")
+        check_thesis(status, reason, ("candidate", "in"))
         return {"theme_id": _claim_text(params, "theme_id", required=True),
-                "statement": _claim_text(params, "statement", required=True)}
+                "company_ids": _company_ids(params),
+                "statement": _claim_text(params, "statement", required=True),
+                "status": status, "reason": reason}
     if kind == "claim.thesis.edit":
-        return {"thesis_id": _claim_text(params, "thesis_id", required=True),
-                "statement": _claim_text(params, "statement", required=True)}
+        if "theme_id" in params or "company_id" in params or "company_ids" in params:
+            raise _invalid("A thesis's theme and company can't change; add a new thesis instead.")
+        changes = {key: _claim_text(params, key, required=key == "statement")
+                   for key in ("statement", "status", "reason") if key in params}
+        if not changes:
+            raise _invalid("Nothing to change.")
+        if "status" in changes and changes["status"] not in THESIS_STATUSES:
+            raise _invalid(f"status must be one of {', '.join(THESIS_STATUSES)}.")
+        return {"thesis_id": _claim_text(params, "thesis_id", required=True), **changes}
     if kind == "claim.thesis.remove":
         return {"thesis_id": _claim_text(params, "thesis_id", required=True)}
-    if kind == "claim.membership.add":
+    if kind == "claim.catalyst.add":
         return {"thesis_id": _claim_text(params, "thesis_id", required=True),
-                "company_id": _claim_text(params, "company_id", required=True),
-                **check_membership(params)}
-    if kind == "claim.membership.edit":
-        if "thesis_id" in params or "company_id" in params:
-            raise _invalid("A membership's thesis and company can't change; remove it and add a new one.")
-        changes: dict[str, Any] = {key: _claim_text(params, key) for key in MEMBERSHIP_FIELDS if key in params}
-        if "status" in changes and changes["status"] not in ("in", "watching"):
-            raise _invalid("status must be in or watching.")
-        if changes.get("catalyst_by"):
-            changes["catalyst_by"] = claim_date(changes["catalyst_by"])
-        return {"membership_id": _claim_text(params, "membership_id", required=True), **changes}
-    if kind == "claim.membership.remove":
-        return {"membership_id": _claim_text(params, "membership_id", required=True)}
+                **_catalyst_fields(params, whole=True)}
+    if kind == "claim.catalyst.edit":
+        if "thesis_id" in params:
+            raise _invalid("A catalyst can't move to another thesis; remove it and add a new one.")
+        changes = _catalyst_fields(params, whole=False)
+        if not changes:
+            raise _invalid("Nothing to change.")
+        return {"catalyst_id": _claim_text(params, "catalyst_id", required=True), **changes}
+    if kind == "claim.catalyst.remove":
+        return {"catalyst_id": _claim_text(params, "catalyst_id", required=True)}
     raise _invalid(f"Unknown claim write: {kind}")
 
 
@@ -250,7 +277,7 @@ class ProcessingService:
         )
 
     def submit_claim(self, kind: str, params: dict[str, Any]) -> JobRef:
-        """Queue a claim graph write; the result carries `thesis_id` or `membership_id`."""
+        """Queue a claim graph write; the result carries `thesis_ids`, `thesis_id`, or `catalyst_id`."""
         if not _declared(kind, "claim"):
             raise ServiceError("invalid", f"Unknown claim write: {kind}")
         return self._submit(f"job_{uuid.uuid4().hex}", kind, "", "", check_claim(kind, params))

@@ -1,5 +1,5 @@
 """Research module routes: overview, companies, themes, the entity, theme, and thesis pages, and
-claim writes (theses and thesis memberships) queued as worker jobs."""
+claim writes (per-company theses and their catalysts) queued as worker jobs."""
 
 from __future__ import annotations
 
@@ -74,12 +74,12 @@ def build_router(shell: WebShell) -> APIRouter:
         return shell.render(request, "entity.html", ctx, lang)
 
     @router.get("/theme/{theme_id}", response_class=HTMLResponse)
-    def theme_page(request: Request, theme_id: str) -> HTMLResponse:
+    def theme_page(request: Request, theme_id: str, company: str = "") -> HTMLResponse:
         lang = shell.lang(request)
         with shell.open_db(lang) as db:
             try:
                 ctx = build_theme_context(
-                    db, theme_id, data_dir=settings.data_dir, lang=lang
+                    db, theme_id, data_dir=settings.data_dir, company_id=company, lang=lang
                 )
             except KeyError as exc:
                 raise HTTPException(
@@ -91,11 +91,11 @@ def build_router(shell: WebShell) -> APIRouter:
         return shell.render(request, "theme.html", ctx, lang)
 
     @router.get("/thesis/{thesis_id}", response_class=HTMLResponse)
-    def thesis_page(request: Request, thesis_id: str, company: str = "") -> HTMLResponse:
+    def thesis_page(request: Request, thesis_id: str) -> HTMLResponse:
         lang = shell.lang(request)
         with shell.open_db(lang) as db:
             try:
-                ctx = build_thesis_context(db, thesis_id, company_id=company, lang=lang)
+                ctx = build_thesis_context(db, thesis_id, lang=lang)
             except KeyError as exc:
                 raise HTTPException(
                     status_code=404,
@@ -107,7 +107,7 @@ def build_router(shell: WebShell) -> APIRouter:
 
     @router.post("/api/claims", status_code=202)
     def submit_claim(request: Request, payload: ClaimRequest) -> JSONResponse:
-        """Queue a thesis or membership write; the page polls `/api/jobs/{job_id}`."""
+        """Queue a thesis or catalyst write; the page polls `/api/jobs/{job_id}`."""
         shell.require_note_actions(request)
         try:
             ref = shell.processing.submit_claim(payload.kind, payload.params)

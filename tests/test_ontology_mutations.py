@@ -668,12 +668,13 @@ def _previewed_linked_record(ws: Workspace, status: dict[str, Any]) -> None:
     assert nvidia is not None and nvidia.facets["sector"] == "Semiconductors", "the preview wrote the live graph"
 
 
-# --- claim graph writes (proposal theme-catalysts-phase-1). Claim jobs write only `claim_*`
-# rows, so a good case leaves every `_graph` table unchanged and checks the claim rows instead.
+# --- claim graph writes (proposals theme-catalysts-phase-1, catalyst-demo). Claim jobs write only
+# `claim_*` rows, so a good case leaves every `_graph` table unchanged and checks the claim rows instead.
 
-WATCHING = {
-    "status": "watching", "catalyst_event": "Hyperscaler qualification", "catalyst_by": "2027-06-30",
-    "expected_effect": "Unlocks volume orders.",
+THEME = "AI Infrastructure & Capex"
+CATALYST = {
+    "event": "Hyperscaler qualification", "by_date": "2027-06-30", "polarity": "support",
+    "outcome": "Unlocks volume orders.", "reason": "Qualification gates the orders.",
 }
 
 
@@ -685,46 +686,44 @@ def _claim(kind: str, params: Callable[[Workspace], dict[str, Any]]) -> Callable
 
 
 def _seed_thesis(ws: Workspace) -> str:
-    ref = ws.jobs.submit_claim("claim.thesis.add", {"theme_id": ws.node_id("AI Infrastructure & Capex"), "statement": "T"})
-    return str(ws.run_ok(ref.job_id)["result"]["thesis_id"])
+    """A candidate thesis for NVIDIA on the base theme; returns its ID."""
+    ref = ws.jobs.submit_claim(
+        "claim.thesis.add", {"theme_id": ws.node_id(THEME), "company_ids": [ws.node_id("NVIDIA")], "statement": "T"}
+    )
+    return str(ws.run_ok(ref.job_id)["result"]["thesis_ids"][0])
 
 
-def _seed_membership(ws: Workspace) -> str:
-    """A thesis on the base theme with NVIDIA watching; returns the membership ID."""
-    params = {"thesis_id": _seed_thesis(ws), "company_id": ws.node_id("NVIDIA"), **WATCHING}
-    ref = ws.jobs.submit_claim("claim.membership.add", params)
-    return str(ws.run_ok(ref.job_id)["result"]["membership_id"])
+def _seed_catalyst(ws: Workspace) -> str:
+    ref = ws.jobs.submit_claim("claim.catalyst.add", {"thesis_id": _seed_thesis(ws), **CATALYST})
+    return str(ws.run_ok(ref.job_id)["result"]["catalyst_id"])
 
 
-def _seeded_thesis_with_member(ws: Workspace) -> str:
-    membership_id = _seed_membership(ws)
+def _seeded_thesis_with_catalyst(ws: Workspace) -> str:
+    catalyst_id = _seed_catalyst(ws)
     with ws.read() as db:
-        return str(db.claims.get_membership(membership_id)["thesis_id"])
+        return str(db.claims.get_catalyst(catalyst_id)["thesis_id"])
 
 
 def _claim_rows(ws: Workspace) -> dict[str, list[tuple[Any, ...]]]:
     with ws.read() as db:
         return {
-            "theses": [tuple(r) for r in db.conn.execute("SELECT statement FROM claim_theses ORDER BY statement")],
-            "members": [tuple(r) for r in db.conn.execute(
-                "SELECT n.name, m.status, m.reason FROM claim_memberships m JOIN nodes n ON n.id = m.company_id")],
+            "theses": [tuple(r) for r in db.conn.execute(
+                "SELECT n.name, t.statement, t.status, t.reason FROM claim_theses t "
+                "JOIN nodes n ON n.id = t.company_id ORDER BY n.name, t.statement")],
             "catalysts": [tuple(r) for r in db.conn.execute(
-                "SELECT c.event, c.by_date, p.direction, p.expected_effect FROM claim_catalysts c "
-                "JOIN claim_predictions p ON p.catalyst_id = c.id")],
+                "SELECT event, by_date, polarity, outcome, reason, occurred, followed FROM claim_catalysts")],
         }
 
 
 def _claims_are(**expected: list[tuple[Any, ...]]) -> Callable[[Workspace, dict[str, Any]], None]:
     def check(ws: Workspace, _status: dict[str, Any]) -> None:
-        assert _claim_rows(ws) == {"theses": [], "members": [], "catalysts": [], **expected}
+        assert _claim_rows(ws) == {"theses": [], "catalysts": [], **expected}
 
     return check
 
 
-WATCHED_NVIDIA = {
-    "members": [("NVIDIA", "candidate", "")],
-    "catalysts": [("Hyperscaler qualification", "2027-06-30", "entry", "Unlocks volume orders.")],
-}
+NVIDIA_T = ("NVIDIA", "T", "candidate", "")
+OPEN_CATALYST = (*CATALYST.values(), "open", "open")
 
 
 GOOD_CASES: list[Case] = [
@@ -780,46 +779,46 @@ GOOD_CASES: list[Case] = [
     ),
     Case(
         "claim.thesis.add",
-        "on-a-theme",
-        _claim("claim.thesis.add", lambda ws: {"theme_id": ws.node_id("AI Infrastructure & Capex"), "statement": "T"}),
-        check=_claims_are(theses=[("T",)]),
+        "one-per-company",
+        _claim("claim.thesis.add", lambda ws: {
+            "theme_id": ws.node_id(THEME), "company_ids": [ws.node_id("NVIDIA"), ws.node_id("TSMC")], "statement": "T",
+        }),
+        check=_claims_are(theses=[NVIDIA_T, ("TSMC", "T", "candidate", "")]),
     ),
     Case(
         "claim.thesis.edit",
-        "statement",
-        _claim("claim.thesis.edit", lambda ws: {"thesis_id": _seed_thesis(ws), "statement": "Edited"}),
-        check=_claims_are(theses=[("Edited",)]),
+        "candidate-to-in",
+        _claim("claim.thesis.edit", lambda ws: {
+            "thesis_id": _seed_thesis(ws), "status": "in", "reason": "Ships in volume.",
+        }),
+        check=_claims_are(theses=[("NVIDIA", "T", "in", "Ships in volume.")]),
     ),
     Case(
         "claim.thesis.remove",
-        "with-its-memberships",
-        _claim("claim.thesis.remove", lambda ws: {"thesis_id": _seeded_thesis_with_member(ws)}),
+        "with-its-catalysts",
+        _claim("claim.thesis.remove", lambda ws: {"thesis_id": _seeded_thesis_with_catalyst(ws)}),
         check=_claims_are(),
     ),
     Case(
-        "claim.membership.add",
-        "watching-with-catalyst",
-        _claim("claim.membership.add", lambda ws: {
-            "thesis_id": _seed_thesis(ws), "company_id": ws.node_id("NVIDIA"), **WATCHING,
-        }),
-        check=_claims_are(theses=[("T",)], **WATCHED_NVIDIA),
+        "claim.catalyst.add",
+        "support-with-open-verdicts",
+        _claim("claim.catalyst.add", lambda ws: {"thesis_id": _seed_thesis(ws), **CATALYST}),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[OPEN_CATALYST]),
     ),
     Case(
-        "claim.membership.edit",
-        "watching-to-in",
-        _claim("claim.membership.edit", lambda ws: {
-            "membership_id": _seed_membership(ws), "status": "in", "reason": "Ships in volume.",
-        }),
-        # Moving in keeps the catalyst it was watching for; Phase 2 resolves it.
+        "claim.catalyst.edit",
+        "support-to-detract",
+        _claim("claim.catalyst.edit", lambda ws: {"catalyst_id": _seed_catalyst(ws), "polarity": "detract"}),
         check=_claims_are(
-            theses=[("T",)], members=[("NVIDIA", "in", "Ships in volume.")], catalysts=WATCHED_NVIDIA["catalysts"],
+            theses=[NVIDIA_T], catalysts=[(CATALYST["event"], CATALYST["by_date"], "detract",
+                                           CATALYST["outcome"], CATALYST["reason"], "open", "open")],
         ),
     ),
     Case(
-        "claim.membership.remove",
-        "with-its-catalyst",
-        _claim("claim.membership.remove", lambda ws: {"membership_id": _seed_membership(ws)}),
-        check=_claims_are(theses=[("T",)]),
+        "claim.catalyst.remove",
+        "keeps-its-thesis",
+        _claim("claim.catalyst.remove", lambda ws: {"catalyst_id": _seed_catalyst(ws)}),
+        check=_claims_are(theses=[NVIDIA_T]),
     ),
 ]
 
@@ -900,16 +899,18 @@ BAD_CASES: list[Case] = [
     Case(
         "claim.thesis.add",
         "theme-is-a-company",
-        _claim("claim.thesis.add", lambda ws: {"theme_id": ws.node_id("NVIDIA"), "statement": "T"}),
+        _claim("claim.thesis.add", lambda ws: {
+            "theme_id": ws.node_id("NVIDIA"), "company_ids": [ws.node_id("NVIDIA")], "statement": "T",
+        }),
         fails_with="invalid",
         because="No theme with id",
     ),
     Case(
         "claim.thesis.edit",
-        "missing-thesis",
-        _claim("claim.thesis.edit", lambda ws: {"thesis_id": "ths_missing", "statement": "Edited"}),
-        fails_with="not_found",
-        because="Thesis not found",
+        "out-without-a-reason",
+        _claim("claim.thesis.edit", lambda ws: {"thesis_id": _seed_thesis(ws), "status": "out"}),
+        fails_with="invalid",
+        because="needs a written reason",
     ),
     Case(
         "claim.thesis.remove",
@@ -919,28 +920,25 @@ BAD_CASES: list[Case] = [
         because="Thesis not found",
     ),
     Case(
-        "claim.membership.add",
-        "company-already-in-thesis",
-        _claim("claim.membership.add", lambda ws: {
-            "thesis_id": _seeded_thesis_with_member(ws), "company_id": ws.node_id("NVIDIA"),
-            "status": "in", "reason": "Again.",
-        }),
-        fails_with="conflict",
-        because="already in the thesis",
+        "claim.catalyst.add",
+        "missing-thesis",
+        _claim("claim.catalyst.add", lambda ws: {"thesis_id": "ths_missing", **CATALYST}),
+        fails_with="invalid",
+        because="Thesis not found",
     ),
     Case(
-        "claim.membership.edit",
-        "missing-membership",
-        _claim("claim.membership.edit", lambda ws: {"membership_id": "mem_missing", "reason": "x"}),
+        "claim.catalyst.edit",
+        "missing-catalyst",
+        _claim("claim.catalyst.edit", lambda ws: {"catalyst_id": "cat_missing", "reason": "x"}),
         fails_with="not_found",
-        because="Membership not found",
+        because="Catalyst not found",
     ),
     Case(
-        "claim.membership.remove",
-        "missing-membership",
-        _claim("claim.membership.remove", lambda ws: {"membership_id": "mem_missing"}),
+        "claim.catalyst.remove",
+        "missing-catalyst",
+        _claim("claim.catalyst.remove", lambda ws: {"catalyst_id": "cat_missing"}),
         fails_with="not_found",
-        because="Membership not found",
+        because="Catalyst not found",
     ),
 ]
 
