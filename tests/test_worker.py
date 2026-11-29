@@ -1683,6 +1683,37 @@ def test_an_attempt_whose_note_never_commits_queues_no_suggestion(tmp_path: Path
     assert sorted(job.target for job in _suggest_jobs(settings)) == ["a.md", "b.md"]
 
 
+def _raise_down(**_kwargs: Any) -> Any:
+    raise RuntimeError("The provider is down.")
+
+
+def test_a_notes_latest_job_is_never_its_suggestion_job(tmp_path: Path) -> None:
+    """The reader shows this job. The suggestion job is created while the ingesting job still runs, so
+    it must neither hide that job's failure nor stand in for a scanned note's missing one."""
+    llm = _OfferLLM()
+    settings, clock = _watched(tmp_path, llm)
+    service = ProcessingService(settings)
+    _note(settings, "a.md", "Alpha event\n")
+    _note(settings, "b.md", "Beta event\n")
+    consensus = llm.synthesize_consensus
+    llm.synthesize_consensus = _raise_down  # type: ignore[method-assign]
+    ref = service.request_processing("a.md")
+    clock.now = datetime.now(UTC)  # a submission is stamped with the real time, so the suggestion job is newer
+    for _ in range(4):
+        clock.advance(600)
+        _worker(settings, llm, clock).run_once(scan=False)
+    assert [(job.target, job.state) for job in _suggest_jobs(settings)] == [("a.md", "succeeded")]
+    failed = service.get_status(ref.job_id)
+    assert failed["state"] == "failed"
+    assert service.latest_for_note("a.md") == failed
+
+    llm.synthesize_consensus = consensus  # type: ignore[method-assign]
+    clock.advance(600)
+    _worker(settings, llm, clock).run_once(scan=True)
+    assert sorted(job.target for job in _suggest_jobs(settings)) == ["a.md", "b.md"]
+    assert service.latest_for_note("b.md") is None, "a scanned note has no job of its own"
+
+
 def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> None:
     from web_support import FakeWebLLM
 

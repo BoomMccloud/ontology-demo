@@ -366,10 +366,11 @@ class ProcessingService:
         return status
 
     def latest_for_note(self, file: str) -> dict[str, Any] | None:
-        """The most recent job for a note, spooled or recorded."""
+        """The most recent job for a note, spooled or recorded, other than its suggestion job: that one
+        is created while the ingesting job still runs, so it would hide that job's failure."""
         candidates: list[dict[str, Any]] = []
         with read_jobs(self.settings.db_path) as jobs:
-            job = jobs.latest(target=file) if jobs is not None else None
+            job = jobs.latest(target=file, skip_kind=SUGGEST_KIND) if jobs is not None else None
         if job is not None:
             candidates.append(_recorded_status(job, self._spooled(job.job_id)))
         spooled = [s for s in self.read_spool() if s.op == "enqueue" and s.target == file]

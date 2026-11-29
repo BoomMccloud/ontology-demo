@@ -61,7 +61,8 @@ search bar.
   processed** and can be processed on demand; any other note is final. The
   reader and every catalog list mark one whose file changed or is missing
   (`data-note-state`).
-  The reader also shows the state of the note's latest job (`data-job-state`).
+  The reader also shows the state of the note's latest job (`data-job-state`),
+  never its suggestion job.
   Note discovery and status come from `services.notes.scan_notes`, which also
   lists each logged note whose file is gone.
 - `src/stock_ontology/web/ontology/`: `/ontology` and its model, registry, and

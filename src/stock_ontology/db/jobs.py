@@ -108,8 +108,11 @@ class JobStore:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         return [_row_to_job(r) for r in self._select(f"SELECT * FROM jobs {where} ORDER BY created_at, rowid", params)]  # noqa: S608
 
-    def latest(self, *, target: str) -> Job | None:
-        rows = self._select("SELECT * FROM jobs WHERE target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (target,))
+    def latest(self, *, target: str, skip_kind: str) -> Job | None:
+        rows = self._select(
+            "SELECT * FROM jobs WHERE target = ? AND kind <> ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (target, skip_kind),
+        )
         return _row_to_job(rows[0]) if rows else None
 
     def consensus_state(self, company_id: str) -> dict[str, Any] | None:
