@@ -96,7 +96,8 @@ table, a new facet merge rule. A column added to an existing table goes in
   optional `same_as_event_id` reference `nodes`;
   state `suggested`, `accepted` or `rejected`; one row per
   target, event and role). `claim_history` holds a thesis's dated changes, each
-  naming its prediction and, when about one, its driver,
+  naming its prediction (none on a direct status edit) and, when about one, its
+  driver,
   stamped with the worker's clock and ordered by time, then write order.
   Removing a thesis cascades to its predictions, their drivers and links, and
   its history.

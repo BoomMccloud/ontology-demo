@@ -103,7 +103,8 @@ links in the shared graph. These writes use the local demo's
 shared account and require an access control layer before non-local hosting.
 
 The theme page adds theses: one statement for one or more companies, one
-thesis per company. The thesis page edits its statement, status and reason,
+thesis per company. The thesis page edits its statement, status and reason (a
+changed status joins its history),
 removes it, adds, edits and removes its predictions and their drivers, decides
 an outcome whose date has passed (`claim.outcome.decide`), and accepts or rejects
 each link the worker suggested from news (`claim.link.accept|reject`). `claims.js` posts JSON `{kind, params}` to `POST /api/claims`,

@@ -91,9 +91,13 @@ overview methods and adds the consensus status (`current`, `pending`,
 urgent due job under a lease (corrections and claim writes, then operator
 jobs, then note extraction), and runs it. A claim job checks that its theme,
 companies, thesis, prediction, or driver exists, writes only the `claim_*` tables, and
-finishes in the same transaction. After a `process` job whose note's events
+finishes in the same transaction. When a `process` job, the worker's scan or an
+`ingest` job first logs a note whose events
 are `ABOUT` a company with a prediction, the worker
-queues a `catalyst.suggest` job; it asks the LLM
+queues the note's one `catalyst.suggest` job (`job_suggest_<doc_id>`) in the
+transaction that logs it (`IngestionPipeline.note_logged`), so a run that dies
+later still gets the note offered, and no later scan, `--force` or `process`
+offers it again. A note logged earlier is never offered. The job asks the LLM
 (`suggest_catalyst_links`) which events bear on that company's drivers and
 outcomes, closed and graded ones included, and stores
 the answers as pending `claim_links`, so a failed call never fails the note.
@@ -102,8 +106,10 @@ the event's date, or grades an open outcome whatever its drivers did; the first
 outcome verdict stands. `claim.link.reject` changes no verdict.
 `claim.outcome.decide` grades an open outcome once its date has passed. An
 outcome that happened, by link or by decision, moves the thesis to `in` for a
-`support` prediction or `out` for a `detract` one, with a reason; nothing else
-the worker does moves it. On a scan pass (`run_once()`), the worker queues a
+`support` prediction or `out` for a `detract` one, with a reason. Otherwise only
+a direct `claim.thesis.edit` changes the status, and records one status row,
+naming no prediction, with the edit's reason or, when it sends none, the
+thesis's current one. On a scan pass (`run_once()`), the worker queues a
 `catalyst.window` job when an open driver's by-date is before today; it
 marks each such driver did not occur and leaves outcomes and statuses alone.
 Each writes the thesis's dated `claim_history`. Every graph commit for a job calls

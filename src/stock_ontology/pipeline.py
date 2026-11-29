@@ -139,10 +139,24 @@ class IngestionPipeline:
         # Called inside every commit that changes evidence or publishes consensus, with the
         # consensus revisions that commit queued. The worker uses it to check its job claim.
         self.commit_check: Callable[[dict[str, int]], None] | None = None
+        # Called once per new note (path, doc ID, content hash) inside the transaction that logs it,
+        # so what it queues commits with the note. The worker queues the note's link suggestions.
+        self.note_logged: Callable[[str, str, str], None] | None = None
 
     def _check_commit(self, revisions: dict[str, int]) -> None:
         if self.commit_check is not None:
             self.commit_check(revisions)
+
+    def _log_note(
+        self, rel_path: str, doc_id: str, content_hash: str, ingested_at: str, *,
+        size: int | None, mtime_ns: int | None, entity_ids: tuple[str, ...],
+    ) -> None:
+        """Record a completed extraction in the note's own transaction."""
+        self.db.upsert_ingestion_log(
+            rel_path, doc_id, content_hash, ingested_at, size=size, mtime_ns=mtime_ns, entity_ids=entity_ids
+        )
+        if self.note_logged is not None:
+            self.note_logged(rel_path, doc_id, content_hash)
 
     def _evidence_changed(self, company_ids: set[str] | list[str]) -> None:
         """Queue consensus refreshes in the current transaction, so a rollback queues none."""
@@ -385,7 +399,7 @@ class IngestionPipeline:
                 verify_current()
                 self._clear_prior_artifacts(doc_id, note_companies)
                 self._evidence_changed(note_companies)
-                self.db.upsert_ingestion_log(
+                self._log_note(
                     rel_path, doc_id, content_hash, now_iso, size=size, mtime_ns=mtime_ns, entity_ids=()
                 )
             affected_company_ids.update(note_companies)
@@ -424,7 +438,7 @@ class IngestionPipeline:
                     note_companies.update(self.db.get_doc_affected_company_ids(doc_id))
                     verify_current()
                     self._evidence_changed(note_companies)
-                    self.db.upsert_ingestion_log(
+                    self._log_note(
                         rel_path, doc_id, content_hash, now_iso, size=size, mtime_ns=mtime_ns,
                         entity_ids=tuple(entity_ids),
                     )

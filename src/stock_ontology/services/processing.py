@@ -64,7 +64,7 @@ JOB_KINDS: dict[str, JobKind] = {
         "claim.outcome.decide", "claim.link.accept", "claim.link.reject",
     )},
     PROCESS_KIND: JobKind(20, "process"),
-    # Queued by the worker: link suggestions for a processed note's events, and closing drivers
+    # Queued by the worker: link suggestions for a newly ingested note's events, and closing drivers
     # whose date passed. Both write only `claim_*` rows.
     SUGGEST_KIND: JobKind(20, "worker"),
     WINDOW_KIND: JobKind(0, "worker"),

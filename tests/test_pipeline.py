@@ -2672,3 +2672,40 @@ def test_a_note_whose_extraction_never_completed_still_ingests_when_its_file_cha
             path.unlink()
         assert pipeline.run().files_missing == 2
         assert {db.get_note_state(rel)["disk_state"] for rel in notes} == {"missing"}
+
+
+def test_a_notes_rows_and_the_logged_hook_commit_or_roll_back_together(tmp_path: Path) -> None:
+    """`note_logged` runs once per new note, inside the transaction that logs it (proposal
+    catalyst-resolution), so what it queues can't be lost or left behind."""
+    from stock_ontology.config import note_revision
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "a.md").write_text("Alpha.", encoding="utf-8")
+    (data_dir / "empty.md").write_text(" ", encoding="utf-8")
+    calls: list[tuple[str, str, str]] = []
+    failing = [True]
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
+        pipeline = IngestionPipeline(db, FakePipelineLLM(), data_dir)
+
+        def logged(rel_path: str, doc_id: str, content_hash: str) -> None:
+            assert db.conn.in_transaction and db.get_note_state(rel_path)["doc_id"] == doc_id
+            if failing[0]:
+                raise RuntimeError("queue trouble")
+            calls.append((rel_path, doc_id, content_hash))
+
+        pipeline.note_logged = logged
+        assert len(pipeline.run().errors) == 2
+        assert db.get_ingestion_log() == {} and db.list_nodes(node_type="event", limit=10) == []
+
+        failing[0] = False
+        pipeline.run()
+        (data_dir / "b.md").write_text("Beta.", encoding="utf-8")
+        pipeline.process_note(data_dir / "b.md")
+        pipeline.process_note(data_dir / "a.md")
+        (data_dir / "a.md").write_text("Alpha, rewritten.", encoding="utf-8")
+        pipeline.run(force=True)
+        log = db.get_ingestion_log()
+        assert sorted(calls) == sorted(
+            (rel, log[rel]["doc_id"], note_revision(text))
+            for rel, text in (("a.md", "Alpha."), ("b.md", "Beta."), ("empty.md", " ")))

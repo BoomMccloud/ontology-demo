@@ -1405,7 +1405,10 @@ def test_an_outcome_that_happened_moves_the_thesis_once_and_a_link_is_judged_onc
     with desk.read() as db:
         thesis = db.claims.get_thesis(desk.thesis)
         assert (thesis["status"], thesis["reason"]) == ("in", "Already in."), "already there: no move, reason kept"
-        assert [h["change"] for h in db.claims.thesis_history(desk.thesis)] == ["link_accepted", "happened"]
+        assert [(h["change"], h["prediction_id"]) for h in db.claims.thesis_history(desk.thesis)] == [
+            ("status", None),  # the direct edit's own row
+            ("link_accepted", desk.prediction), ("happened", desk.prediction),
+        ]
         (link,) = db.claims.thesis_links(desk.thesis)
     again = desk.status("claim.link.reject", {"link_id": link["id"]})
     assert (again["state"], again["error_code"]) == ("failed", "invalid")
@@ -1465,6 +1468,219 @@ def test_claim_thesis_edit_rechecks_the_whole_thesis(tmp_path: Path) -> None:
     # An edit that only changes the status keeps the stored reason.
     status = _claim_job(settings, "claim.thesis.edit", {"thesis_id": thesis_id, "status": "out"})
     assert status["state"] == "succeeded", status
+
+
+@pytest.mark.parametrize(("edit", "detail"), [
+    ({"status": "out", "reason": "Lost it."}, "in to out: Lost it."),
+    ({"status": "out"}, "in to out: Already in."),  # no reason sent: the thesis's current one
+    ({"status": "out", "reason": "Lost it.", "statement": "S2"}, "in to out: Lost it."),
+    ({"status": "candidate", "reason": ""}, "in to candidate"),
+    ({"status": "in", "reason": "Reworded."}, None),
+    ({"status": "in", "reason": "Reworded.", "statement": "S2"}, None),
+    ({"reason": "Reworded."}, None),
+    ({"statement": "S2"}, None),
+])
+def test_a_direct_status_edit_records_one_dated_row_naming_no_prediction(
+    tmp_path: Path, edit: dict[str, str], detail: str | None
+) -> None:
+    desk = _Desk(tmp_path)
+    (thesis,) = desk.claim("claim.thesis.add", {
+        "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S", "status": "in",
+        "reason": "Already in."})["thesis_ids"]
+    desk.clock.advance(60)
+    desk.claim("claim.thesis.edit", {"thesis_id": thesis, **edit})
+    expected = [] if detail is None else [(None, None, "status", detail, desk.clock().isoformat())]
+    with desk.read() as db:
+        assert [(h["prediction_id"], h["driver_id"], h["change"], h["detail"], h["at"])
+                for h in db.claims.thesis_history(thesis)] == expected
+
+
+def test_a_status_edit_and_its_history_row_are_written_together_or_not_at_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from stock_ontology.db.claims import ClaimStore
+
+    desk = _Desk(tmp_path)
+
+    def state() -> tuple[Any, ...]:
+        with desk.read() as db:
+            thesis = db.claims.get_thesis(desk.thesis)
+            return thesis["statement"], thesis["status"], thesis["reason"], db.claims.thesis_history(desk.thesis)
+
+    before = state()
+    for edit in ({"status": "in"}, {"status": "out", "reason": " "}):  # in and out need a reason
+        status = desk.status("claim.thesis.edit", {"thesis_id": desk.thesis, "statement": "S2", **edit})
+        assert (status["state"], status["error_code"]) == ("failed", "invalid")
+    assert state() == before
+
+    def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("disk trouble")
+
+    monkeypatch.setattr(ClaimStore, "record", broken)
+    status = desk.status("claim.thesis.edit", {"thesis_id": desk.thesis, "status": "in", "reason": "R"})
+    assert status["state"] == "queued" and "disk trouble" in status["error"]
+    assert state() == before
+
+
+# --- suggestions on every ingestion path (proposal catalyst-resolution)
+
+
+class _OfferLLM(_ScriptLLM):
+    """Records each offered event; suggests nothing, or fails."""
+
+    def __init__(self, *, failing: bool = False, **hooks: Any) -> None:
+        super().__init__(**hooks)
+        self.failing = failing
+        self.offers: list[list[str]] = []
+
+    def suggest_catalyst_links(self, *, predictions: list[Any], events: list[Any], **_: Any) -> Any:
+        from stock_ontology.models import CatalystLinkSuggestions
+
+        self.offers.append([e["name"] for e in events])
+        if self.failing:
+            raise RuntimeError("suggestion provider down")
+        return CatalystLinkSuggestions(links=[])
+
+
+def _watched(tmp_path: Path, llm: Any, *, prediction: bool = True) -> tuple[Settings, _Clock]:
+    """A workspace whose one company, from `seed.md`, has a thesis and, by default, a prediction."""
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    _note(settings, "seed.md", "Seed event\n")
+    ProcessingService(settings).request_processing("seed.md")
+    _worker(settings, llm, clock).run_once(scan=False)
+    with OntologyDB(settings.db_path, embedding_dim=DIM) as db:
+        db.upsert_node(Node(id="thm", node_type="theme", name="Theme", summary="s", facets={"stage": "emerging"}))
+        company = db.find_by_name_or_alias(COMPANY, node_type="entity")
+        assert company is not None
+        (thesis,) = db.claims.add_theses("thm", [company.id], "S", "candidate", "")
+        if prediction:
+            db.claims.add_prediction(thesis, "O", "2999-01-01", "support", "R")
+    llm.offers.clear()
+    return settings, clock
+
+
+def _ingest_by(settings: Settings, path: str, *, force: bool = False) -> None:
+    """Spool the path's job, unless it is the worker's own scan."""
+    jobs = ProcessingService(settings)
+    if path == "ingest":
+        jobs.submit_operator("ingest", {"force": force, "data_dir": str(settings.data_dir)})
+    elif path == "process":
+        for name in ("a.md", "b.md"):
+            jobs.request_processing(name)
+
+
+def _suggest_jobs(settings: Settings) -> list[Any]:
+    with _read(settings) as db:
+        return [job for job in db.jobs.list() if job.kind == "catalyst.suggest"]
+
+
+PATHS = pytest.mark.parametrize("path", ["process", "scan", "ingest"])
+
+
+@PATHS
+def test_each_new_note_gets_one_suggestion_job_of_its_own_and_is_never_offered_again(tmp_path: Path, path: str) -> None:
+    llm = _OfferLLM()
+    settings, clock = _watched(tmp_path, llm)
+    _note(settings, "a.md", "Alpha event\n")
+    _note(settings, "b.md", "Beta event\n")
+    _note(settings, "empty.md", "\n")
+    _ingest_by(settings, path)
+    _worker(settings, llm, clock).run_once(scan=path == "scan")
+    assert sorted(llm.offers) == [["Alpha event"], ["Beta event"]]
+    with _read(settings) as db:
+        log = db.get_ingestion_log()
+    jobs = {job.target: job for job in _suggest_jobs(settings)}
+    assert set(jobs) == {"a.md", "b.md"} and len(_suggest_jobs(settings)) == 2, "none for the seed or an empty note"
+    for name, job in jobs.items():
+        assert (job.job_id, job.revision, job.state) == (
+            f"job_suggest_{log[name]['doc_id']}", log[name]["content_hash"], "succeeded")
+
+    # A later scan, forced ingest, or Process of the same notes, changed or moved, offers nothing more.
+    _note(settings, "b.md", "Beta event, rewritten\n")
+    (settings.data_dir / "a.md").rename(settings.data_dir / "moved.md")
+    for later in ("scan", "ingest"):
+        clock.advance(60)
+        _ingest_by(settings, later, force=True)
+        _worker(settings, llm, clock).run_once(scan=later == "scan")
+    for name in ("moved.md", "b.md"):
+        clock.advance(60)
+        ref = ProcessingService(settings).request_processing(name)
+        _worker(settings, llm, clock).run_once(scan=False)
+        assert ProcessingService(settings).get_status(ref.job_id)["state"] == "succeeded"
+    assert len(llm.offers) == 2 and len(_suggest_jobs(settings)) == 2
+
+
+@PATHS
+def test_a_failing_suggestion_never_fails_the_job_that_ingests_the_note(tmp_path: Path, path: str) -> None:
+    llm = _OfferLLM(failing=True)
+    settings, clock = _watched(tmp_path, llm)
+    _note(settings, "a.md", "Alpha event\n")
+    _note(settings, "b.md", "Beta event\n")
+    consensus = len(llm.consensus_calls)
+    _ingest_by(settings, path)
+    _worker(settings, llm, clock).run_once(scan=path == "scan")
+    for _ in range(3):
+        clock.advance(600)
+        _worker(settings, llm, clock).run_once(scan=False)
+    with _read(settings) as db:
+        states = {(job.kind, job.state, job.attempts) for job in db.jobs.list() if job.target != "seed.md"}
+        assert {"a.md", "b.md"} <= set(db.get_ingestion_log())
+        assert db.jobs.pending_consensus() == []
+    ingesting = "process" if path == "process" else "ingest"
+    assert states == {(ingesting, "succeeded", 1), ("catalyst.suggest", "failed", 3)}
+    assert len(llm.consensus_calls) > consensus, "consensus ran as usual"
+
+
+@PATHS
+def test_no_suggestion_job_is_queued_for_a_company_with_no_prediction(tmp_path: Path, path: str) -> None:
+    llm = _OfferLLM()
+    settings, clock = _watched(tmp_path, llm, prediction=False)
+    _note(settings, "a.md", "Alpha event\n")
+    _note(settings, "b.md", "Beta event\n")
+    _ingest_by(settings, path)
+    _worker(settings, llm, clock).run_once(scan=path == "scan")
+    assert (llm.offers, _suggest_jobs(settings)) == ([], [])
+
+
+@PATHS
+def test_an_attempt_whose_note_never_commits_queues_no_suggestion(tmp_path: Path, path: str) -> None:
+    """The job is queued in the note's own transaction: a lost lease rolls both back, and the attempt
+    that commits the note queues it once."""
+    lapses = [False]
+    clock_ref: list[_Clock] = []
+
+    def lapse(_call: int) -> None:
+        if lapses[0]:
+            lapses[0] = False
+            clock_ref[0].advance(31)
+
+    llm = _OfferLLM(on_extract=lapse)
+    settings, clock = _watched(tmp_path, llm)
+    clock_ref.append(clock)
+    _note(settings, "a.md", "Alpha event\n")
+    _note(settings, "b.md", "Beta event\n")
+    _ingest_by(settings, path)
+    lapses[0] = True
+    worker = _worker(settings, llm, clock)
+    seen: list[int] = []
+    original = worker._execute
+
+    def execute(job: Any) -> None:
+        original(job)
+        if not lapses[0] and not seen:
+            with _read(settings) as db:
+                logged = {n for n in ("a.md", "b.md") if db.get_note_state(n)}
+            seen.append(len(_suggest_jobs(settings)))
+            assert logged == set() and seen == [0], "nothing is left of the attempt that lost its lease"
+
+    worker._execute = execute  # type: ignore[method-assign]
+    worker.run_once(scan=path == "scan")
+    assert seen == [0]
+    clock.advance(600)
+    _worker(settings, llm, clock).run_once(scan=True)
+    assert sorted(llm.offers) == [["Alpha event"], ["Beta event"]]
+    assert sorted(job.target for job in _suggest_jobs(settings)) == ["a.md", "b.md"]
 
 
 def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> None:

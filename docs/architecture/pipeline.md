@@ -32,7 +32,9 @@ note refuses with `NoteChangedError` (or, reviewed before queueing,
 Every transaction that changes evidence advances the affected companies'
 `consensus_refresh` revisions in the same transaction (`_evidence_changed`),
 so a rollback queues none, and calls `commit_check` with those revisions. The
-worker sets `commit_check` to refuse a lost or expired job claim.
+worker sets `commit_check` to refuse a lost or expired job claim. The
+transaction that logs a new note also calls `note_logged`, on every path; the
+worker sets it to queue the note's link suggestions.
 
 `IngestionPipeline.run(force=False, rebuild_consensus=False)` does this. A note
 with a log entry is final under `force` too, so `force` reads no more than a

@@ -307,9 +307,9 @@ class ClaimStore:
         )
 
     def record(
-        self, thesis_id: str, prediction_id: str, driver_id: str | None, change: str, detail: str, now: str
+        self, thesis_id: str, prediction_id: str | None, driver_id: str | None, change: str, detail: str, now: str
     ) -> None:
-        """Append one history row inside the caller's transaction."""
+        """Append one history row inside the caller's transaction; a direct status edit names no prediction."""
         self._conn.execute(
             "INSERT INTO claim_history (thesis_id, prediction_id, driver_id, at, change, detail) "
             "VALUES (?, ?, ?, ?, ?, ?)",

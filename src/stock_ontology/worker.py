@@ -561,6 +561,7 @@ class Worker:
                 db.jobs.record_companies(job.job_id, revisions)
 
         pipeline.commit_check = commit_check
+        pipeline.note_logged = lambda file, doc_id, revision: self._queue_suggestions(db, file, doc_id, revision)
         return pipeline
 
     def _wrote(self, db: OntologyDB, job: Job) -> None:
@@ -608,22 +609,19 @@ class Worker:
         else:
             pipeline = self._pipeline(db, job)
         updated = self._finish_consensus(db, pipeline, job)
-        self._queue_suggestions(db, job)
         return {"file": job.target, "revision": job.revision, "consensus_updated_for": updated}
 
-    def _queue_suggestions(self, db: OntologyDB, job: Job) -> None:
-        """Queue a link-suggestion job for the note's events when a company they are about has a
-        prediction. A separate job, so its failure never fails this one."""
-        entry = db.get_ingestion_log().get(job.target)
-        if entry is None or entry["content_hash"] != job.revision:
-            return  # a changed note keeps its original extraction, already offered once
-        event_ids = db.claims.note_event_ids(str(entry["doc_id"]))
+    def _queue_suggestions(self, db: OntologyDB, file: str, doc_id: str, revision: str) -> None:
+        """Queue a newly logged note's link-suggestion job when a company its events are about has a
+        prediction. It commits with the note, so a job that dies later still gets the note offered, and
+        a logged note is never offered again. A separate job, so its failure never fails this one."""
+        event_ids = db.claims.note_event_ids(doc_id)
         if not event_ids or not db.claims.company_predictions({c for _, c in db.claims.about_pairs(event_ids)}):
             return
         now = self.clock()
         db.jobs.insert(
-            job_id=f"job_suggest_{job.job_id}", kind=SUGGEST_KIND, target=job.target, revision=job.revision,
-            priority=job_priority(SUGGEST_KIND), payload={"file": job.target, "event_ids": event_ids},
+            job_id=f"job_suggest_{doc_id}", kind=SUGGEST_KIND, target=file, revision=revision,
+            priority=job_priority(SUGGEST_KIND), payload={"file": file, "event_ids": event_ids},
             created_at=now.isoformat(), now=now,
         )
 
@@ -809,6 +807,10 @@ class Worker:
             fields = {key: params.get(key, current[key]) for key in ("statement", "status", "reason")}
             check_thesis(fields["status"], fields["reason"])
             claims.edit_thesis(current["id"], fields["statement"], fields["status"], fields["reason"])
+            if fields["status"] != current["status"]:
+                move = f"{current['status']} to {fields['status']}"
+                detail = f"{move}: {fields['reason']}" if fields["reason"] else move
+                claims.record(current["id"], None, None, "status", detail, self.clock().isoformat())
             return {"thesis_id": current["id"]}
         if kind == "claim.thesis.remove":
             if not claims.remove_thesis(params["thesis_id"]):
