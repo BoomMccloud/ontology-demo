@@ -5,39 +5,65 @@ See `README.md` for architecture, setup, and CLI usage.
 ## Commands
 
 - Install dependencies: `uv sync`
-- Offline test suite: `uv run pytest -v`
-- Focused tests: `uv run pytest tests/test_pipeline.py -v` (or another `tests/test_*.py`)
+- Offline test suite: `uv run pytest -v` (or one `tests/test_*.py`)
 
 ## Invariants
 
-- Data flows one way: notes under `ONTOLOGY_DATA_DIR` are ingested into
-  `ontology.db`. Only the worker's job executors (`src/stock_ontology/worker.py`)
-  open it for writing. The web app (Process and note corrections included), CLI
-  read commands, the query agent, and `audit` open it read-only
-  (`PRAGMA query_only = ON`) and submit writes as jobs through
-  `services.ProcessingService`. Operator commands (`ingest`, `reembed`,
-  `repair`, `registry-publish`, `registry-apply`) queue their job and run the
-  worker in their own process until it finishes.
+- Notes under `ONTOLOGY_DATA_DIR` are ingested into `ontology.db`, one way. Only
+  the worker (`src/stock_ontology/worker.py`) writes to it. Everything else opens
+  it read-only and submits jobs through `services.ProcessingService`. Operator
+  commands queue their job and run the worker themselves.
 - Tests run offline with fake LLM clients. Never call a live LLM provider from
   a test.
 - Never commit `.env`, `ontology.db`, or other files listed in `.gitignore`.
 
+## Data model
+
+`ontology_registry.json` is the source of truth for types, facets and relations.
+Read `docs/prototypes/demo-data-model.md` before any demo, page or proposal. It
+has the types, the edges, the claim rules and the choices a screen offers.
+
+Rules that are easy to get wrong:
+
+- `SUPPORTS` and `CONTRADICTS` point only to a `view` or `theme`, never an `event`.
+- Theses, catalysts and planned `claim_evidence` are claim tables, not nodes. No
+  ontology edge reaches them.
+- A catalyst's watched event is a discrete, falsifiable, dated action. Only an
+  `event:news`, `event:earnings` or `event:meeting` that occurred can resolve it.
+  Facts, views and rumors are evidence and never do. A routine guaranteed event,
+  like "reports quarterly earnings", isn't a catalyst.
+- Only a PM settles or reopens a thesis. The app raises questions about
+  predictions, never about theses, and never answers them.
+- Market consensus leaves out `pm_view` by design. Today's synthesis still reads it.
+- Notes are append-only. The same event in two notes is two nodes, and nothing
+  turns a rumored event into an occurred one.
+- Accuracy belongs to people, not sources. Never add a source reliability flag.
+
+## Front end and prototypes
+
+The front end is a display template over stored records and holds no facts of its own.
+
+- Everything on screen is a record in `ontology.db` or computed from one, except
+  fixed labels. Never add facts to the page from memory, the web or imagination.
+- Load records with a script that reads the database (see
+  `docs/prototypes/theme_data.py`) and keep each record's `id`. Don't type them
+  into the HTML.
+- Mock data is allowed in the database, never in the page. Write it to a local
+  database through the worker (mock notes, thesis and catalyst jobs), then read it
+  back. It must pass the registry and schema checks. Never write it to production.
+- Leave out empty fields and show empty states. If the registry or schema has no
+  type, field or relation for something, stop and say which.
+- Current data is simulated. It shows a case can exist, never how common it is.
+
 ## Change process: proposal pipeline
 
-This repository opts into the checked-in proposal pipeline under
-`.codex/skills/`. Use `proposal-pipeline` for daily changes that need a durable
-process. It maintains one ledger in `docs/proposals/<proposal_id>.md` and runs
-`proposal-intake` → `proposal-frame` → optional independent `proposal-prove` →
-`proposal-build` → independent `proposal-audit`.
+This repository opts into the proposal pipeline under `.codex/skills/`. Use
+`proposal-pipeline` for daily changes that need a durable process.
 
-No stage merges, pushes, deploys, migrates live data, or performs another
-irreversible action without separate human authorization. The pipeline's required
-stages are the repository-specific exception to the global delegation budget; do
-not add another prove, audit, or review chain unless the human requests it. The
-exception still has a limit: after two `REVISE` reruns, the pipeline stops and
-waits for the human.
-
-`kiss`, `first-principle`, and `test-strategy` are human-invoked diagnostics for
-investigating a suboptimal pipeline outcome. They are not automatic pipeline
-stages and do not modify the ledger or candidate unless the human separately
-authorizes a follow-up change.
+- No stage merges, pushes, deploys, migrates live data, or does anything else
+  irreversible without separate human authorization.
+- Its stages are the exception to the global delegation budget. Don't add another
+  prove, audit or review chain unless the human asks. After two `REVISE` reruns it
+  stops and waits for the human.
+- `kiss`, `first-principle` and `test-strategy` run only when the human asks, and
+  don't change the ledger or candidate.
