@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-resolution"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "6c9af90 @ .claude/worktrees/merge-catalysts"
 ---
@@ -285,6 +285,54 @@ For Audit:
 - None.
 
 ## Audit
+
+Candidate: `6c9af90 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, tree `228d98b01c1816db38b56e656a64cc8edd93adab`. `06d167b` differs from it only in the ledger (`git diff 6c9af90 HEAD --stat`). The worktree was clean before and after the audit.
+
+Independence: fresh-context, with one limit. The context built and proved nothing, but it wrote the Audit of `d111975` that R3 supersedes, and its own residual risk led to this delta. It saw the ledger, `.codex/skills/proposal-audit/` and `.codex/skills/proposal-pipeline/`, the repository and history, and its own runs on exports. It opened no Build or prover scratch files. Its work is under `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/audit2/`, written `audit2/` below. "Carried" means shown at `d111975`, where the code involved is unchanged (`git diff d111975 6c9af90 --stat` touches only `db/jobs.py`, `services/processing.py`, `tests/test_worker.py`, `docs/architecture/web.md` and the ledger).
+
+Primary-claim verdict: PROVED — evidence:
+- `tests/test_catalyst_resolution.py` is blob `cdef371f6500db40a36137646d0d709db80feb36` at `8b53390`, `d111975`, `6c9af90` and `HEAD`. Against `6cf7bfcc` it changes no existing assertion. Rerun at `6c9af90`: 28 passed.
+- RED, run by me earlier on exports: 7 failed and 21 passed at `8b53390`; 18 failed and 2 passed at `3e571ec` with blob `6cf7bfcc`. Both match Proof.
+- R2 stays answered. `worker.py::_pipeline` is the only construction of `IngestionPipeline` in `src`, and both log writes call `note_logged` inside the note's transaction. `edit_thesis` and `move_thesis` are the only status writers, and both callers record a row (carried).
+- My probes pass again at `6c9af90` (`audit2/probes/test_probe2.py`, 14 passed): CLI-style `ingest`, a real `SIGKILL` in consensus and in the suggestion call on all three paths, a note that goes missing and returns, a new note at a vacated path, and direct-edit history in six languages.
+- Carried: 12 of my mutants were killed by the witness (`audit2/mut.py`, `audit2/mut3.py`).
+
+Limit: fake LLM only, and no browser. The mutant that calls the hook just after the note's commit passes the witness. `tests/test_pipeline.py::test_a_notes_rows_and_the_logged_hook_commit_or_roll_back_together` kills it, and inspection confirms the hook is in the transaction.
+
+Guardrail verdicts:
+- Every logged note is final, with changed and missing shown and `--force` skipping it: PROVED — evidence: the recorded and old edit and delete cases, the old-note case and the catalog case were RED at `3e571ec` and pass at `6c9af90`; the code is carried. Limit: the force, new and moved case was never RED, as Proof says.
+- Old entity lists are rebuilt on a writable open and become correctable, and a changed note's correction says to save a new note: PROVED — evidence: the rebuild witness and both wording cases were RED at `3e571ec` and pass at `6c9af90`; `db/schema.py` and `services/corrections.py` are unchanged since `1861c9b`. Limit: no real old database was opened, and wording is checked in English.
+- Old claim shapes give the new shape when empty, refuse with a row, and the new shape survives reopening: PROVED — evidence: 5 shape cases pass at `6c9af90`, and 4 were RED at `3e571ec`; `db/schema.py` is unchanged since `1861c9b`. Limit: Audit R2's probes with databases made by real older code were not repeated.
+
+Scope and duty verdict: scope HELD; duties HELD — evidence:
+- R3 delta: `latest_for_note` now passes `skip_kind=SUGGEST_KIND` to `JobStore.latest`, whose only caller it is. `db/jobs.py`, `services/processing.py` and the docs are in Frame's Include. It restores behavior the R2 delta changed and adds nothing else. No existing test or README invariant changed, and `web.md` states the new rule. No README constraint is needed: the rule sits in the function's docstring, and its named test guards it.
+- New test, RED: `tests/test_worker.py -k latest_job_is_never` with the two source files taken from `d111975` fails at line 1708, returning the succeeded `catalyst.suggest` job in place of the failed `process` job. GREEN at `6c9af90`: 1 passed. Disabling the SQL filter in a copy makes it fail.
+- My reader probe on both revisions (`audit2/probes/test_probe4.py`, run from `audit2/src` and `audit2/c3`): with consensus failing, the `process` note's reader shows `succeeded` at `d111975` and `failed` at `6c9af90`. A retry then shows `queued`, then `succeeded`. With only the suggestion failing, it shows `failed` at `d111975` and `succeeded` at `6c9af90`. A scanned note shows the suggestion's state at `d111975` and no state at `6c9af90`, in all three scan cases.
+- Reopening: sound. The skill's rerun table allows a Build rerun that clears Audit, and Proposal, Frame and Proof are unchanged. The `ACCEPT` is kept at `a4540f6`, only this branch contains it, and R3 discloses the reopening and what changed. It does conflict with the skill's "Never edit" an `ACCEPTED` ledger. I treat that as a disclosed process exception and not a deviation in the candidate, since nothing was merged and the change is contained in the reopened run.
+- R1 and R2 stay answered. The first-Build and R2 scope and duty checks are carried.
+
+Limit: the first Build's test-by-test comparison with `Invariants changed` rests on Audit R2. The requester's choice to fix this first is known only from R3 and the coordinator. The orchestrator built the R3 delta, which the skill allows.
+
+Test homes:
+- `tests/test_worker.py` — the new latest-job test, plus per-note suggestion jobs, failure isolation, lost lease and status rows; owned by the worker and job-status tests.
+- `tests/test_catalyst_resolution.py` — the Proof-authored decisive witness in its Frame-named owner, unchanged by Build.
+- `tests/test_pipeline.py` — the hook's transaction, owned by the pipeline tests.
+- `tests/test_db.py`, `tests/test_claims.py`, `tests/test_ontology_mutations.py`, `tests/test_llm_router.py`, `tests/test_i18n.py`, `tests/test_web_notes.py`, `tests/test_repair.py`, `tests/test_relationships.py`, `tests/test_canonical_vocabulary.py`, `tests/test_official_facets.py` — first-Build tests in their owners, unchanged since.
+
+Full gates: PASS — run by me on an export of `6c9af90` (`audit2/c3`). `uv run pytest -q`: 808 passed (`audit2/gate3.log`). `uv run ruff check`: all checks passed. `uv run pytest tests/test_catalyst_resolution.py -q`: 28 passed; limit: offline only, and no type checker is configured.
+
+Residual risks:
+- A failed suggestion job no longer shows in the reader. It is visible only through its job record, stays failed after three attempts, and is not queued again, so that note's events get no links unless someone retries it.
+- A scanned note whose consensus failed shows no job state in the reader, as at `1861c9b`.
+- `process` of a moved note before a scan relinks it extracts it as a new note, as on `e54a391`, so its news is offered again. Read from the code, not run.
+- A note logged by older code whose `process` job is still in consensus at upgrade is never offered, since the old queue step is gone.
+- A direct edit to `candidate` with an empty reason records only the move. A stale form can still undo an automatic move, but the history shows it.
+- A same-event mark from a pending or rejected suggestion still reduces evidence counts.
+- A database with any old-shape claim row refuses the writable open. The server database was not inspected.
+- Prompt quality, live providers and a browser are unproven.
+
+Recommendation: ACCEPT
+Packet: No change is needed. The next step is the requester's decision to merge `proposal/catalyst-resolution`. Any later code or test change needs a refreshed candidate, the witness blob unchanged, and `uv run pytest -q` and `uv run ruff check` passing. Merging or pushing `main`, deploying, and opening the real or server `ontology.db` with this code stay human-owned and are not authorized here.
 
 ## Revisions
 
