@@ -1,8 +1,8 @@
 ---
 proposal_id: "catalyst-resolution"
-state: ACCEPTED
+state: BUILT
 witness: independent
-candidate: "d111975 @ .claude/worktrees/merge-catalysts"
+candidate: "6c9af90 @ .claude/worktrees/merge-catalysts"
 ---
 
 # Proposal: Theme Catalysts Phase 2, Resolve Catalysts From News
@@ -202,11 +202,17 @@ Unchanged:
 
 ## Build
 
-Candidate: `d111975 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, the commit of the reported uncommitted tree, unchanged: the first Build `1861c9b` plus the Audit R2 delta, called uncommitted below. `tests/test_catalyst_resolution.py` still hashes to `cdef371f6500db40a36137646d0d709db80feb36`, and the ledger was not edited.
+Candidate: `6c9af90 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`: the first Build `1861c9b`, the Audit R2 delta `d111975`, called uncommitted below, and the Audit R3 delta. `tests/test_catalyst_resolution.py` still hashes to `cdef371f6500db40a36137646d0d709db80feb36`. The R3 delta was built by the orchestrator, which also wrote Frame.
 
 Logs are under `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/build/`, written `build/` below. No prover scratch code was opened. `build/mut.py`, `build/mut2.py` and `build/mut3.py` are Build's own.
 
 ### Files changed
+
+R3 delta:
+
+- `src/stock_ontology/db/jobs.py`, `src/stock_ontology/services/processing.py` — `latest_for_note` reads past `catalyst.suggest`, so the reader shows the job that ingests the note.
+- `tests/test_worker.py` — `test_a_notes_latest_job_is_never_its_suggestion_job`.
+- `docs/architecture/web.md` — the job-state line says so.
 
 R2 delta (uncommitted):
 
@@ -241,6 +247,7 @@ First Build (`1861c9b`):
 Each batch was written and run before its code.
 
 - Builder-owned decisive witness: None (`independent` route).
+- R3 delta: `uv run pytest tests/test_worker.py -q -k latest_job_is_never` — RED at `d111975`: the lookup returned the succeeded suggestion job in place of the failed `process` job; log: `build/red-f-latest.log`. An earlier run, before the test's clock was corrected, failed on the scanned-note assertion, where the lookup returned the suggestion job in place of none. GREEN: 1 passed; log: `build/green-f-latest.log`.
 - R2 delta: `uv run pytest tests/test_worker.py tests/test_pipeline.py tests/test_catalyst_resolution.py -q -k "direct_status_edit or written_together or suggestion_job or failing_suggestion or no_suggestion or never_commits or logged_hook or first_ingested"` — RED: 20 failed, 10 passed (no suggestion job on scan or `ingest`, an ID per process job rather than per note, no `note_logged` hook, no status row); log: `build/red-e-delta.log`. Seven of the 20 are protected-witness cases and 13 are unit cases. The 10 that passed are guards: 7 of them are edits that keep the status, no prediction, and the `process` path; the other 3 are the witness's `process` case and two `process` unit cases.
 - Same command — GREEN: 30 passed; log: `build/green-e-delta.log`. They cover one job per note, named by `doc_id`, on `process`, scan and `ingest`; no second offer by a later scan, `--force` ingest, or `process` of a moved or changed note; a failing suggestion leaving the ingesting job and consensus succeeded; no job for a company with no prediction; a lost lease leaving neither note nor job; and the status row written with its edit or not at all.
 - The first full run on the delta had 1 failure, the first-Build unit test named above. Repair: `uv run pytest tests/test_worker.py -q` — GREEN: 78 passed; log: `build/green-e-worker-repair.log`.
@@ -258,9 +265,9 @@ Each batch was written and run before its code.
 
 ### Green evidence
 
-- Decisive witness: `uv run pytest tests/test_catalyst_resolution.py -q` — pass, 28 passed; log: `build/witness-2.log`. Source is unchanged since that run, and the full run below includes it.
-- Gate: `uv run pytest -q` — pass, 807 passed; log: `build/gate-pytest-2.log`.
-- Gate: `uv run ruff check` — pass; log: `build/gate-ruff-2.log`.
+- Decisive witness: `uv run pytest tests/test_catalyst_resolution.py -q` — pass, 28 passed on the R3 delta, and the full run below includes it; log for the R2 delta: `build/witness-2.log`.
+- Gate: `uv run pytest -q` — pass, 808 passed; log: `build/gate-pytest-3.log`.
+- Gate: `uv run ruff check` — pass; log: `build/gate-ruff-3.log`.
 - Type checker: the repository configures none.
 
 For Audit:
@@ -279,47 +286,6 @@ For Audit:
 
 ## Audit
 
-Candidate: `d111975 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, tree `59139131f45804a4be525b24d55e4644c9e9d54b`. `bc0bedc` differs from it only in the ledger (`git diff d111975 HEAD --stat`). The worktree was clean before and after the audit.
-
-Independence: fresh-context. The context saw the ledger, the superseded Audit R2 answers, `.codex/skills/proposal-audit/`, the repository and its history, and its own runs on exports. It neither built nor proved the candidate. It listed the file names in the Build scratch folder and opened none of them. Its own work is under `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/audit2/`, written `audit2/` below.
-
-Primary-claim verdict: PROVED. Evidence:
-- Witness: `tests/test_catalyst_resolution.py` is blob `cdef371f6500db40a36137646d0d709db80feb36` at `8b53390`, `d111975` and `HEAD`, and retrievable. Against `6cf7bfcc` it adds cases and helpers, changes the docstring and one fixture line, and changes no existing assertion.
-- RED, rerun by me: at `8b53390`, 7 failed and 21 passed, the same 7 Proof lists, with the direct-edit case failing at line 798. At `3e571ec` with blob `6cf7bfcc`, 18 failed and 2 passed. GREEN at the candidate: 28 passed.
-- R2 answered, ingestion: `worker.py::_pipeline` is the only construction of `IngestionPipeline` in `src`, and both log writes in `pipeline.py` go through `_log_note`, which calls `note_logged` inside the note's transaction. So `process`, scan and `ingest` share one hook.
-- My probes (`audit2/probes/test_probe2.py`, 14 passed): `run_until` on an `ingest` job, as the CLI does, stores all 4 suggestions. A real `SIGKILL` of a child worker during consensus or during the suggestion call, on each of the 3 paths, leaves one suggestion job. A new worker finishes it without re-extracting (6 cases). A note that goes missing and returns is not offered again. A new note at a vacated path gets its own job.
-- R2 answered, status edits: only `edit_thesis` and `move_thesis` write a thesis status, and both callers record a row. The direct-edit row renders escaped, with no raw locale key, in six languages. A stale form that undoes an automatic move now leaves a dated row, and a company merge keeps the rows.
-- Mutants (`audit2/mut.py`, `audit2/mut3.py`): the witness killed 12: hook on `process` only, job ID per time, no row, row on every edit, row only for `in` or `out`, the old reason, the real clock, status on `did_not_happen`, a closed driver blocking the outcome, an outcome needing an occurred driver, re-extracting a changed note, and dropping missing notes.
-
-Limit: fake LLM only, and no browser. The mutant that calls the hook just after the note's commit passes the witness, because no death is scripted in that gap. `tests/test_pipeline.py::test_a_notes_rows_and_the_logged_hook_commit_or_roll_back_together` kills it, and inspection confirms the hook is inside the transaction. Two other injected defects gave no evidence: one did nothing and one did not apply. A hook-after-refresh run hung and was stopped.
-
-Guardrail verdicts:
-- Every logged note is final, with changed and missing shown and `--force` skipping it: PROVED — evidence: the recorded and old edit and delete cases, the old-note case and the catalog case were RED at `3e571ec` and pass now. My re-extract and drop-missing mutants were killed. The new hook runs only for a note with no log entry. Limit: the force, new and moved case was never RED, as Proof says. "As before" is read as ingestion behavior; the reader's job-status line is under Residual risks.
-- Old entity lists are rebuilt on a writable open and become correctable, and a changed note's correction says to save a new note: PROVED — evidence: the rebuild witness and both wording cases were RED at `3e571ec` and pass. `db/schema.py` and `services/corrections.py` are unchanged since `1861c9b`, where Audit R2 also proved this. Limit: no real old database was opened, and wording is checked in English.
-- Old claim shapes give the new shape when empty, refuse with a row, and the new shape survives reopening: PROVED — evidence: 5 shape cases pass, and 4 were RED at `3e571ec` (Phase 1 rows was already green). `db/schema.py` is unchanged since `1861c9b`, where Audit R2 also opened databases made by the real older code. Limit: those real-code probes were not repeated.
-
-Scope and duty verdict: scope HELD; duties HELD — evidence: every file in `git diff e54a391 d111975 --name-only` is in Frame's Include or `Invariants changed`. The R2 delta touches 4 source files, their tests and the named docs, adds no table, kind or page, and reuses the suggestion job and `ClaimStore.record`. The one existing test it changes, `test_an_outcome_that_happened_moves_the_thesis_once_and_a_link_is_judged_once`, was written by the first Build and is within the listed worker claim cases. The new README ingestion constraint has a Why and a Guarded by, and all four tests exist. My script found all 99 tests cited in README and `docs/architecture/` in their files. README, architecture docs and the epic now say every ingestion path and direct edits. R1 stays answered: the linked-note edit and delete cases pass. Limit: the first Build's test-by-test comparison with `Invariants changed` rests on Audit R2; I rechecked its file list and compared the delta in full.
-
-Test homes:
-- `tests/test_catalyst_resolution.py` — the Proof-authored decisive witness in its Frame-named owner, unchanged by Build.
-- `tests/test_worker.py` — per-note suggestion jobs, failure isolation, lost lease and status rows, owned by the worker tests; `tests/test_pipeline.py` — the hook's transaction, owned by the pipeline tests.
-- `tests/test_db.py`, `tests/test_claims.py`, `tests/test_ontology_mutations.py`, `tests/test_llm_router.py`, `tests/test_i18n.py`, `tests/test_web_notes.py`, `tests/test_repair.py`, `tests/test_relationships.py`, `tests/test_canonical_vocabulary.py`, `tests/test_official_facets.py` — first-Build tests in their owners, unchanged by the delta.
-
-Full gates: PASS — run by me on an export of `d111975` (`audit2/src`). `uv run pytest -q`: 807 passed (`audit2/gate.log`). `uv run ruff check`: all checks passed. `uv run pytest tests/test_catalyst_resolution.py -q`: 28 passed; limit: offline only, and no type checker is configured.
-
-Residual risks:
-- The R2 delta hides a failed `process` job in the note reader. The suggestion job is now created mid-job with the note as its target, so it is the note's latest job. With consensus failing every attempt, the reader shows `failed` at `1861c9b` and `succeeded` ("The last job finished.") at `d111975` (`audit2/probes/test_probe3.py`, run on both). The `process` job is still recorded as failed. It happens only for notes about a company with a prediction. A scanned note's reader likewise shows the suggestion job's state where it showed none. No claim names this line, and `docs/architecture/web.md` calls it the note's latest job. `latest_for_note` reading past `catalyst.suggest` would fix it as a follow-up.
-- `process` of a moved note before a scan relinks it extracts it as a new note, as on `e54a391`, so its news is offered again. Read from the code, not run.
-- A note logged by older code whose `process` job is still in consensus at upgrade is never offered, since the old queue step is gone.
-- A direct edit to `candidate` with an empty reason records only the move. A stale form can still undo an automatic move, but the history shows it.
-- A suggestion job that fails three times stays failed and is not queued again. Its events get no links unless someone retries it.
-- A same-event mark from a pending or rejected suggestion still reduces evidence counts.
-- A database with any old-shape claim row refuses the writable open. The server database was not inspected.
-- Prompt quality, live providers and a browser are unproven.
-
-Recommendation: ACCEPT
-Packet: No change is needed to accept. Next, the requester decides whether to fix the reader's hidden failure first (`src/stock_ontology/services/processing.py::latest_for_note` or `src/stock_ontology/db/jobs.py::latest`, plus a test seen RED at `d111975`). If that changes the candidate, re-audit needs that RED and GREEN, the witness blob unchanged, and `uv run pytest -q` and `uv run ruff check` passing. Merging or pushing `main`, deploying, and opening the real or server `ontology.db` with this code stay human-owned and are not authorized here.
-
 ## Revisions
 
 ### R1 — 2026-11-28 — "the `process` job's ingestion writes" protected by Frame
@@ -330,4 +296,9 @@ Packet: No change is needed to accept. Next, the requester decides whether to fi
 ### R2 — 2026-11-29 — "after a news note is ingested" in the primary claim, and the Proposal's dated history of status changes
 - Verdict: REVISE — suggestions follow only a `process` job, so a note ingested by the worker's scan or an `ingest` job gets none, and a direct status edit through `claim.thesis.edit` leaves no dated history row.
 - Changed: `docs/proposals/catalyst-resolution.md` Frame — the claim names every ingestion path and direct status edits, as the Proposal words them; Proof, Build and Audit rerun from that. First rerun of the 2026-11-29 go-ahead.
+- Re-audit: pending at the time of this entry; the next Audit section records it.
+
+### R3 — 2026-11-29 — the note reader's job state, named in the residual risks of an accepting Audit
+- Verdict: ACCEPT — at `d111975`; its residual risks record that the R2 delta lets a note's suggestion job hide a failed `process` job in the reader. The requester chose to fix that before merging, so this ledger was reopened from ACCEPTED, unmerged. The full verdict is at `git show a4540f6:docs/proposals/catalyst-resolution.md`.
+- Changed: `src/stock_ontology/db/jobs.py`, `src/stock_ontology/services/processing.py`, `tests/test_worker.py`, `docs/architecture/web.md` — the note lookup reads past the suggestion job. Frame and Proof are unchanged.
 - Re-audit: pending at the time of this entry; the next Audit section records it.
