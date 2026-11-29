@@ -1,8 +1,8 @@
 ---
 proposal_id: "catalyst-resolution"
-state: FRAMED
+state: PROVED
 witness: independent
-candidate: "1861c9b @ .claude/worktrees/merge-catalysts"
+candidate: "bc1dc02 @ .claude/worktrees/merge-catalysts"
 ---
 
 # Proposal: Theme Catalysts Phase 2, Resolve Catalysts From News
@@ -131,6 +131,74 @@ Authority is the approved Proposal. Entries marked (4698473) are already rewritt
 - None. The requester settled the one decision on 2026-11-29: old notes' entity lists are rebuilt from their edges on the next writable open, with the one unreachable sector left for someone to add.
 
 ## Proof
+
+Candidate: `bc1dc02` (tree `541b1afed6671ffbc2bd40bed56321ab409592ee`; code tree equals the first Build, `1861c9b`), with only `tests/test_catalyst_resolution.py` amended.
+
+**Protected witness**
+
+The module docstring of `tests/test_catalyst_resolution.py` fixes the interface where Frame names none. All tests use a fake LLM. Against blob `6cf7bfcc` this rerun adds two tests, their helpers and a fake worker death, and updates the docstring. No existing assertion changed. One existing fixture line changed: the fake now tolerates a repeat whose earlier event it has not seen, so the order of suggestion jobs is not dictated.
+
+New in this rerun:
+
+- Primary claim (every ingestion path) — `tests/test_catalyst_resolution.py` / `test_a_note_first_ingested_on_any_path_gets_its_suggestions_once` (7 cases)
+  - Defect and boundary: only a `process` job leads to suggestions, so a scanned or `ingest`ed note gets none; notes folder and worker scan or operator job to LLM to claim rows to the thesis page.
+  - Assertion: a note first ingested by a scan, and by an `ingest` job, gets exactly its scripted suggestions on its drivers and outcomes, shown on the thesis page. Each event is offered in exactly one call. The same holds when the worker dies after the note is logged, during consensus or during the next note's extraction, and a later worker retries. A later scan, `--force` ingest, reopen and scan make no further call. A note logged before any prediction existed is never offered. An accepted suggestion grades its outcome and moves the status. Proves the ingestion half of the claim; limit: the death is a `BaseException` from the fake LLM, not a killed process; a lost lease and a death inside the suggestion job are not tested. A note the interrupted job never reached may wait for the next scan, which the case runs.
+  - The `process-dies-in-consensus` case passes today. It is a regression guard.
+- Primary claim (status changes) — same file / `test_a_direct_status_edit_adds_one_dated_history_row_and_other_edits_add_none`
+  - Defect and boundary: `claim.thesis.edit` overwrites status and reason with no history; claim job to history rows to the thesis page.
+  - Assertion: after an outcome moved the status, three direct edits (`out`, `candidate`, `in`) each add exactly one status row that names no prediction or driver, with the edit's reason in its detail and the worker clock's time. Wording, reason and whole-form edits with the status unchanged add none. The page shows every edit's reason. Proves the direct-edit half; limit: an edit without its own reason is not tested.
+
+Unchanged:
+
+- Primary claim (news to thesis) — same file / `test_news_links_grade_drivers_and_outcomes_and_only_an_outcome_that_happened_moves_the_thesis`
+  - Defect and boundary: there were no predictions or drivers, and the outcome needed its one event first; worker to LLM to claim rows to read-only context and `GET /thesis/{id}`.
+  - Assertion: every driver and outcome of the note's company is offered and no other's; driver and outcome links on one event are separate; a driver moves no status; an outcome is graded while no driver happened and moves status with a reason, `in` for support and `out` for detract; one event counts once in a driver, its outcome and a second prediction with no driver; repeats, and repeats of repeats, add nothing; the history is exact and ordered; claim jobs leave the ontology unchanged. Limit: no live LLM or browser, and page state is checked by markers and data text, not translated wording.
+- Primary claim (dates and decisions) — same file / `test_a_passed_driver_date_closes_the_driver_and_a_passed_outcome_date_waits_for_the_analyst`
+  - Defect and boundary: the window closed the whole catalyst and blocked later evidence; worker clock and window job to claim rows to thesis page.
+  - Assertion: an early decision is refused; only overdue open drivers close; a passed outcome waits; a closed driver is still offered, and its late link sets `occurred`; a closed driver does not block outcome evidence; a decision needs a reason, and only happened moves status. Limit: the late event is dated inside the driver's window, and the exact by-date day is not tested.
+- Ingestion is unaffected by suggestions — same file / `test_ingestion_and_consensus_are_unchanged_when_suggesting_fails_or_has_nothing_to_ask` (2 cases)
+  - Defect and boundary: a suggestion failure reaching extraction; worker job isolation.
+  - Assertion: the process job and consensus succeed, and no call is made for a company with no prediction; limit: `process` path only, and router fallback is Build's.
+- Linked events survive merge and delete — same file / `test_merging_or_deleting_a_linked_event_keeps_claim_links_consistent`
+  - Defect and boundary: dangling or lost links; ontology node merge and delete to claim tables.
+  - Assertion: no claim table names a merged event, the accepted duplicate is kept, deletion is refused and foreign keys are clean; limit: one merge direction.
+- Claim-shape guardrail — same file / `test_opening_empty_old_claim_tables_gives_the_new_shape_which_reopening_keeps` (2 cases), `test_opening_old_claim_tables_that_hold_a_row_refuses_and_drops_nothing` (3 cases)
+  - Defect and boundary: old shape detected by name, or rows dropped; stored database to schema open.
+  - Assertion: empty Phase 1 and one-event shapes become usable and survive reopening; one row, even a thesis alone, refuses and changes nothing; limit: only these two old shapes.
+- Final-notes guardrail — same file / `test_an_ingested_note_keeps_its_facts_and_claim_links_when_its_file_changes` and `..._is_deleted` (recorded and old cases), `test_an_old_note_is_final_when_its_file_changes_or_is_deleted_and_ingest_force_skips_it`, `test_the_catalog_shows_changed_and_missing_notes`, `test_ingest_force_skips_ingested_notes_and_new_and_moved_notes_behave_as_before`
+  - Defect and boundary: re-extraction or removal of an old note's facts; filesystem and ingest job to facts, links, reader and catalog.
+  - Assertion: one extraction per logged note; facts, `doc_id`, hash and links stay; later notes ingest; reader and catalog show the state; limit: the all-notes catalog view only, and not an empty folder.
+- Old-list rebuild guardrail — same file / `test_a_writable_open_rebuilds_an_old_notes_entity_list_and_makes_it_correctable`
+  - Defect and boundary: an old note can't be corrected; database open to note reader and correction jobs.
+  - Assertion: the list comes from own and held edges, not synthesized ones; recorded lists are untouched; reopening changes nothing; corrections apply with no extraction and survive; limit: atomicity is Build's.
+- Changed-note wording guardrail — same file / `test_a_correction_on_a_changed_note_says_to_save_a_new_note` (recorded and old cases)
+  - Defect and boundary: the user is told to review a version that can't exist; reader API and worker to user message.
+  - Assertion: the shared review, the three relationship routes (409) and the entity job all say "new note"; limit: English only.
+- Protected paths: `tests/test_catalyst_resolution.py`.
+- Protected revision: git blob `cdef371f6500db40a36137646d0d709db80feb36` (written to the object store; retrieve with `git cat-file -p cdef371f`). Uncommitted.
+
+**Red evidence**
+
+- `cd /Users/jasonbxu/Documents/GitHub/stock_ontology/.claude/worktrees/merge-catalysts && uv run pytest tests/test_catalyst_resolution.py -q -rA`, at `bc1dc02` → 7 failed, 21 passed, no collection or import error; log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/red-bc1dc02.log`.
+  - 6 ingestion cases (`scan`, `ingest`, `scan-dies-in-consensus`, `ingest-dies-in-consensus`, `scan-dies-in-the-next-note`, `ingest-dies-in-the-next-note`) fail at line 750: the thesis's suggestions are `set()` instead of the scripted ones. The extraction-count and no-unfinished-job assertions before it pass.
+  - The direct-edit test fails at line 798: the history ends at the outcome's move and lacks the three `(None, None, 'status')` rows.
+  - All 20 earlier cases pass, as does the new `process-dies-in-consensus` guard.
+- Earlier RED for the unchanged cases, at `ee0fa8f` with blob `6cf7bfcc`: 18 failed, 2 passed; log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/red-ee0fa8f.log`. 11 failed on `Unknown claim write: claim.prediction.add`, 2 on an old shape not refused, 1 on an old note re-extracted, 1 on catalog states, 1 on the list rebuild and 2 on the correction wording. The 2 that passed are guards, not proof: Phase 1 rows refused, and force, new and moved notes.
+- Satisfiability check on a scratchpad copy of `bc1dc02`: a throwaway implementation passed all 28. Seven defective variants each failed at least one new case: queue only after the whole run, offer every logged note after a run, repeated job IDs, a row on every edit, a row without the reason, a row on the real clock, and no row. It is evidence about the witness only. Build must not use it.
+
+**Supporting test plan**
+
+- A failing suggestion never fails a scan or `ingest` job, the per-note job ID, and no job for a company with no prediction on those paths → Build: `tests/test_worker.py`; catches suggestions leaking into ingestion.
+- `claim.thesis.edit` writes its status row and the edit in one transaction, and an invalid edit writes neither → Build: `tests/test_worker.py`; catches a half-recorded change.
+- The first Build's obligations (schema CHECKs, kinds, suggestion checks, rebuild atomicity, pages, languages, repair) → Build: keep their tests in the owners Frame names.
+
+**Frame gaps for Build (none blocks proof)**
+
+- Today, an `ingest` job interrupted after logging one note retries in the consensus stage and does not read the notes it never reached. They wait for the next scan. This predates the proposal and the witness allows it, so it needs no change here.
+- "Not offered again by a scan, `--force`, or a reopen" does not name an API or CLI `process` of a note already scanned. The witness does not test it. "Each newly ingested note is offered once on every path", with an ID per note, implies no second offer.
+- The witness reads "newly ingested" as excluding notes logged before this change or before a prediction existed. They stay unoffered.
+- Frame does not say what reason a direct edit records when it changes status without sending one. Today's rule keeps the thesis's current reason, so that is the one to record.
+- Still unstated, so not asserted: changing an outcome already graded, a late report dated after the driver's by-date, and a link contradicting a verdict. Build keeps today's rule: the first outcome verdict stands.
 
 ## Build
 

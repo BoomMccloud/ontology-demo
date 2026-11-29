@@ -30,8 +30,11 @@ Interface these witnesses fix:
   - `stock_ontology.models.CatalystLinkSuggestions(links=[CatalystLinkSuggestion(...)])`, each link with
     exactly one of `driver_id` (role "occurred") and `prediction_id` (role "happened" or
     "did_not_happen"), the other None; plus `event_id`, `reason` and `same_as_event_id`.
-  - The worker queues the suggestion job itself after a `process` job, and `run_once(scan=False)`
-    drains both. A failing suggestion call never fails the `process` job or changes its consensus.
+  - The worker queues the suggestion job itself when a note is first ingested by a `process` job, the
+    worker's scan or an operator `ingest` job, and the same pass drains both. Each note is offered once,
+    also when the ingesting job dies after the note is logged and a later worker retries it. A note
+    logged earlier is not offered by a scan, `--force` or a reopen, even if it was never offered.
+    A failing suggestion call never fails the `process` job or changes its consensus.
   - The worker queues the window job itself on `run_once()` when an open driver's `by_date` is before
     the worker clock's date, and runs it in that pass: each such driver becomes `did_not_occur`.
   - `build_thesis_context(...)`:
@@ -50,7 +53,9 @@ Interface these witnesses fix:
         ISO timestamp), `.prediction_id`, `.driver_id` (None when the row is about the outcome or the
         status), `.change` ("link_accepted", "link_rejected", "occurred", "did_not_occur", "happened",
         "did_not_happen", "status") and `.detail`. A decision's verdict row has the analyst's reason
-        in its detail; a status row names the prediction that moved it.
+        in its detail; a status row names the prediction that moved it. A `claim.thesis.edit` that
+        changes the status adds one status row that names no prediction, with the edit's reason in its
+        detail; one that leaves the status alone adds none.
   - `GET /thesis/{id}`: one element per prediction carries `data-prediction-id="<id>"`,
     `data-verdict="<verdict>"` and, while it awaits a decision, `data-awaiting-decision`, all in one
     tag; one element per driver carries `data-driver-id`, `data-effect` and `data-verdict` in one tag.
@@ -178,6 +183,10 @@ def _field(item: Any, name: str) -> Any:
     return item[name] if isinstance(item, dict) else getattr(item, name)
 
 
+class _WorkerDied(BaseException):
+    """The worker process stops: no job code handles it, and its job keeps its lease until that expires."""
+
+
 class _Clock:
     def __init__(self) -> None:
         self.now = datetime(2025, 3, 1, 9, 0, tzinfo=UTC)
@@ -196,6 +205,7 @@ class _NewsLLM:
 
     def __init__(self, *, fail_suggestions: bool = False) -> None:
         self.fail_suggestions = fail_suggestions
+        self.die_at = ""  # "consensus", or the name of a note whose extraction the worker dies in
         self.suggest_calls: list[dict[str, Any]] = []
         self.consensus_calls: list[str] = []
         self.event_ids: dict[str, str] = {}
@@ -213,6 +223,7 @@ class _NewsLLM:
     def extract_document(self, *, source_meta: dict[str, Any], **_: Any) -> ExtractionResult:
         name = Path(str(source_meta["file_path"])).name
         self.extract_calls.append(name)
+        self._die(name)
         if name == SEED:
             return ExtractionResult(
                 entities=[ExtractedEntity(temp_id="e_nvda", name=NVDA, summary="GPU maker.", aliases=["NVDA"],
@@ -237,7 +248,13 @@ class _NewsLLM:
             edges=[ExtractedEdge(from_ref=f"ev{i}", to_ref="e_nvda", relation="ABOUT") for i in range(len(events))],
         )
 
+    def _die(self, point: str) -> None:
+        if self.die_at == point:
+            self.die_at = ""
+            raise _WorkerDied
+
     def synthesize_consensus(self, *, company: Node, events: list[Node], **_: Any) -> ConsensusSynthesis:
+        self._die("consensus")
         self.consensus_calls.append(company.id)
         return ConsensusSynthesis(stance="buy", support_strength="strong", conviction="high", summary=CONSENSUS,
                                   pillars=["Rubin ramp"], supporting_node_ids=[ev.id for ev in events])
@@ -259,7 +276,7 @@ class _NewsLLM:
         return CatalystLinkSuggestions(links=[
             CatalystLinkSuggestion(
                 **targets[watched], event_id=event_id, role=role, reason=reason,
-                same_as_event_id=self.event_ids[same_as] if same_as else None,
+                same_as_event_id=self.event_ids.get(same_as) if same_as else None,
             )
             for name, event_id in new.items()
             for watched, role, reason, same_as in SCRIPT.get(name, [])
@@ -672,6 +689,118 @@ def test_ingestion_and_consensus_are_unchanged_when_suggesting_fails_or_has_noth
     else:
         assert desk.llm.suggest_calls == [], "no prediction on the company, so no suggestion call"
         assert others == [], "nothing to ask, so no suggestion job"
+
+
+def _times_offered(desk: _Desk, event: str) -> int:
+    return sum(event in call["event_names"] for call in desk.llm.suggest_calls)
+
+
+def _submit_ingest(desk: _Desk, *, force: bool = False) -> None:
+    desk.jobs.submit_operator("ingest", {
+        "force": force, "rebuild_consensus": False, "data_dir": str(desk.settings.data_dir),
+        "registry_path": str(desk.settings.registry_path),
+    })
+
+
+def _pass(desk: _Desk, path: str) -> None:
+    """One worker pass on an ingestion path; a spooled `process` or `ingest` job is already queued."""
+    desk.clock.advance(minutes=1)
+    desk.worker().run_once(scan=path == "scan")
+
+
+@pytest.mark.parametrize(("path", "die_at"), [
+    pytest.param("scan", "", id="scan"),
+    pytest.param("ingest", "", id="ingest"),
+    pytest.param("scan", "consensus", id="scan-dies-in-consensus"),
+    pytest.param("ingest", "consensus", id="ingest-dies-in-consensus"),
+    pytest.param("process", "consensus", id="process-dies-in-consensus"),
+    pytest.param("scan", NOTE_2, id="scan-dies-in-the-next-note"),
+    pytest.param("ingest", NOTE_2, id="ingest-dies-in-the-next-note"),
+])
+def test_a_note_first_ingested_on_any_path_gets_its_suggestions_once(tmp_path: Path, path: str, die_at: str) -> None:
+    desk = _Desk(tmp_path, _NewsLLM())
+    assert desk.process(NOTE_4)["state"] == "succeeded"  # logged before any prediction exists
+    bull = desk.thesis(NVDA, "Rubin extends NVIDIA's lead.")
+    capex, ship, export = desk.prediction(bull, CAPEX, SHIP, EXPORT)
+    expected = {(ship, E_SHIP), (capex, E_SHIP), (capex, E_CAPEX), (export, E_OFFICE)}
+    notes = [NOTE_1]
+    if path != "process":
+        notes.append(NOTE_2)
+        expected |= {(t, e) for t in (ship, capex) for e in (E_SHIP_AGAIN, E_SHIP_THIRD)}
+    for note in notes:
+        desk.edit_file(note, f"# {note}\n\nRubin news.\n")
+    if path == "ingest":
+        _submit_ingest(desk)
+    elif path == "process":
+        desk.jobs.request_processing(NOTE_1)
+
+    if die_at:
+        desk.llm.die_at = die_at
+        with pytest.raises(_WorkerDied):
+            _pass(desk, path)
+        with desk.read() as db:
+            assert db.get_note_state(NOTE_1) is not None, "the worker died after the note was logged"
+        desk.clock.advance(days=1)  # its lease expires, and a new worker takes the job up
+    _pass(desk, path)
+    if die_at == NOTE_2:
+        _pass(desk, "scan")  # a retried job may leave a note it never reached to the next scan
+
+    assert desk.llm.extract_calls.count(NOTE_1) == 1
+    assert _unfinished_jobs(desk) == []
+    assert set(_suggestions(desk.context(bull))) == expected
+    page = html.unescape(desk.client().get(f"/thesis/{bull}").text)
+    assert E_CAPEX in page and 'data-claim-kind="claim.link.accept"' in page
+    assert {event: _times_offered(desk, event) for note in notes for event, _ in EVENTS[note]} == {
+        event: 1 for note in notes for event, _ in EVENTS[note]}
+
+    # A logged note is not offered by a later scan, a forced ingest, or a reopen.
+    calls = len(desk.llm.suggest_calls)
+    _pass(desk, "scan")
+    _submit_ingest(desk, force=True)
+    _pass(desk, "ingest")
+    with OntologyDB(desk.settings.db_path, embedding_dim=DIM, read_only=False):
+        pass
+    _pass(desk, "scan")
+    assert len(desk.llm.suggest_calls) == calls
+    assert _times_offered(desk, E_LATEST) == 0, "a note logged before the prediction is not a new one"
+    assert set(_suggestions(desk.context(bull))) == expected
+
+    # The suggestions are ordinary ones: accepting the outcome's grades it.
+    desk.accept(bull, capex, E_CAPEX)
+    ctx = desk.context(bull)
+    assert (_verdicts(ctx)[capex], ctx["thesis"].status) == ("happened", "in")
+
+
+def test_a_direct_status_edit_adds_one_dated_history_row_and_other_edits_add_none(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path, _NewsLLM())
+    bull = desk.thesis(NVDA, "Rubin extends NVIDIA's lead.")
+    (capex,) = desk.prediction(bull, CAPEX)
+    assert desk.process(NOTE_1)["state"] == "succeeded"
+    desk.accept(bull, capex, E_CAPEX)
+    moved = [(capex, None, "link_accepted"), (capex, None, "happened"), (capex, None, "status")]
+    assert _history(desk.context(bull)) == moved
+
+    edits: list[tuple[str, str, datetime]] = []
+    for status, reason in (("out", "The raise was a restatement."), ("candidate", "Waiting for the filing."),
+                           ("in", "The filing confirms the raise.")):
+        desk.claim("claim.thesis.edit", {"thesis_id": bull, "status": status, "reason": reason})
+        edits.append((status, reason, desk.clock.now))
+        # The page's form posts the whole thesis; with the status unchanged, no edit adds a row.
+        for changes in (
+            {"statement": f"Rubin extends NVIDIA's lead, {status}."},
+            {"statement": "Rubin extends the lead.", "status": status, "reason": reason},
+            {"reason": reason},
+        ):
+            desk.claim("claim.thesis.edit", {"thesis_id": bull, **changes})
+
+    ctx = desk.context(bull)
+    assert ctx["thesis"].status == "in"
+    assert _history(ctx) == moved + [(None, None, "status")] * len(edits)
+    for row, (_status, reason, at) in zip(ctx["history"][len(moved):], edits, strict=True):
+        assert reason in row.detail and datetime.fromisoformat(row.at) == at
+    page = html.unescape(desk.client().get(f"/thesis/{bull}").text)
+    for _status, reason, _at in edits:
+        assert reason in page, "a later edit leaves the earlier reason on the thesis's history"
 
 
 def test_merging_or_deleting_a_linked_event_keeps_claim_links_consistent(tmp_path: Path) -> None:
