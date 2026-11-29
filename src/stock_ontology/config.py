@@ -167,7 +167,7 @@ class Settings(BaseModel):
     openai_compat_api_url: str | None = Field(default=None)
     openai_compat_model: str | None = Field(default=None)
     openai_compat_embedding_model: str | None = Field(default=None)
-    openai_compat_max_tokens: int = Field(default=16384, ge=1)
+    openai_compat_max_tokens: int = Field(default=16384, ge=0)  # 0 sends no limit
 
     embedding_dim: int = Field(default=768, ge=1)
     db_path: Path = Field(default=Path("ontology.db"))

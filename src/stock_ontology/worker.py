@@ -863,12 +863,19 @@ class Worker:
     def _run_ingest(self, db: OntologyDB, job: Job) -> dict[str, Any]:
         settings = self._operator_settings(job)
         pipeline = self._pipeline(db, job, settings=settings)
-        report = IngestReport()
+
+        def notes_finished(report: IngestReport) -> None:
+            self._wrote(db, job)
+            db.jobs.record_result(job.job_id, _jsonable(asdict(report)))
+
+        pipeline.notes_finished = notes_finished
         if job.stage == "write":
             report = pipeline.run(
                 force=bool(job.payload.get("force")), rebuild_consensus=bool(job.payload.get("rebuild_consensus"))
             )
-            self._wrote(db, job)
+        else:
+            # The notes are done: keep what they reported, errors included, and refresh what is left.
+            report = IngestReport(**(job.result or {}))
         # Retry refreshes an earlier run left pending (a killed worker, or newer evidence).
         pipeline.refresh_consensus(db.jobs.pending_consensus(), report)
         return _jsonable(asdict(report))

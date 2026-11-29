@@ -30,6 +30,7 @@ from stock_ontology.llm import (
     AllProvidersFailedError,
     AnthropicProvider,
     BaseLLMProvider,
+    LLMProviderError,
     LLMRouter,
     OpenAICompatibleProvider,
     OpenAIProvider,
@@ -307,7 +308,7 @@ def test_router_falls_back_for_catalyst_link_suggestions_through_generate_struct
     assert (primary.chat_calls, secondary.chat_calls) == (1, 1)
 
 
-def test_the_link_answer_format_cannot_express_a_link_the_worker_would_drop() -> None:
+def test_the_link_answer_format_cannot_express_a_wrong_target_and_role() -> None:
     """A live model named an outcome with the driver's role, and the worker dropped its correct answer
     (live test, 2026-11-29). Each kind of link has its own list, with its target and role required."""
     from stock_ontology.models import CatalystLinkAnswer
@@ -327,6 +328,25 @@ def test_the_link_answer_format_cannot_express_a_link_the_worker_would_drop() ->
     }).suggestions().links
     assert [(x.driver_id, x.prediction_id, x.role, x.same_as_event_id) for x in links] == [
         ("d", None, "occurred", "e0"), (None, "p", "did_not_happen", None)]
+
+
+def test_one_malformed_link_does_not_lose_the_others_and_a_wrong_shape_is_refused(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not every provider enforces the schema. A bad link is dropped with a warning; an answer holding no
+    readable link, or neither list, is an error the job retries, not zero suggestions."""
+    from stock_ontology.models import CatalystLinkAnswer
+
+    good = {"driver_id": "d", "event_id": "e", "reason": "r"}
+    bad = {"prediction_id": "p", "event_id": "e", "role": "occurred", "reason": "r"}
+    with caplog.at_level(logging.WARNING):
+        answer = CatalystLinkAnswer.model_validate({"driver_links": [good], "outcome_links": [bad]})
+    assert [x.driver_id for x in answer.suggestions().links] == ["d"]
+    assert "outcome_links" in caplog.text
+    assert CatalystLinkAnswer.model_validate({"driver_links": []}).suggestions().links == []
+    for wrong in ({}, {"links": [good]}, {"outcome_links": [bad]}, {"driver_links": "none"}):
+        with pytest.raises(ValueError):
+            CatalystLinkAnswer.model_validate(wrong)
 
 
 @pytest.mark.parametrize(("model", "field"), [
@@ -371,6 +391,32 @@ def test_the_generic_endpoint_sends_an_output_limit_and_other_providers_do_not()
         http_client=httpx.Client(transport=httpx.MockTransport(handler)),
     ).extract_document(text="t", source_meta={}, existing_catalog="", known_facets={})
     assert bodies[-1]["max_tokens"] == 500
+    create_openai_compat_provider(
+        settings.model_copy(update={"openai_compat_max_tokens": 0}),
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    ).extract_document(text="t", source_meta={}, existing_catalog="", known_facets={})
+    assert "max_tokens" not in bodies[-1], "0 sends no limit, for a server that refuses one"
+
+
+def test_the_output_limit_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for raw, expected in (("700", 700), ("0", 0), ("", 16384)):
+        monkeypatch.setenv("OPENAI_COMPAT_MAX_TOKENS", raw)
+        assert Settings.from_env().openai_compat_max_tokens == expected
+    monkeypatch.setenv("OPENAI_COMPAT_MAX_TOKENS", "lots")
+    with pytest.raises(ValueError, match="OPENAI_COMPAT_MAX_TOKENS"):
+        Settings.from_env()
+
+
+def test_an_answer_cut_off_at_the_output_limit_says_so() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": '{"entities": ['}}]})
+
+    provider = OpenAICompatibleProvider(
+        name="openai_compatible", api_key="k", base_url="https://mock.compat.local/v1", chat_model="m",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    with pytest.raises(LLMProviderError, match="output limit"):
+        provider.extract_document(text="t", source_meta={}, existing_catalog="", known_facets={})
 
 
 def test_router_cooldown_and_disabled_fallback_and_all_failed() -> None:

@@ -103,6 +103,13 @@ class OpenAICompatibleProvider(HttpJsonClientMixin, BaseLLMProvider):
                 model=self.chat_model,
                 error_kind="invalid_response",
             )
+        if choices[0].get("finish_reason") == "length":
+            raise LLMProviderError(
+                f"{self.name} stopped at its output limit before finishing the answer.",
+                provider=self.name,
+                model=self.chat_model,
+                error_kind="invalid_response",
+            )
         content = (choices[0].get("message") or {}).get("content") or ""
         if not isinstance(content, str) or not content.strip():
             raise LLMProviderError(
@@ -224,7 +231,7 @@ def create_openai_compat_provider(
         embedding_batch_size=50,
         embedding_max_chars=None,
         # A local server may set no limit of its own, so a model that repeats itself runs to its context size.
-        extra_chat_body={"max_tokens": settings.openai_compat_max_tokens},
+        extra_chat_body={"max_tokens": settings.openai_compat_max_tokens} if settings.openai_compat_max_tokens else None,
         timeout=settings.llm_timeout_seconds,
         http_client=http_client,
     )

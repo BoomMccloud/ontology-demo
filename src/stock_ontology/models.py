@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 from stock_ontology.vocab import (
     CONVICTION,
@@ -33,6 +34,8 @@ from stock_ontology.vocab import (
     fold_cautious_conviction,
     normalize_sentiment,
 )
+
+logger = logging.getLogger(__name__)
 
 NodeType = Literal["entity", "event", "view", "theme"]
 SentimentSource = Literal["edge", "node", "stance"]
@@ -467,6 +470,30 @@ class CatalystLinkAnswer(BaseModel):
 
     driver_links: list[DriverLinkAnswer] = Field(default_factory=list)
     outcome_links: list[OutcomeLinkAnswer] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_readable_links(cls, data: Any) -> Any:
+        """Not every provider enforces the schema: drop an unreadable link and keep the rest. An answer
+        with neither list, or with links and none readable, is refused so the call is retried."""
+        if not isinstance(data, dict):
+            return data
+        kinds: dict[str, type[BaseModel]] = {"driver_links": DriverLinkAnswer, "outcome_links": OutcomeLinkAnswer}
+        if not any(isinstance(data.get(name), list) for name in kinds):
+            raise ValueError("The answer has no driver_links or outcome_links list.")  # noqa: TRY003
+        kept: dict[str, list[Any]] = {}
+        dropped = 0
+        for name, kind in kinds.items():
+            kept[name] = []
+            for item in data.get(name) or []:
+                try:
+                    kept[name].append(kind.model_validate(item))
+                except ValidationError as exc:
+                    dropped += 1
+                    logger.warning("Dropped an unreadable link from %s: %s", name, exc)
+        if dropped and not any(kept.values()):
+            raise ValueError("None of the answer's links could be read.")  # noqa: TRY003
+        return kept
 
     def suggestions(self) -> CatalystLinkSuggestions:
         return CatalystLinkSuggestions(links=[

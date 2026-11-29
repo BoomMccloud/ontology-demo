@@ -16,6 +16,7 @@ import stock_ontology.cli as cli_module
 from stock_ontology.config import Settings
 from stock_ontology.models import (
     ConsensusSynthesis,
+    Edge,
     ExtractedEdge,
     ExtractedEntity,
     ExtractedEvent,
@@ -1795,6 +1796,71 @@ def test_one_notes_many_model_calls_keep_the_lease(tmp_path: Path) -> None:
     _worker(settings, _Staged(), clock).run_once(scan=False)
     status = ProcessingService(settings).get_status(ref.job_id)
     assert (status["state"], status["attempts"], stages) == ("succeeded", 1, ["entities", "events", "views"])
+
+
+def _companies(tmp_path: Path, letters: str) -> tuple[Settings, _Clock]:
+    """A workspace holding the seed note's company, then one company per letter."""
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    _note(settings, "seed.md", "Seed event\n")
+    ProcessingService(settings).request_processing("seed.md")
+    _worker(settings, _ScriptLLM(), clock).run_once(scan=False)
+    with OntologyDB(settings.db_path, embedding_dim=DIM) as db:
+        for n in letters:
+            db.upsert_node(Node(id=f"ent_{n}", node_type="entity", name=f"Company {n}", summary="s",
+                                facets={"entity_type": "company", "sector": "Tech"}))
+            db.upsert_node(Node(id=f"evt_{n}", node_type="event", name=f"Event {n}", summary="s",
+                                facets={"event_type": "fact"}))
+            db.upsert_edge(Edge(id=f"edg_{n}", from_id=f"evt_{n}", to_id=f"ent_{n}", relation="ABOUT",
+                                facets={"basis": "extracted"}))
+    return settings, clock
+
+
+def test_a_batch_interrupted_in_consensus_resumes_there_and_keeps_its_note_errors(tmp_path: Path) -> None:
+    """A retry refreshes only the companies still pending, even for `--rebuild-consensus`, and the
+    report still names the note that failed before the interruption."""
+    settings, clock = _companies(tmp_path, "BCD")
+    lapses = [True]
+
+    def consensus(call: int, _company: Node) -> None:
+        if call == 3 and lapses[0]:
+            lapses[0] = False
+            clock.advance(31)
+
+    def extract(_call: int) -> None:
+        raise RuntimeError("bad answer")
+
+    llm = _ScriptLLM(on_extract=extract, on_consensus=consensus)
+    _note(settings, "a.md", "Alpha\n")
+    ProcessingService(settings).submit_operator(
+        "ingest", {"force": False, "rebuild_consensus": True, "data_dir": str(settings.data_dir)})
+    for _ in range(2):
+        _worker(settings, llm, clock).run_once(scan=False)
+        clock.advance(60)
+    with _read(settings) as db:
+        (job,) = [job for job in db.jobs.list() if job.kind == "ingest"]
+    assert (job.state, job.attempts) == ("succeeded", 2)
+    assert job.result is not None and [error[0] for error in job.result["errors"]] == ["a.md"]
+    assert job.result["files_scanned"] == 2
+    assert sorted(llm.consensus_calls) == sorted([llm.consensus_calls[2], *{*llm.consensus_calls}]), "one call twice"
+    assert len({*llm.consensus_calls}) == 4
+
+
+def test_failing_consensus_calls_keep_the_lease(tmp_path: Path) -> None:
+    settings, clock = _companies(tmp_path, "BC")
+
+    def consensus(_call: int, _company: Node) -> None:
+        clock.advance(20)
+        raise RuntimeError("down")
+
+    ProcessingService(settings).submit_operator(
+        "ingest", {"force": False, "rebuild_consensus": True, "data_dir": str(settings.data_dir)})
+    llm = _ScriptLLM(on_consensus=consensus)
+    _worker(settings, llm, clock).run_once(scan=False)
+    assert len(llm.consensus_calls) >= 3
+    with _read(settings) as db:
+        (job,) = [job for job in db.jobs.list() if job.kind == "ingest"]
+    assert (job.state, job.attempts) == ("succeeded", 1)
 
 
 def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> None:

@@ -145,6 +145,9 @@ class IngestionPipeline:
         # Called before each extraction or consensus model call, outside any transaction. The worker
         # renews its lease here: a failed note saves nothing, so commits alone can leave it to expire.
         self.before_model_call: Callable[[], None] = lambda: None
+        # Called once by `run` after its last note, inside a transaction that also marks the companies of a
+        # consensus rebuild pending. The worker ends the job's write stage here and saves the report.
+        self.notes_finished: Callable[[IngestReport], None] = lambda _report: None
 
     def _check_commit(self, revisions: dict[str, int]) -> None:
         if self.commit_check is not None:
@@ -1147,16 +1150,15 @@ class IngestionPipeline:
                 report.errors.append((rel_path, str(exc)))
 
         # 3. Synthesize consensus views in the DB for affected companies.
-        if rebuild_consensus:
-            target_company_ids = sorted(
-                n.id
-                for n in self.db.list_nodes(node_type="entity", limit=5000)
-                if n.facets.get("entity_type") == "company"
-            )
-            with self.db.transaction():
+        target_company_ids = sorted(
+            n.id
+            for n in self.db.list_nodes(node_type="entity", limit=5000)
+            if n.facets.get("entity_type") == "company"
+        ) if rebuild_consensus else sorted(affected_company_ids)
+        with self.db.transaction():
+            if rebuild_consensus:
                 self._evidence_changed(target_company_ids)
-        else:
-            target_company_ids = sorted(affected_company_ids)
+            self.notes_finished(report)
 
         self.refresh_consensus(target_company_ids, report)
         return report
