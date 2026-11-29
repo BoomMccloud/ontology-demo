@@ -766,12 +766,12 @@ def test_ontology_registry_editing_optional_details(
 ) -> None:
     from inspect import signature
 
-    from stock_ontology.registry import CompanySpec
+    from stock_ontology.registry import CompanySpec, FiscalYearEntry
 
     settings = Settings(db_path=tmp_path / "graph.db", registry_path=tmp_path / "registry.json",
                         data_dir=tmp_path, embedding_dim=DIM)
     registry = create_minimal_registry()
-    registry.companies.append(CompanySpec(name="Independent Foundry", ticker="IFND"))
+    registry.companies.append(CompanySpec(name="Independent Foundry", ticker="IFND", fiscal_year=[FiscalYearEntry(year_end_month=12)]))
     save_registry(registry, settings.registry_path)
     source = tmp_path / "profile.md"
     source.write_text("Role research.\n", encoding="utf-8")

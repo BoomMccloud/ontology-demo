@@ -7,12 +7,12 @@ import json
 import os
 import re
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from collections.abc import Iterable
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 from stock_ontology.vocab import (
     ENTITY_TYPE,
@@ -99,6 +99,16 @@ class RelationSpec(BaseModel):
     traversal_group: str = "other"
 
 
+class FiscalYearEntry(BaseModel):
+    """The month a company's fiscal year ends, from `effective_from` until the next entry.
+
+    `effective_from` is None only on the earliest entry, meaning as far back as recorded.
+    """
+
+    year_end_month: int = Field(ge=1, le=12)
+    effective_from: date | None = None
+
+
 class CompanySpec(BaseModel):
     """Canonical company entry in the official ontology registry."""
 
@@ -106,6 +116,36 @@ class CompanySpec(BaseModel):
     ticker: str | None = None
     sector: str | None = None
     aliases: list[str] = Field(default_factory=list)
+    # Fiscal year-end history, oldest first. Publishing requires at least one entry
+    # (`fiscal_year_problems`); loading does not, so registries stored before it existed still load.
+    fiscal_year: list[FiscalYearEntry] = Field(default_factory=list)
+
+    @field_validator("fiscal_year")
+    @classmethod
+    def _fiscal_year_is_ordered(cls, value: list[FiscalYearEntry]) -> list[FiscalYearEntry]:
+        starts = [entry.effective_from for entry in value]
+        if any(start is None for start in starts[1:]):
+            raise ValueError("Only the earliest fiscal_year entry may omit effective_from.")  # noqa: TRY003
+        dated = [start for start in starts if start is not None]
+        if dated != sorted(set(dated)):
+            raise ValueError("fiscal_year entries must have distinct effective_from dates, oldest first.")  # noqa: TRY003
+        return value
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_fiscal_year(self, handler: Any) -> dict[str, Any]:
+        # An empty history serializes as before the field existed, so a stored registry keeps its revision.
+        data = handler(self)
+        if not self.fiscal_year:
+            data.pop("fiscal_year", None)
+        return data
+
+    def fiscal_year_end_month(self, on: date) -> int | None:
+        """The fiscal year-end month in effect on `on`, or None before the first recorded entry."""
+        month = None
+        for entry in self.fiscal_year:
+            if entry.effective_from is None or entry.effective_from <= on:
+                month = entry.year_end_month
+        return month
 
 
 class ThemeSpec(BaseModel):
@@ -1190,30 +1230,35 @@ def create_minimal_registry() -> OntologyRegistry:
                 ticker="AAPL",
                 sector="Technology",
                 aliases=["AAPL", "Apple Inc."],
+                fiscal_year=[FiscalYearEntry(year_end_month=9)],
             ),
             CompanySpec(
                 name="Microsoft",
                 ticker="MSFT",
                 sector="Technology",
                 aliases=["MSFT"],
+                fiscal_year=[FiscalYearEntry(year_end_month=6)],
             ),
             CompanySpec(
                 name="NVIDIA",
                 ticker="NVDA",
                 sector="Semiconductors",
                 aliases=["NVDA", "Nvidia Corporation"],
+                fiscal_year=[FiscalYearEntry(year_end_month=1)],
             ),
             CompanySpec(
                 name="TSMC",
                 ticker="TSM",
                 sector="Semiconductors",
                 aliases=["TSM", "Taiwan Semiconductor Manufacturing Company"],
+                fiscal_year=[FiscalYearEntry(year_end_month=12)],
             ),
             CompanySpec(
                 name="Vertiv",
                 ticker="VRT",
                 sector="Industrials",
                 aliases=["VRT", "Vertiv Holdings Co."],
+                fiscal_year=[FiscalYearEntry(year_end_month=12)],
             ),
         ],
         themes=[
@@ -1259,6 +1304,11 @@ def create_minimal_registry() -> OntologyRegistry:
         },
         suggestions=RegistrySuggestions(),
     )
+
+
+def fiscal_year_problems(registry: OntologyRegistry) -> list[str]:
+    """Companies that a registry about to be published lists without a fiscal year."""
+    return [f"{company.name} has no fiscal_year" for company in registry.companies if not company.fiscal_year]
 
 
 def load_registry(path: Path | str) -> OntologyRegistry:

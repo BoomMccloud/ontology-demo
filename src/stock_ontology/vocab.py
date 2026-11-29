@@ -465,6 +465,8 @@ NODE_FACET_SCHEMA: dict[str, dict[str, FacetSpec]] = {
         "status": _ENUM,
         "sentiment": _ENUM,
         "event_date": FacetSpec("date"),
+        "period_start": FacetSpec("date"),
+        "period_end": FacetSpec("date"),
     },
     "view": {
         "view_type": _REQUIRED_ENUM,

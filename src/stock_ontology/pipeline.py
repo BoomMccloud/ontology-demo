@@ -1291,8 +1291,9 @@ def _build_event_node(
 ) -> Node:
     facets = facets_list_to_dict(ev.facets)
     facets["event_type"] = event_type
-    if ev.event_date:
-        facets["event_date"] = ev.event_date
+    for key in ("event_date", "period_start", "period_end"):
+        if value := getattr(ev, key):
+            facets[key] = value
     facets["status"] = ev.status
     explicit = ev.sentiment if "sentiment" in ev.model_fields_set else None
     # Precedence: explicitly extracted field, then a sentiment facet, then the model default.
