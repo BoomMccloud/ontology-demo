@@ -1,8 +1,8 @@
 ---
 proposal_id: "catalyst-resolution"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "ee0fa8f @ .claude/worktrees/merge-catalysts"
+candidate: "1861c9b @ .claude/worktrees/merge-catalysts"
 ---
 
 # Proposal: Theme Catalysts Phase 2, Resolve Catalysts From News
@@ -188,6 +188,63 @@ The module docstring of `tests/test_catalyst_resolution.py` fixes the interface 
 - Unstated, so not asserted: whether a late link or decision can change an outcome already graded, whether a late report dated after the driver's by-date may reopen it (the analyst's accept decides today), and what an outcome link does to a verdict it contradicts. Build should keep today's rule: the first outcome verdict stands.
 
 ## Build
+
+Candidate: `1861c9b @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, the commit of the reported uncommitted tree, unchanged. `tests/test_catalyst_resolution.py` still hashes to `6cf7bfccb29fdcf1fd3fa4fecea5ce046c2b4456`, and the ledger was not edited.
+
+Logs are under `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/build/`, written `build/` below. The prover's `proto/`, `proto.py`, `w.py`, `mut.py` and `frame.md` were not opened. `build/mut.py` is Build's own.
+
+### Files changed
+
+- `src/stock_ontology/db/schema.py` — `claim_predictions` and `claim_drivers` replace `claim_catalysts`; links name exactly one target by CHECK. Old claim shapes are detected by column, and any row in any claim table refuses the open. `_rebuild_old_entity_lists` runs in one `BEGIN IMMEDIATE` transaction per open, for primary claim, claim-shape and old-list guardrails.
+- `src/stock_ontology/db/claims.py` — prediction and driver rows, both verdict setters, links and repoint for both targets, `event_repeats`, for primary claim.
+- `src/stock_ontology/db/storage.py` — `list_note_entities` reads a database from before entity lists; the unused `delete_ingestion_log` is removed, for final-notes guardrail.
+- `src/stock_ontology/services/processing.py` — `claim.prediction.*`, `claim.driver.*`, `claim.outcome.decide` and their checks; adds and edits never set a verdict.
+- `src/stock_ontology/worker.py` — every driver and outcome is offered; an accept marks or reopens a driver, or grades an open outcome (the first outcome verdict stands); a decision is refused until its date has passed; only an outcome that happened moves status; the window job closes drivers only.
+- `src/stock_ontology/models.py`, `src/stock_ontology/llm/{base,prompts,router}.py` — the suggestion call takes `predictions`; each link names a driver or an outcome.
+- `src/stock_ontology/pipeline.py` — any log row is final, so the re-extract and delete paths are gone. `fully_ingested` is removed, since its new meaning is "an entry exists". `files_deleted` stays, always 0, because the CLI table and listed tests read it.
+- `src/stock_ontology/services/corrections.py` — a changed note is refused with `service_error.note_changed`. `stale_source_note` stays for an unchanged file with an older rendered hash.
+- `src/stock_ontology/services/notes.py` — `scan_notes` adds logged notes whose file is gone.
+- `src/stock_ontology/web/notes/views.py`, `src/stock_ontology/web/ontology/views.py`, `src/stock_ontology/web/templates/catalog.html` — changed and missing marks in every catalog list, including with no file or folder left; old notes are shown as final.
+- `src/stock_ontology/web/research/{views,routes}.py`, `src/stock_ontology/web/templates/{thesis,theme}.html`, `src/stock_ontology/web/templates/partials/section_theses.html`, `src/stock_ontology/web/static/claims.js` (comment only) — predictions with drivers, the decision form, and evidence counted by underlying event. The section order and the four-column table are kept.
+- `src/stock_ontology/locales/{en,zh,ko,ja,es,fr}.json` — new wording; obsolete catalyst keys removed.
+- `tests/test_db.py`, `tests/test_claims.py`, `tests/test_worker.py`, `tests/test_ontology_mutations.py`, `tests/test_llm_router.py`, `tests/test_i18n.py`, `tests/test_pipeline.py`, `tests/test_web_notes.py`, `tests/test_canonical_vocabulary.py`, `tests/test_official_facets.py`, `tests/test_relationships.py` — the rules stated under `Invariants changed`, plus new unit tests.
+- `README.md` — stale wording cleared. One constraint added under Ingestion Constraints (count evidence by underlying event), guarded by `tests/test_claims.py::test_evidence_counts_each_underlying_event_once_per_target`. A script found every `::test_` name cited in the README and `docs/architecture/` in its file.
+- `docs/architecture/{README,pipeline,storage,web}.md`, `docs/proposals/epics/theme-catalysts.md` (Phase 2 section and its two journey steps) — what is now true.
+
+### Unit evidence
+
+Each batch was written and run before its code.
+
+- Builder-owned decisive witness: None (`independent` route).
+- Schema, claim rows, links, merges, old shapes, entity-list rebuild: `uv run pytest tests/test_db.py tests/test_claims.py -q -k "claim or thesis or verdict or driver or link or prediction or merge_node_into or opening or entity_list or force"` — RED: 38 failed, 8 passed (no prediction or driver tables or methods, no rebuild, unlogged flag still re-extracts); log: `build/red-a-schema.log`.
+- The same selection in `tests/test_db.py` without `force` — GREEN: 37 passed; log: `build/green-a-schema.log`. The `tests/test_claims.py` and `force` cases go green in the pages and notes batches.
+- Claim kinds, suggestion checks, links, decisions, window, job-kind cases, router: `uv run pytest tests/test_worker.py tests/test_ontology_mutations.py tests/test_llm_router.py -q -k "claim or kind or catalyst or prediction or suggested or outcome or driver or by_date or late_link"` — RED: 30 failed, 29 errors, 7 passed (unknown kinds, unknown `predictions` argument); log: `build/red-b-worker.log`.
+- Same command — GREEN: 66 passed; log: `build/green-b-worker.log`. After the code, two test errors of mine were fixed: a missing `basis` facet on a fixture edge, and one expected status reason.
+- Final notes, catalog, wording: `uv run pytest tests/test_web_notes.py tests/test_pipeline.py tests/test_i18n.py tests/test_canonical_vocabulary.py tests/test_official_facets.py tests/test_relationships.py tests/test_db.py -q -k "catalog or older_note or alike or never_completed or changed_and_missing or retired_consensus or pending_edges_are_cleared or test_read_side or moves_handle or consolidation"` — RED: 8 failed, 24 passed (old message, unlisted notes, old note re-extracted); log: `build/red-d-notes.log`.
+- Same command — GREEN: 32 passed; log: `build/green-d-notes.log`.
+- Pages, evidence counts, six languages: `uv run pytest tests/test_claims.py tests/test_i18n.py -q` — RED: 18 failed, 10 passed (`KeyError: 'catalysts'`, missing pages); log: `build/red-c-pages.log`.
+- Same command — GREEN: 28 passed; log: `build/green-c-pages.log`. After the code, two i18n assertions were changed to unescape HTML apostrophes.
+- Because most RED runs stop at the first missing kind or column, 23 single-line defects were then injected into a scratch copy: `uv run python build/mut.py build` — 21 killed, 2 survived; log: `build/mutants.log`. The survivors were closed by `tests/test_db.py::test_merge_node_into_keeps_the_links_of_two_drivers_and_two_outcomes_apart` and a no-basis edge in the rebuild fixture, both written after their code. Rerun with 4 defects: all killed; log: `build/mutants2.log`.
+- Evidence from inspection, not a test: the thesis page was opened once in a browser from a throwaway seeded database on a temporary local port, since stopped. No browser form was submitted.
+
+### Green evidence
+
+- Decisive witness: `uv run pytest tests/test_catalyst_resolution.py -q` — pass, 20 passed; log: `build/witness.log`.
+- Gate: `uv run pytest -q` — pass, 777 passed; log: `build/gate-pytest.log`.
+- Gate: `uv run ruff check` — pass; log: `build/gate-ruff.log`.
+- Type checker: the repository configures none.
+
+For Audit:
+- `tests/test_ontology_mutations.py` case `note.ontology.correction` / `note-changed-after-review` asserts `latest processed version` and is not a listed claim case, so it was left unchanged. The review's English job error holds both that phrase and "save the change as a new note". The localized message does not use the phrase.
+- A repeat is an event fact here. `event_repeats` reads every link's `same_as_event_id`, on any thesis and in any state, so a repeat through a pending, rejected or other-target link still counts once.
+
+### Intervention record
+
+- None. The repository has no intervention ledger, and the change is a local candidate with no live user outcome to measure.
+
+### Deviations
+
+- None.
 
 ## Audit
 
