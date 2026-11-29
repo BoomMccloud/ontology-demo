@@ -1,6 +1,6 @@
 ---
 proposal_id: "catalyst-resolution"
-state: BUILT
+state: REVISING
 witness: independent
 candidate: "1861c9b @ .claude/worktrees/merge-catalysts"
 ---
@@ -247,6 +247,62 @@ For Audit:
 - None.
 
 ## Audit
+
+Candidate: `1861c9b @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, tree `baa3b79bf2e5440f42e798c695b60dfab842d1a5`. `c70f1e6` changes only the ledger (`git diff 1861c9b --name-only`). The worktree was clean before and after the audit.
+
+Independence: fresh-context. The auditing context saw only the ledger, `.codex/skills/proposal-audit/`, the repository with its history (including R1's Audit at `e6937a9`), and its own runs on exports. It did not build or prove the candidate, and it did not open the Build or prover scratch work. Own work is under `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/audit/`, written `audit/` below.
+
+Primary-claim verdict: UNPROVED. Evidence: the claim says suggestions follow "after a news note is ingested", and two of the three ingestion paths produce none.
+- `uv run pytest -s audit/probes/test_probe.py`, run from `audit/src` with `PYTHONPATH=tests:audit/probes`:
+  - `test_scan_ingested_note_gets_suggestions` fails. A new note about a company with a prediction, picked up by the worker's scan (`run_once()`, what `watch` runs), is extracted with 0 suggestion calls. The reader then shows no Process button, so an analyst has no page control to get them. Only a later `process` submission (API or CLI) asked for links.
+  - `test_cli_ingest_gets_suggestions` fails. An `ingest` operator job also makes 0 calls.
+- `_queue_suggestions` is called only from `worker.py::_run_process`, and `_run_ingest` never calls it. README and AGENTS.md describe the folder scan as normal ingestion.
+- R1's Audit accepted this as a residual risk when the claim said "processed". The current claim says "ingested", and an edit can no longer re-offer the note. The decisive witness drives only `process` jobs, so it can't show the claim as worded.
+- The rest of the claim is shown. `tests/test_catalyst_resolution.py` is blob `6cf7bfccb29fdcf1fd3fa4fecea5ce046c2b4456` at `3e571ec`, `1861c9b` and `HEAD`, unchanged from Proof. I reran RED at `3e571ec`: 18 failed, 2 passed, the same tests Proof lists. At the candidate, 20 pass. My own mutants of status on `did_not_happen`, driver-before-outcome, driver reopen, detract direction and link repoint were all killed. The diff of `worker.py`, `db/claims.py` and `web/research/views.py` matches the witnessed behavior.
+- Every form on the thesis page was submitted through `POST /api/claims` with its own field names and succeeded (`test_every_form_posts`).
+
+Limit: fake LLM only. Forms were posted by a test client, not a browser.
+
+Guardrail verdicts:
+- Every logged note is final, with changed and missing shown and `--force` skipping it: PROVED. Evidence: the recorded and old edit and delete cases, the old-note case, the catalog case and the force and move case pass, and 4 of them were RED at `3e571ec` beyond the missing claim kinds' cases. My probe `test_restore_and_revert_and_move_after_missing` passes (a missing note found at a new path is relinked, and a reverted edit is current again). My mutant that drops missing notes from the scan was killed. My mutant restoring the `entities_recorded` gate survives, because every writable open now sets the flag, so behavior is the same. `pipeline.py`, `services/notes.py` and `tests/test_repair.py` were inspected. Limit: force, new and moved notes are regression guards that were never RED, as Proof says.
+- Old entity lists are rebuilt on a writable open and become correctable, and a changed note's correction says to save a new note: PROVED. Evidence: the rebuild witness and both wording cases were RED and pass. The mutant including synthesized edges was killed. `tests/test_db.py::test_a_failed_entity_list_rebuild_rolls_back_and_the_next_open_finishes_it` covers the one transaction. Limit: no real old database was opened, and wording is checked in English.
+- Old claim shapes give the new shape when empty, refuse with a row, and the new shape survives reopening: PROVED. Evidence: the 5 shape cases pass, and all but Phase 1 rows were RED. The mutant that drops tables with rows was killed. Beyond the witness DDL, databases created by the real code at `e54a391` and `4698473` gave the new shape when empty and raised `LegacyClaimRowsError` with one thesis (`test_real_old_db`, 4 cases pass). Limit: the Phase 1 shape is tested only from witness DDL. Dropping the `claim_catalysts.thesis_id` check survives the witness, but that shape is covered by `tests/test_claims.py::test_opening_a_one_event_database_without_links_gives_the_new_shape_or_refuses` and my probe.
+
+Scope and duty verdict: scope HELD; duties VIOLATED.
+- Scope evidence: every changed file in `git diff e54a391 1861c9b --stat` is in Frame's Include or `Invariants changed`. I compared changed tests by function. Every changed or removed existing test, and every changed README invariant, matches a listed entry. The unlisted `note-changed-after-review` case still passes unchanged. The reuse Frame named was extended, and the one rejected cheaper design was not built. Removing `delete_ingestion_log` and `fully_ingested` follows from final notes.
+- Constraint capture evidence: the final-note, claim-reshape, `ON CONFLICT` and evidence-count entries each have a Why and a Guarded by. A script found all 95 tests cited in README and `docs/architecture/` in their files.
+- Duty violated: the approved Proposal says "Verdicts, links and status changes keep a dated history." A direct status edit keeps none. `test_direct_status_edit_history` moves a thesis to `in` by a link, then edits it to `out` through `claim.thesis.edit`. The thesis is `out`, the history ends at the move to `in`, and the earlier reason is overwritten with no dated record. `worker.py::_apply_claim` calls `edit_thesis` without `record`, and nothing in `Invariants changed`, Frame or Build's "Deviations: None" narrows the sentence. The direct edit matters because the first outcome verdict stands, so it is how an analyst corrects a wrong move. The epic's "Built by" text says the history retains status changes, which is not true for these, against Frame's docs obligation.
+- R1 is answered: editing or deleting a linked note no longer fails a job or blocks a scan, shown by the edit and delete witnesses and the changed paths in `pipeline.py`.
+
+Limit: behavior was judged on exports at fixed revisions. Frame's own claims never mention a direct edit's history, so this duty rests on the Proposal and the epic text.
+
+Test homes:
+- `tests/test_catalyst_resolution.py`: the Proof-authored decisive witness in its Frame-named owner, unchanged by Build.
+- `tests/test_db.py`: schema CHECKs, links, merges, old shapes and the rebuild, owned by the store tests.
+- `tests/test_claims.py`: claim pages, evidence counts and old claim shapes, owned by the claim tests.
+- `tests/test_worker.py` and `tests/test_ontology_mutations.py`: job kinds, refusals, suggestion checks, decisions and the window, owned by the worker and kind inventories.
+- `tests/test_llm_router.py`: fallback for the suggestion call. `tests/test_i18n.py`: six languages. `tests/test_web_notes.py`: catalog and reader state. `tests/test_repair.py`: repair leaves facts alone.
+- `tests/test_pipeline.py`, `tests/test_relationships.py`, `tests/test_canonical_vocabulary.py`, `tests/test_official_facets.py`: amended in place under `Invariants changed`.
+
+Full gates: FAIL. Commands, run by me on an export of `1861c9b`:
+- `uv run pytest -q`: 777 passed.
+- `uv run ruff check`: all checks passed.
+- `uv run pytest tests/test_catalyst_resolution.py -q`: 20 passed.
+
+Every command passes. The verdict is FAIL because the required decisive witness does not prove the primary claim as worded. Limit: offline only. No type checker is configured.
+
+Residual risks:
+- A database whose claim tables hold even one old-shape thesis refuses the worker's writable open. The Proposal says there is no real data, but the server database was not inspected.
+- A same-event mark from a pending or rejected suggestion still reduces evidence counts, on any thesis. Build states this choice. A wrong mark the analyst rejected keeps counting two reports as one.
+- The thesis edit form posts its whole prefilled status. A page opened before an automatic move, then saved for a wording change, undoes the move, and leaves no dated record.
+- Prompt quality, live providers and a browser are unproven.
+
+Recommendation: REVISE
+Packet: The requester or Frame first settles two sentences.
+1. Ingestion path. Either suggestions follow every ingestion (the smallest change is in `worker.py`, with a decision on notes a scan has already ingested), or the final primary claim, Proposal sentence and docs say "processed" and say how an analyst gets suggestions for a scanned note. If suggestions follow every ingestion, Proof adds a scan case and an operator `ingest` case to the primary witness in `tests/test_catalyst_resolution.py`, observed RED at `1861c9b`.
+2. Direct status edits. Either `claim.thesis.edit` records a dated status row when the status changes (`worker.py`, `db/claims.py`, a test in `tests/test_worker.py` seen RED first), or the requester agrees that direct edits have no dated history, and `docs/proposals/epics/theme-catalysts.md` says so.
+
+Re-audit needs: the settled text, the amended witness blob with RED and GREEN output if code changes, the other witnesses unchanged, and `uv run pytest -q` and `uv run ruff check` passing.
 
 ## Revisions
 
