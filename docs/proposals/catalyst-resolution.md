@@ -1,8 +1,8 @@
 ---
 proposal_id: "catalyst-resolution"
-state: FRAMED
+state: PROVED
 witness: independent
-candidate: "447271d @ .claude/worktrees/merge-catalysts"
+candidate: "ee0fa8f @ .claude/worktrees/merge-catalysts"
 ---
 
 # Proposal: Theme Catalysts Phase 2, Resolve Catalysts From News
@@ -126,6 +126,66 @@ Authority is the approved Proposal. Entries marked (4698473) are already rewritt
 - None. The requester settled the one decision on 2026-11-29: old notes' entity lists are rebuilt from their edges on the next writable open, with the one unreachable sector left for someone to add.
 
 ## Proof
+
+Candidate: `ee0fa8f` (tree `809ac430379cb3a12bd75f4465c575994e94fc9a`), with only `tests/test_catalyst_resolution.py` rewritten. It differs from `5670f7a` only in the ledger's "Invariants changed"; claims, scope, `src/` and `tests/` are the same. The witness did not change and still covers this Frame.
+
+**Protected witness**
+
+The module docstring of `tests/test_catalyst_resolution.py` fixes the interface where Frame names none: claim kinds, the LLM call and answer shape, context rows, page markers and history rows. All tests use a fake LLM.
+
+- Primary claim (news to thesis) — `tests/test_catalyst_resolution.py` / `test_news_links_grade_drivers_and_outcomes_and_only_an_outcome_that_happened_moves_the_thesis`
+  - Defect and boundary: there are no predictions or drivers, and the outcome needs its one event first; worker to LLM to claim rows to read-only context and `GET /thesis/{id}`.
+  - Assertion: a prediction with a more-likely and a less-likely driver, and one with none. Every driver and outcome of the note's company is offered, and no other company's. Driver and outcome suggestions on one event are separate. An accepted driver moves no status. An outcome accepted while no driver happened is graded and moves status with a reason, `in` for support and `out` for detract. One event counts once in a driver, in its outcome, and in a second prediction. A repeat, and a repeat of a repeat, adds nothing. The dated history is exact and ordered. Claim jobs leave the ontology tables unchanged. Proves the news-driven half of the claim; limit: no live LLM, no browser form submission, and page state is checked by markers and data text, not translated wording.
+- Primary claim (dates and decisions) — same file / `test_a_passed_driver_date_closes_the_driver_and_a_passed_outcome_date_waits_for_the_analyst`
+  - Defect and boundary: today's window closes the whole catalyst and blocks later evidence; worker clock and window job to claim rows to thesis page.
+  - Assertion: an early decision is refused. Only overdue open drivers close. A passed outcome stays open and shows as awaiting. A closed driver is still offered and its late link sets `occurred`. The next pass does not close it again. A closed driver does not block outcome evidence. A decision needs a reason; happened moves status, did not happen does not. Proves the dates half; limit: the late event is dated inside the driver's window, the exact by-date day is not tested, and dates are in 2025 and 2999 so a page may use real today.
+- Ingestion is unaffected by suggestions — same file / `test_ingestion_and_consensus_are_unchanged_when_suggesting_fails_or_has_nothing_to_ask` (2 cases)
+  - Defect and boundary: a suggestion failure reaching extraction; worker job isolation.
+  - Assertion: the process job and consensus succeed, and no call is made for a company with no prediction; limit: router fallback is Build's.
+- Linked events survive merge and delete — same file / `test_merging_or_deleting_a_linked_event_keeps_claim_links_consistent`
+  - Defect and boundary: dangling or lost links; ontology node merge and delete to claim tables.
+  - Assertion: no claim table names a merged event, the accepted duplicate is kept, deletion is refused, and the foreign key check is clean; limit: one merge direction.
+- Claim-shape guardrail — same file / `test_opening_empty_old_claim_tables_gives_the_new_shape_which_reopening_keeps` (2 cases), `test_opening_old_claim_tables_that_hold_a_row_refuses_and_drops_nothing` (3 cases)
+  - Defect and boundary: old shape detected by name, or rows dropped on open; stored database to schema open.
+  - Assertion: empty Phase 1 and one-event shapes become usable; reopening keeps rows and definitions; one row, even a thesis alone, refuses and leaves tables and rows identical; limit: only these two old shapes.
+- Final-notes guardrail — same file / `test_an_ingested_note_keeps_its_facts_and_claim_links_when_its_file_changes` and `..._is_deleted` (recorded and old cases), `test_an_old_note_is_final_when_its_file_changes_or_is_deleted_and_ingest_force_skips_it`, `test_the_catalog_shows_changed_and_missing_notes`, `test_ingest_force_skips_ingested_notes_and_new_and_moved_notes_behave_as_before`
+  - Defect and boundary: re-extraction or removal of an old note's facts; filesystem and ingest job to stored facts, claim links, reader and catalog.
+  - Assertion: one extraction per logged note, and facts, `doc_id`, hash and links stay. Later notes ingest with no unfinished job. Reader and catalog show the state. New and moved notes are as before; limit: only the all-notes catalog view is checked, and not a data folder with no file left.
+- Old-list rebuild guardrail — same file / `test_a_writable_open_rebuilds_an_old_notes_entity_list_and_makes_it_correctable`
+  - Defect and boundary: an old note can't be corrected; database open to note reader and correction jobs.
+  - Assertion: the list comes from its own and held edges, not synthesized ones. Recorded lists, shortened or emptied, are untouched. Reopening changes nothing in log, list, node or edge rows. Entity and relationship corrections apply with no extraction and survive the next open; limit: no mid-open failure, so one-transaction atomicity is Build's.
+- Changed-note wording guardrail — same file / `test_a_correction_on_a_changed_note_says_to_save_a_new_note` (recorded and old cases)
+  - Defect and boundary: the user is told to review a version that can't exist; reader API and worker to user message.
+  - Assertion: the shared review, the three relationship routes (409) and the entity job all say "new note"; limit: English only.
+- Protected paths: `tests/test_catalyst_resolution.py`. This protection covers only that file.
+- Protected revision: git blob `6cf7bfccb29fdcf1fd3fa4fecea5ce046c2b4456` (written to the object store; retrieve with `git cat-file -p 6cf7bfcc`). Uncommitted.
+
+**Red evidence**
+
+- `cd /Users/jasonbxu/Documents/GitHub/stock_ontology/.claude/worktrees/merge-catalysts && uv run pytest tests/test_catalyst_resolution.py -q`, rerun at `ee0fa8f` → 18 failed, 2 passed, no collection or import error; log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-TX8l3G/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/red-ee0fa8f.log`.
+  - 11 fail on `Unknown claim write: claim.prediction.add`: both primary tests, the 2 suggestion-failure cases, merge and delete, the 2 empty-old-shape cases, and the 4 edit and delete cases with claim links. Their later assertions can't be reached without the prediction kinds.
+  - 2 fail on `DID NOT RAISE`: one-event shape holding a row, and holding a thesis alone.
+  - 1 fails on extraction counts `[2, 2, 1, 2] == [1, 1, 1, 1]`: an old note is re-extracted.
+  - 1 fails on `['', '', 'not listed'] == ['', 'changed', 'missing']`: the catalog shows neither state.
+  - 1 fails on `[] == ['NVIDIA', 'TSMC']`: no rebuild on open.
+  - 2 fail on `Review the latest processed version of this source note.`: wrong wording.
+  - 2 pass, so they are regression guards and not proof: Phase 1 rows refused, and force, new and moved notes.
+- Satisfiability check, run earlier on the same blob against a throwaway implementation over `5670f7a` in the scratchpad: all 20 passed, and each of 16 single-line defects injected into it failed at least one test. It was not rerun, because code and tests are unchanged. It is evidence about the witness only. Build must not use it.
+
+**Supporting test plan**
+
+- Schema CHECKs, closed sets, and a link naming exactly one target → Build: `tests/test_db.py`, `tests/test_claims.py`; catches inconsistent rows.
+- Prediction, driver and decision kinds: validation, not found, edits never setting a verdict, removal cascades, by-date boundary → Build: `tests/test_ontology_mutations.py`, `tests/test_worker.py`; catches bad claim writes.
+- Suggestion checks (other company's target, wrong role for a target, unknown repeat) and router fallback → Build: `tests/test_worker.py`, `tests/test_llm_router.py`; catches a stored link the model should not have made.
+- Rebuild in one transaction per open, rolling back on failure → Build: `tests/test_db.py`; catches a half-rebuilt list marked recorded.
+- Theme and company pages, six languages, catalog groups and an empty data folder → Build: `tests/test_claims.py`, `tests/test_i18n.py`, `tests/test_web_notes.py`; catches missing display.
+- `repair` leaves changed and missing notes' facts alone → Build: `tests/test_repair.py`; catches fact loss.
+
+**Frame gaps for Build (none blocks proof)**
+
+- "Verified reality" says `web/notes/routes.py:176` refuses a changed note, but a changed note is refused earlier, by the shared review. Line 176 only answers an unchanged file with an older rendered hash, so it keeps `service_error.stale_source_note`, as the corrected Frame's test entry says. The changed-note message needs its own key or text.
+- Today's evidence count misses a repeat of a repeat, and counts two repeats of an unaccepted event as two. The witness covers the first case; "counts once" requires both.
+- Unstated, so not asserted: whether a late link or decision can change an outcome already graded, whether a late report dated after the driver's by-date may reopen it (the analyst's accept decides today), and what an outcome link does to a verdict it contradicts. Build should keep today's rule: the first outcome verdict stands.
 
 ## Build
 
