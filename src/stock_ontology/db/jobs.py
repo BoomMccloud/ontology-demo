@@ -228,16 +228,17 @@ class JobStore:
                 ((now + timedelta(seconds=lease_seconds)).isoformat(), job_id),
             )
 
-    def record_companies(self, job_id: str, revisions: dict[str, int]) -> None:
-        """Remember the consensus revisions this job's committed write is waiting for."""
+    def record_companies(self, job_id: str, revisions: dict[str, int], *, written: bool = True) -> None:
+        """Remember the consensus revisions this job's committed write is waiting for. `written` is
+        False for a job that commits many notes, whose write stage ends only after the last one."""
         with self._transaction():
             row = self._conn.execute("SELECT companies_json FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
             companies = json.loads(row["companies_json"] or "{}") if row else {}
             for company_id, revision in revisions.items():
                 companies[company_id] = max(int(revision), int(companies.get(company_id, 0)))
             self._conn.execute(
-                "UPDATE jobs SET companies_json = ?, stage = 'consensus' WHERE job_id = ?",
-                (json.dumps(companies, sort_keys=True), job_id),
+                "UPDATE jobs SET companies_json = ?, stage = CASE WHEN ? THEN 'consensus' ELSE stage END WHERE job_id = ?",
+                (json.dumps(companies, sort_keys=True), written, job_id),
             )
 
     def record_result(self, job_id: str, result: dict[str, Any]) -> None:

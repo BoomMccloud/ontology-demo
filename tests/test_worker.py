@@ -1714,6 +1714,89 @@ def test_a_notes_latest_job_is_never_its_suggestion_job(tmp_path: Path) -> None:
     assert service.latest_for_note("b.md") is None, "a scanned note has no job of its own"
 
 
+@pytest.mark.parametrize("path", ["ingest", "scan"])
+def test_a_batch_that_lost_its_lease_after_one_note_still_ingests_the_rest_and_reports_failures(
+    tmp_path: Path, path: str
+) -> None:
+    """The first logged note used to move the whole job past its write, so the retry skipped every
+    other note, dropped their errors, and reported success (live test, 2026-11-29)."""
+    clock_ref: list[_Clock] = []
+    lapses = [True]
+
+    class _Llm(_ScriptLLM):
+        def extract_document(self, *, source_meta: dict[str, Any], text: str, **kw: Any) -> ExtractionResult:
+            name = str(source_meta["file_path"])
+            if name == "c.md" and lapses[0]:
+                lapses[0] = False
+                clock_ref[0].advance(31)
+            if name == "b.md":
+                raise RuntimeError("bad answer")
+            return super().extract_document(source_meta=source_meta, text=text, **kw)
+
+    llm = _Llm()
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    clock_ref.append(clock)
+    for name in ("a.md", "b.md", "c.md", "d.md"):
+        _note(settings, name, f"{name} event\n")
+    _ingest_by(settings, path)
+    for _ in range(4):
+        _worker(settings, llm, clock).run_once(scan=path == "scan")
+        clock.advance(60)
+    with _read(settings) as db:
+        assert set(db.get_ingestion_log()) == {"a.md", "c.md", "d.md"}
+        (job, *_) = [job for job in db.jobs.list() if job.kind == "ingest" and job.attempts > 1]
+        assert job.state == "succeeded" and job.result is not None
+        assert [error[0] for error in job.result["errors"]] == ["b.md"]
+    assert llm.extract_calls.count("a.md") == 1, "a logged note is not read again"
+
+
+def test_a_long_batch_keeps_its_lease_while_notes_fail(tmp_path: Path) -> None:
+    """A failed note saves nothing, so it used to renew nothing: a run of them outlived the lease."""
+    clock_ref: list[_Clock] = []
+
+    class _Llm(_ScriptLLM):
+        def extract_document(self, *, source_meta: dict[str, Any], text: str, **kw: Any) -> ExtractionResult:
+            clock_ref[0].advance(20)  # the test worker's lease is 30 seconds
+            if source_meta["file_path"] != "e.md":
+                raise RuntimeError("bad answer")
+            return super().extract_document(source_meta=source_meta, text=text, **kw)
+
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    clock_ref.append(clock)
+    for name in ("a.md", "b.md", "c.md", "d.md", "e.md"):
+        _note(settings, name, f"{name} event\n")
+    _ingest_by(settings, "ingest")
+    _worker(settings, _Llm(), clock).run_once(scan=False)
+    with _read(settings) as db:
+        (job,) = [job for job in db.jobs.list() if job.kind == "ingest"]
+        assert (job.state, job.attempts) == ("succeeded", 1)
+        assert set(db.get_ingestion_log()) == {"e.md"}
+
+
+def test_one_notes_many_model_calls_keep_the_lease(tmp_path: Path) -> None:
+    """A note is three staged calls, and each regeneration repeats some of them."""
+    clock_ref: list[_Clock] = []
+    stages: list[str] = []
+
+    class _Staged(_ScriptLLM):
+        def extract_stage(self, *, stage: str, source_meta: dict[str, Any], text: str, **kw: Any) -> ExtractionResult:
+            stages.append(stage)
+            clock_ref[0].advance(20)
+            return ExtractionResult() if stage != "entities" else ExtractionResult(entities=[ExtractedEntity(
+                temp_id="e_acme", name=COMPANY, summary="Robots.", entity_type="company")])
+
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    clock_ref.append(clock)
+    _note(settings, "a.md", "Alpha\n")
+    ref = ProcessingService(settings).request_processing("a.md")
+    _worker(settings, _Staged(), clock).run_once(scan=False)
+    status = ProcessingService(settings).get_status(ref.job_id)
+    assert (status["state"], status["attempts"], stages) == ("succeeded", 1, ["entities", "events", "views"])
+
+
 def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> None:
     from web_support import FakeWebLLM
 

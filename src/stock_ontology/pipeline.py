@@ -142,6 +142,9 @@ class IngestionPipeline:
         # Called once per new note (path, doc ID, content hash) inside the transaction that logs it,
         # so what it queues commits with the note. The worker queues the note's link suggestions.
         self.note_logged: Callable[[str, str, str], None] | None = None
+        # Called before each extraction or consensus model call, outside any transaction. The worker
+        # renews its lease here: a failed note saves nothing, so commits alone can leave it to expire.
+        self.before_model_call: Callable[[], None] = lambda: None
 
     def _check_commit(self, revisions: dict[str, int]) -> None:
         if self.commit_check is not None:
@@ -480,6 +483,7 @@ class IngestionPipeline:
         known_facets = self.db.get_known_facet_keys()
         extract_stage = getattr(self.llm, "extract_stage", None)
         if extract_stage is None:
+            self.before_model_call()
             return (
                 self.llm.extract_document(
                     text=text, source_meta=source_meta, existing_catalog=catalog, known_facets=known_facets
@@ -490,6 +494,7 @@ class IngestionPipeline:
             if index < first_stale and stage in stage_results:
                 continue
             prior = _merge_stages([stage_results[s] for s in EXTRACTION_STAGES[:index]])
+            self.before_model_call()
             result = extract_stage(
                 stage=stage,
                 text=text,
@@ -1165,6 +1170,7 @@ class IngestionPipeline:
             company = self.db.get_node(company_id)
             label = company.name if company else company_id
             try:
+                self.before_model_call()
                 updated = self._rebuild_company_consensus(company_id)
                 if updated:
                     report.consensus_updated_for.append(label)

@@ -558,9 +558,10 @@ class Worker:
             if note is not None and note_revision(note.read_text(encoding="utf-8")) != job.revision:
                 raise NoteConflictError
             if revisions:
-                db.jobs.record_companies(job.job_id, revisions)
+                db.jobs.record_companies(job.job_id, revisions, written=job.kind != "ingest")
 
         pipeline.commit_check = commit_check
+        pipeline.before_model_call = lambda: self._check_now(db, job)
         pipeline.note_logged = lambda file, doc_id, revision: self._queue_suggestions(db, file, doc_id, revision)
         return pipeline
 

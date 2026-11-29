@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from stock_ontology.vocab import (
     CONVICTION,
@@ -178,8 +178,26 @@ CoercedStage = Annotated[Stage | None, BeforeValidator(STAGE.coerce)]
 CoercedSentiment = Annotated[Sentiment | None, BeforeValidator(SENTIMENT.coerce)]
 
 
+def _sent_as_required(*fields: str) -> ConfigDict:
+    """Make `fields` required in the JSON schema a model is sent, with no default and no null. Python
+    still accepts an answer without them, so the pipeline can regenerate it rather than lose the note."""
+    def require(schema: dict[str, Any]) -> None:
+        for field in fields:
+            prop = schema["properties"][field]
+            prop.pop("default", None)
+            options = [option for option in prop.get("anyOf", []) if option.get("type") != "null"]
+            if len(options) == 1:
+                del prop["anyOf"]
+                prop.update(options[0])
+        schema["required"] = [*schema.get("required", []), *(f for f in fields if f not in schema.get("required", []))]
+
+    return ConfigDict(json_schema_extra=require)
+
+
 class ExtractedEntity(BaseModel):
     """Entity extracted from a research note or article."""
+
+    model_config = _sent_as_required("entity_type")
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'e1'.")
     name: str = Field(description="Canonical entity name, e.g. 'NVIDIA' or 'Jane Doe'.")
@@ -197,6 +215,8 @@ class ExtractedEntity(BaseModel):
 
 class ExtractedEvent(BaseModel):
     """Event (fact, news, earnings, catalyst, or meeting) extracted from a document."""
+
+    model_config = _sent_as_required("event_type")
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'ev1'.")
     name: str = Field(description="Short title of the event or factual observation.")
@@ -237,6 +257,8 @@ class ExtractedEvent(BaseModel):
 
 class ExtractedView(BaseModel):
     """Subjective view (rumor, analyst report, PM view) extracted from a document."""
+
+    model_config = _sent_as_required("view_type")
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'v1'.")
     name: str = Field(description="Short title summarizing the thesis, rumor, or opinion.")
@@ -279,6 +301,8 @@ class ExtractedView(BaseModel):
 
 class ExtractedTheme(BaseModel):
     """Meta-narrative or investment thesis extracted from a document."""
+
+    model_config = _sent_as_required("stage")
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 't1'.")
     name: str = Field(description="Canonical theme title, e.g. 'AI Data Center Power Bottleneck'.")
@@ -408,3 +432,44 @@ class CatalystLinkSuggestions(BaseModel):
     """The links a model suggests between a note's new events and predictions with their drivers."""
 
     links: list[CatalystLinkSuggestion] = Field(default_factory=list)
+
+
+class DriverLinkAnswer(BaseModel):
+    """One new event that is the event a driver watches for."""
+
+    driver_id: str = Field(description="ID of an offered driver. Only cite IDs present in the input.")
+    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
+    reason: str = Field(description="One short sentence on why this event bears on the driver.")
+    same_as_event_id: str | None = Field(
+        default=None, description="ID of an earlier evidence event that this event reports again, or null.",
+    )
+
+
+class OutcomeLinkAnswer(BaseModel):
+    """One new event that shows a prediction's outcome happened or did not happen."""
+
+    prediction_id: str = Field(description="ID of an offered prediction. Only cite IDs present in the input.")
+    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
+    role: Literal["happened", "did_not_happen"] = Field(
+        description="happened: the event shows the outcome happened. did_not_happen: it shows it did not."
+    )
+    reason: str = Field(description="One short sentence on why this event bears on the outcome.")
+    same_as_event_id: str | None = Field(
+        default=None, description="ID of an earlier evidence event that this event reports again, or null.",
+    )
+
+
+class CatalystLinkAnswer(BaseModel):
+    """The answer format a model is sent: each kind of link has its own list, so it can't name an
+    outcome with a driver's role or leave its target out."""
+
+    model_config = _sent_as_required("driver_links", "outcome_links")
+
+    driver_links: list[DriverLinkAnswer] = Field(default_factory=list)
+    outcome_links: list[OutcomeLinkAnswer] = Field(default_factory=list)
+
+    def suggestions(self) -> CatalystLinkSuggestions:
+        return CatalystLinkSuggestions(links=[
+            *(CatalystLinkSuggestion(role="occurred", **link.model_dump()) for link in self.driver_links),
+            *(CatalystLinkSuggestion(**link.model_dump()) for link in self.outcome_links),
+        ])

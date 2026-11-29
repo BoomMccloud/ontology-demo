@@ -22,7 +22,13 @@ from stock_ontology.llm.prompts import (
     build_extraction_prompt,
     build_stage_prompt,
 )
-from stock_ontology.models import CatalystLinkSuggestions, ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import (
+    CatalystLinkAnswer,
+    CatalystLinkSuggestions,
+    ConsensusSynthesis,
+    ExtractionResult,
+    Node,
+)
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -317,11 +323,12 @@ class BaseLLMProvider(ABC):
         self, *, predictions: list[dict[str, Any]], events: list[dict[str, Any]]
     ) -> CatalystLinkSuggestions:
         """Suggest which of a note's new events bear on which drivers and outcomes."""
-        return self.generate_structured(
+        answer = self.generate_structured(
             system_instruction=CATALYST_LINK_SYSTEM_PROMPT,
             prompt=build_catalyst_link_prompt(predictions=predictions, events=events),
-            schema=CatalystLinkSuggestions,
+            schema=CatalystLinkAnswer,
         )
+        return answer.suggestions()
 
     def describe(self) -> dict[str, Any]:
         """Return safe diagnostic metadata (never includes API keys)."""

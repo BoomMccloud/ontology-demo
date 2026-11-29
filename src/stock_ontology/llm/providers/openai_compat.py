@@ -223,7 +223,8 @@ def create_openai_compat_provider(
         embedding_dim=settings.embedding_dim,
         embedding_batch_size=50,
         embedding_max_chars=None,
-        extra_chat_body=None,
+        # A local server may set no limit of its own, so a model that repeats itself runs to its context size.
+        extra_chat_body={"max_tokens": settings.openai_compat_max_tokens},
         timeout=settings.llm_timeout_seconds,
         http_client=http_client,
     )

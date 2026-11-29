@@ -255,11 +255,10 @@ drivers and outcomes. An analyst confirms or rejects every suggestion, so sugges
 reader would accept.
 
 Guidelines:
-- For a driver, set `driver_id` with role `occurred` when the event is the one the driver watches for.
-- For an outcome, set `prediction_id` with role `happened` when the event shows the outcome happened, or
-  `did_not_happen` when it shows the outcome did not happen. No driver has to occur first.
-- Set exactly one of `driver_id` and `prediction_id` on each link. One event may bear on both a driver and
-  an outcome; give each its own link.
+- Put a link in `driver_links` when the event is the one that driver watches for.
+- Put a link in `outcome_links` with role `happened` when the event shows that prediction's outcome happened,
+  or `did_not_happen` when it shows the outcome did not happen. No driver has to occur first.
+- One event may bear on both a driver and an outcome; give each its own link.
 - A driver with verdict `did_not_occur` can still take a late report.
 - Treat a rumor or an unconfirmed report as weak evidence and say so in `reason`.
 - When an event reports again something already in an `evidence` list, set `same_as_event_id` to that

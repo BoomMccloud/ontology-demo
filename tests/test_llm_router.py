@@ -282,10 +282,10 @@ def test_router_falls_back_for_catalyst_link_suggestions_through_generate_struct
     class _ServerError(RuntimeError):
         status_code = 503
 
-    answer = {"links": [
-        {"driver_id": "drv_1", "event_id": "evt_1", "role": "occurred", "reason": "Shipped."},
-        {"prediction_id": "prd_1", "event_id": "evt_1", "role": "happened", "reason": "Raised."},
-    ]}
+    answer = {
+        "driver_links": [{"driver_id": "drv_1", "event_id": "evt_1", "reason": "Shipped."}],
+        "outcome_links": [{"prediction_id": "prd_1", "event_id": "evt_1", "role": "happened", "reason": "Raised."}],
+    }
     primary = _StubProvider("dashscope", side_effects=[_ServerError("503 Service Unavailable")])
     secondary = _StubProvider("gemini", side_effects=[answer])
     router = LLMRouter([primary, secondary], cooldown_seconds=0.0)
@@ -305,6 +305,73 @@ def test_router_falls_back_for_catalyst_link_suggestions_through_generate_struct
         ("gemini", "suggest_catalyst_links", None),
     ]
     assert (primary.chat_calls, secondary.chat_calls) == (1, 1)
+
+
+def test_the_link_answer_format_cannot_express_a_link_the_worker_would_drop() -> None:
+    """A live model named an outcome with the driver's role, and the worker dropped its correct answer
+    (live test, 2026-11-29). Each kind of link has its own list, with its target and role required."""
+    from stock_ontology.models import CatalystLinkAnswer
+
+    defs = CatalystLinkAnswer.model_json_schema()["$defs"]
+    driver, outcome = defs["DriverLinkAnswer"], defs["OutcomeLinkAnswer"]
+    assert set(driver["properties"]) == {"driver_id", "event_id", "reason", "same_as_event_id"}
+    assert {"driver_id", "event_id", "reason"} <= set(driver["required"])
+    assert set(outcome["properties"]) == {"prediction_id", "event_id", "role", "reason", "same_as_event_id"}
+    assert {"prediction_id", "event_id", "role", "reason"} <= set(outcome["required"])
+    assert outcome["properties"]["role"]["enum"] == ["happened", "did_not_happen"]
+    assert set(CatalystLinkAnswer.model_json_schema()["required"]) == {"driver_links", "outcome_links"}
+
+    links = CatalystLinkAnswer.model_validate({
+        "driver_links": [{"driver_id": "d", "event_id": "e", "reason": "r", "same_as_event_id": "e0"}],
+        "outcome_links": [{"prediction_id": "p", "event_id": "e", "role": "did_not_happen", "reason": "r"}],
+    }).suggestions().links
+    assert [(x.driver_id, x.prediction_id, x.role, x.same_as_event_id) for x in links] == [
+        ("d", None, "occurred", "e0"), (None, "p", "did_not_happen", None)]
+
+
+@pytest.mark.parametrize(("model", "field"), [
+    ("ExtractedEntity", "entity_type"), ("ExtractedEvent", "event_type"), ("ExtractedView", "view_type"),
+    ("ExtractedTheme", "stage"),
+])
+def test_the_schema_sent_to_a_model_requires_each_facet_the_registry_requires(model: str, field: str) -> None:
+    """The schema called these optional with a default while the pipeline rejected a note without them,
+    so a model that followed the schema lost notes (live test, 2026-11-29)."""
+    from stock_ontology.models import ExtractionResult
+
+    schema = ExtractionResult.model_json_schema()["$defs"][model]
+    assert field in schema["required"]
+    assert "default" not in schema["properties"][field]
+    assert "null" not in {o.get("type") for o in schema["properties"][field].get("anyOf", [])}
+
+
+def test_the_generic_endpoint_sends_an_output_limit_and_other_providers_do_not() -> None:
+    """Without one, a local model's repeated answer ran to its context size and blocked the server."""
+    from stock_ontology.llm.providers.openai_compat import (
+        DashScopeProvider,
+        OpenAIProvider,
+        create_openai_compat_provider,
+    )
+
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    settings = Settings(
+        openai_compat_api_key="k", openai_compat_api_url="https://mock.compat.local/v1", openai_compat_model="m",
+        openai_api_key="k", dashscope_api_key="k",
+    )
+    for make in (create_openai_compat_provider, OpenAIProvider, DashScopeProvider):
+        make(settings, http_client=httpx.Client(transport=httpx.MockTransport(handler))).extract_document(
+            text="t", source_meta={}, existing_catalog="", known_facets={})
+    assert [body.get("max_tokens") for body in bodies] == [16384, None, None]
+    create_openai_compat_provider(
+        settings.model_copy(update={"openai_compat_max_tokens": 500}),
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    ).extract_document(text="t", source_meta={}, existing_catalog="", known_facets={})
+    assert bodies[-1]["max_tokens"] == 500
+
 
 def test_router_cooldown_and_disabled_fallback_and_all_failed() -> None:
     class _RateLimitError(RuntimeError):

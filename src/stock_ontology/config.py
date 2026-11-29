@@ -167,6 +167,7 @@ class Settings(BaseModel):
     openai_compat_api_url: str | None = Field(default=None)
     openai_compat_model: str | None = Field(default=None)
     openai_compat_embedding_model: str | None = Field(default=None)
+    openai_compat_max_tokens: int = Field(default=16384, ge=1)
 
     embedding_dim: int = Field(default=768, ge=1)
     db_path: Path = Field(default=Path("ontology.db"))
@@ -333,6 +334,12 @@ class Settings(BaseModel):
         compat_model = _clean_opt(os.getenv("OPENAI_COMPAT_MODEL"))
         compat_emb_model = _clean_opt(os.getenv("OPENAI_COMPAT_EMBEDDING_MODEL"))
 
+        raw_max_tokens = _clean_opt(os.getenv("OPENAI_COMPAT_MAX_TOKENS")) or "16384"
+        try:
+            compat_max_tokens = int(raw_max_tokens)
+        except ValueError as exc:
+            raise ValueError(f"Invalid OPENAI_COMPAT_MAX_TOKENS value: {raw_max_tokens!r}") from exc
+
         raw_dim = os.getenv("EMBEDDING_DIM", "768")
         try:
             embedding_dim = int(raw_dim)
@@ -367,6 +374,7 @@ class Settings(BaseModel):
             openai_compat_api_url=compat_url,
             openai_compat_model=compat_model,
             openai_compat_embedding_model=compat_emb_model,
+            openai_compat_max_tokens=compat_max_tokens,
             embedding_dim=embedding_dim,
             db_path=(
                 Path(db_path)
