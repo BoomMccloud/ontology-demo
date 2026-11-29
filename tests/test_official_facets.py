@@ -693,11 +693,8 @@ def test_pending_edges_are_cleared_with_their_note(tmp_path: Path) -> None:
         assert (report.files_deleted, report.files_missing) == (0, 1)
         assert db.get_note_state(rel)["disk_state"] == "missing"
         assert [tuple(r) for r in db.conn.execute("SELECT * FROM pending_edges")] == pending
-        # A note whose extraction never completed is still removed with its pending rows.
-        db.conn.execute("UPDATE ingestion_log SET entities_recorded = 0")
-        db.conn.commit()
-        report = IngestionPipeline(db, _ScriptedFakeLLM(_FROBNICATES_PAYLOAD), data, registry=reg).run()
-        assert report.files_deleted == 1
+        # Deleting the note's artifacts takes its pending rows with them.
+        db.delete_document_artifacts(db.get_note_state(rel)["doc_id"])
         assert _pending_count(db) == 0
 
 

@@ -282,18 +282,23 @@ def test_router_falls_back_for_catalyst_link_suggestions_through_generate_struct
     class _ServerError(RuntimeError):
         status_code = 503
 
-    answer = {"links": [{"catalyst_id": "cat_1", "event_id": "evt_1", "role": "occurred", "reason": "Shipped."}]}
+    answer = {"links": [
+        {"driver_id": "drv_1", "event_id": "evt_1", "role": "occurred", "reason": "Shipped."},
+        {"prediction_id": "prd_1", "event_id": "evt_1", "role": "happened", "reason": "Raised."},
+    ]}
     primary = _StubProvider("dashscope", side_effects=[_ServerError("503 Service Unavailable")])
     secondary = _StubProvider("gemini", side_effects=[answer])
     router = LLMRouter([primary, secondary], cooldown_seconds=0.0)
 
     result = router.suggest_catalyst_links(
-        catalysts=[{"id": "cat_1", "event": "Rubin ships", "evidence": []}],
+        predictions=[{"id": "prd_1", "outcome": "Capex rises", "evidence": [],
+                      "drivers": [{"id": "drv_1", "event": "Rubin ships", "evidence": []}]}],
         events=[{"id": "evt_1", "name": "Rubin racks ship"}],
     )
     assert isinstance(result, CatalystLinkSuggestions)
-    assert [(link.catalyst_id, link.event_id, link.role, link.same_as_event_id) for link in result.links] == [
-        ("cat_1", "evt_1", "occurred", None),
+    assert [(link.driver_id, link.prediction_id, link.event_id, link.role, link.same_as_event_id)
+            for link in result.links] == [
+        ("drv_1", None, "evt_1", "occurred", None), (None, "prd_1", "evt_1", "happened", None),
     ]
     assert [(a.provider, a.operation, a.error_kind) for a in router.last_attempts] == [
         ("dashscope", "suggest_catalyst_links", "server"),

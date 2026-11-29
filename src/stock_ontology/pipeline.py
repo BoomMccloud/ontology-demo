@@ -51,11 +51,6 @@ class NoteChangedError(NoteConflictError):
         )
 
 
-def fully_ingested(entry: dict[str, Any] | None) -> bool:
-    """Whether a log entry records a note's complete extraction, which is then final."""
-    return bool(entry and entry.get("entities_recorded"))
-
-
 class StaleConsensusError(Exception):
     """Newer evidence for the company committed while its consensus was being synthesized."""
 
@@ -67,7 +62,7 @@ class IngestReport:
     files_scanned: int = 0
     files_processed: int = 0
     files_skipped: int = 0
-    files_deleted: int = 0
+    files_deleted: int = 0  # always 0: an ingested note is never removed (see `files_missing`)
     files_moved: int = 0
     # Ingested notes whose file changed or vanished this run: their recorded facts stay.
     files_changed: int = 0
@@ -365,7 +360,6 @@ class IngestionPipeline:
         doc_id: str,
         text: str,
         content_hash: str,
-        replace_old_doc_id: str | None,
         affected_company_ids: set[str],
         report: IngestReport,
         size: int | None = None,
@@ -389,7 +383,7 @@ class IngestionPipeline:
         if not text.strip():
             with self.db.transaction():
                 verify_current()
-                self._clear_prior_artifacts(doc_id, replace_old_doc_id, note_companies)
+                self._clear_prior_artifacts(doc_id, note_companies)
                 self._evidence_changed(note_companies)
                 self.db.upsert_ingestion_log(
                     rel_path, doc_id, content_hash, now_iso, size=size, mtime_ns=mtime_ns, entity_ids=()
@@ -413,7 +407,7 @@ class IngestionPipeline:
                 with self.db.transaction():
                     verify_current()
                     # Always clear this note's prior artifacts (including leftovers from a failed run).
-                    self._clear_prior_artifacts(doc_id, replace_old_doc_id, note_companies)
+                    self._clear_prior_artifacts(doc_id, note_companies)
                     nodes_written, edges_written, entity_ids = self._write_extraction(
                         extraction=extraction,
                         doc_id=doc_id,
@@ -526,13 +520,9 @@ class IngestionPipeline:
         ]
         return ExtractionResult(entities=entities, themes=themes, events=events, views=views, edges=edges)
 
-    def _clear_prior_artifacts(
-        self, doc_id: str, replace_old_doc_id: str | None, affected_company_ids: set[str]
-    ) -> None:
-        for old_id in {doc_id, replace_old_doc_id} - {None}:
-            assert old_id is not None
-            affected_company_ids.update(self.db.get_doc_affected_company_ids(old_id))
-            self.db.delete_document_artifacts(old_id)
+    def _clear_prior_artifacts(self, doc_id: str, affected_company_ids: set[str]) -> None:
+        affected_company_ids.update(self.db.get_doc_affected_company_ids(doc_id))
+        self.db.delete_document_artifacts(doc_id)
 
     def _write_extraction(
         self,
@@ -845,15 +835,14 @@ class IngestionPipeline:
             raise NoteConflictError
 
     def process_note(self, path: Path) -> None:
-        """Extract a selected source using the same replacement transaction as batch ingestion."""
+        """Extract a selected new source in the same transaction as batch ingestion; a logged one is final."""
         rel_path = path.relative_to(self.data_dir.resolve()).as_posix()
         previous = self.db.get_note_state(rel_path)
         stat = path.stat()
         text = path.read_text(encoding="utf-8")
         content_hash = note_revision(text)
-        if fully_ingested(previous):
+        if previous is not None:
             # An ingested note is final: a changed file is recorded as changed, never re-extracted.
-            assert previous is not None
             state = "current" if previous["content_hash"] == content_hash else "changed"
             if previous.get("disk_state") != state:
                 with self.db.transaction():
@@ -868,15 +857,12 @@ class IngestionPipeline:
             if note_revision(path.read_text(encoding="utf-8")) != content_hash:
                 raise NoteConflictError
 
-        old_doc_id = previous["doc_id"] if previous else None
-        doc_id = old_doc_id or _new_doc_id(
-            rel_path, {row["doc_id"] for row in self.db.get_ingestion_log().values()}
-        )
+        doc_id = _new_doc_id(rel_path, {row["doc_id"] for row in self.db.get_ingestion_log().values()})
         affected: set[str] = set()
         report = IngestReport()
         self._process_document(
             rel_path=rel_path, doc_id=doc_id, text=text, content_hash=content_hash,
-            replace_old_doc_id=old_doc_id, affected_company_ids=affected, report=report,
+            affected_company_ids=affected, report=report,
             size=stat.st_size, mtime_ns=stat.st_mtime_ns, verify_current=check_source,
         )
         self.refresh_consensus(affected, report)
@@ -885,12 +871,11 @@ class IngestionPipeline:
         rel_path = path.relative_to(self.data_dir.resolve()).as_posix()
         entry = self.db.get_note_state(rel_path)
         written_hash = note_revision(path.read_text(encoding="utf-8"))
-        if fully_ingested(entry) and entry is not None and entry["content_hash"] != written_hash:
+        if entry is None:
+            raise NoteConflictError
+        if entry["content_hash"] != written_hash:
             raise NoteChangedError
-        if (
-            not entry or not entry["entities_recorded"]
-            or (expected_hash is not None and expected_hash != written_hash)
-        ):
+        if expected_hash is not None and expected_hash != written_hash:
             raise NoteConflictError
         return entry["doc_id"]
 
@@ -1048,7 +1033,9 @@ class IngestionPipeline:
             self.db.upsert_edge(self._canonical_note_edge(edge))
 
     def run(self, force: bool = False, rebuild_consensus: bool = False) -> IngestReport:
-        """Scan `data_dir`, incrementally extract changed files, and update consensus."""
+        """Scan `data_dir`, extract new notes, record changed and missing ones, and update consensus.
+
+        `force` never re-extracts a logged note, so it reads no more than a plain run does."""
         applied = self.db.applied_registry()
         if applied is not None and self.registry.revision() != applied.revision():
             self.db.use_registry(applied)
@@ -1059,14 +1046,12 @@ class IngestionPipeline:
         log = self.db.get_ingestion_log()
         affected_company_ids: set[str] = set()
 
-        # 1. Read only files whose size or modification time changed. `--force` also reads notes
-        #    the log has not fully ingested; a fully ingested note is final and never re-read for it.
+        # 1. Read only files that are new or whose size or modification time changed.
         to_check: dict[str, tuple[str, str, int, int]] = {}
         for rel_path, (path, size, mtime_ns) in on_disk.items():
             entry = log.get(rel_path)
             if (
-                (not force or fully_ingested(entry))
-                and entry is not None
+                entry is not None
                 and entry.get("disk_state") != "missing"
                 and entry.get("size") == size
                 and entry.get("mtime_ns") == mtime_ns
@@ -1102,31 +1087,18 @@ class IngestionPipeline:
             vanished.remove(old_rel)
             report.files_moved += 1
 
-        # 3. A note whose file is gone keeps its facts and log entry, recorded as missing. Only a
-        #    note never fully ingested is cleaned up, as before.
-        for deleted_rel in vanished:
-            entry = log[deleted_rel]
-            if fully_ingested(entry):
-                if entry.get("disk_state") != "missing":
-                    self.db.update_ingestion_stat(deleted_rel, None, None, disk_state="missing")
-                    report.files_missing += 1
-                continue
-            doc_id = entry["doc_id"]
-            deleted_companies = self.db.get_doc_affected_company_ids(doc_id)
-            with self.db.transaction():
-                self.db.delete_document_artifacts(doc_id)
-                self.db.delete_ingestion_log(deleted_rel)
-                self._evidence_changed(deleted_companies)
-            affected_company_ids.update(deleted_companies)
-            report.files_deleted += 1
+        # 3. A note whose file is gone keeps its facts and log entry, recorded as missing.
+        for missing_rel in vanished:
+            if log[missing_rel].get("disk_state") != "missing":
+                self.db.update_ingestion_stat(missing_rel, None, None, disk_state="missing")
+                report.files_missing += 1
 
-        # 4. Process new or modified files.
+        # 4. Process new files; an ingested note is final.
         used_doc_ids = {e["doc_id"] for rel, e in self.db.get_ingestion_log().items()}
         for rel_path, (text, content_hash, size, mtime_ns) in to_check.items():
             existing_entry = log.get(rel_path)
-            if fully_ingested(existing_entry):
-                # Final: remember the stat so the next run skips the read, and flag a changed file.
-                assert existing_entry is not None
+            if existing_entry is not None:
+                # Remember the stat so the next run skips the read, and flag a changed file.
                 changed = existing_entry["content_hash"] != content_hash
                 self.db.update_ingestion_stat(
                     rel_path, size, mtime_ns, disk_state="changed" if changed else "current"
@@ -1136,14 +1108,7 @@ class IngestionPipeline:
                 else:
                     report.files_skipped += 1
                 continue
-            if not force and existing_entry and existing_entry["content_hash"] == content_hash:
-                # Touched but unchanged: remember the new size/mtime so the next run skips the read.
-                self.db.update_ingestion_stat(rel_path, size, mtime_ns)
-                report.files_skipped += 1
-                continue
-
-            old_doc_id = existing_entry["doc_id"] if existing_entry is not None else None
-            doc_id = old_doc_id or _new_doc_id(rel_path, used_doc_ids)
+            doc_id = _new_doc_id(rel_path, used_doc_ids)
             used_doc_ids.add(doc_id)
             try:
                 self._process_document(
@@ -1151,12 +1116,11 @@ class IngestionPipeline:
                     doc_id=doc_id,
                     text=text,
                     content_hash=content_hash,
-                    replace_old_doc_id=old_doc_id,
                     affected_company_ids=affected_company_ids,
                     report=report,
                     size=size,
                     mtime_ns=mtime_ns,
-                    verify_current=lambda: self._check_note_state(rel_path, existing_entry),
+                    verify_current=lambda: self._check_note_state(rel_path, None),
                 )
             except (LeaseLostError, RegistryChangedError):
                 raise

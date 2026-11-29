@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from pathlib import Path
@@ -305,8 +306,8 @@ def test_every_vocab_member_has_an_enum_key_in_every_locale() -> None:
 
 def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -> None:
     """The thesis page, the theme page's thesis list and forms, and the company page's thesis
-    section, with a catalyst's polarity and both verdicts, resolve every locale key in all six
-    languages (proposals theme-catalysts-phase-1, catalyst-demo)."""
+    section, with a prediction's polarity, its drivers and every verdict, resolve every locale key in
+    all six languages (proposals theme-catalysts-phase-1, catalyst-demo, catalyst-resolution)."""
     from fastapi.testclient import TestClient
     from web_support import DIM as WEB_DIM
     from web_support import FakeWebLLM, seed_web_db
@@ -327,10 +328,15 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
     (thesis_id,) = apply("claim.thesis.add", {
         "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "Cooling wins.",
     })["thesis_ids"]
-    for polarity in ("support", "detract"):
-        apply("claim.catalyst.add", {
-            "thesis_id": thesis_id, "event": "Qualification", "by_date": "2027-06-30", "polarity": polarity,
-            "outcome": "Volume orders.", "reason": "Qualification gates the orders.",
+    for polarity, by_date in (("support", "2999-06-30"), ("detract", "2020-06-30")):
+        prediction_id = apply("claim.prediction.add", {
+            "thesis_id": thesis_id, "outcome": "Volume orders.", "by_date": by_date, "polarity": polarity,
+            "reason": "Orders prove it.",
+        })["prediction_id"]
+    for effect in ("more_likely", "less_likely"):
+        apply("claim.driver.add", {
+            "prediction_id": prediction_id, "event": "Qualification", "by_date": "2999-03-31", "effect": effect,
+            "reason": "Qualification gates the orders.",
         })
     llm = FakeWebLLM()
     client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
@@ -342,8 +348,15 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
             assert key_re.findall(page.text) == [], (lang, url, key_re.findall(page.text))
         thesis_page = client.get(f"/thesis/{thesis_id}?lang={lang}").text
         for key in ("thesis.status_candidate", "thesis.polarity_support", "thesis.polarity_detract",
-                    "thesis.verdict_open"):
-            assert translate(key, lang=lang) in thesis_page, (lang, key)
+                    "thesis.verdict_open", "thesis.effect_more_likely", "thesis.effect_less_likely",
+                    "thesis.awaiting_decision", "thesis.add_prediction", "thesis.add_driver", "thesis.decide"):
+            assert translate(key, lang=lang) in html.unescape(thesis_page), (lang, key)
+        # The theme and company pages show each prediction with its drivers too.
+        for url in ("/theme/thm_power", "/entity/ent_nvda"):
+            page = client.get(url, params={"lang": lang}).text
+            for key in ("thesis.polarity_detract", "thesis.effect_more_likely", "thesis.effect_less_likely",
+                        "thesis.awaiting_decision"):
+                assert translate(key, lang=lang) in html.unescape(page), (lang, url, key)
 
 
 def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_path: Path) -> None:
@@ -362,10 +375,16 @@ def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_pa
     from stock_ontology.worker import Worker
 
     class _Linker:
-        def suggest_catalyst_links(self, *, catalysts: list[Any], events: list[Any], **_: Any) -> CatalystLinkSuggestions:
+        def suggest_catalyst_links(
+            self, *, predictions: list[Any], events: list[Any], **_: Any
+        ) -> CatalystLinkSuggestions:
             return CatalystLinkSuggestions(links=[
-                CatalystLinkSuggestion(catalyst_id=c["id"], event_id=e["id"], role=role, reason="It matches.")
-                for c in catalysts for e in events for role in ("occurred", "followed")
+                CatalystLinkSuggestion(event_id=e["id"], reason="It matches.", **target)
+                for p in predictions for e in events for target in (
+                    {"driver_id": p["drivers"][0]["id"], "role": "occurred"},
+                    {"prediction_id": p["id"], "role": "happened"},
+                    {"prediction_id": p["id"], "role": "did_not_happen"},
+                )
             ])
 
     db_path = tmp_path / "resolution_i18n.db"
@@ -383,9 +402,13 @@ def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_pa
     (thesis_id,) = apply("claim.thesis.add", {
         "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "Cooling wins.",
     })["thesis_ids"]
-    apply("claim.catalyst.add", {
-        "thesis_id": thesis_id, "event": "Qualification", "by_date": "2027-06-30", "polarity": "support",
-        "outcome": "Volume orders.", "reason": "Qualification gates the orders.",
+    prediction_id = apply("claim.prediction.add", {
+        "thesis_id": thesis_id, "outcome": "Volume orders.", "by_date": "2027-06-30", "polarity": "support",
+        "reason": "Orders prove it.",
+    })["prediction_id"]
+    apply("claim.driver.add", {
+        "prediction_id": prediction_id, "event": "Qualification", "by_date": "2027-03-31", "effect": "more_likely",
+        "reason": "Qualification gates the orders.",
     })
     now = datetime.now(UTC)
     with OntologyDB(db_path, embedding_dim=WEB_DIM) as db:
@@ -396,6 +419,7 @@ def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_pa
     with OntologyDB(db_path, embedding_dim=WEB_DIM, read_only=True) as db:
         links = {link["role"]: link["id"] for link in db.claims.thesis_links(thesis_id)}
     apply("claim.link.accept", {"link_id": links["occurred"]})
+    apply("claim.link.accept", {"link_id": links["did_not_happen"]})
 
     llm = FakeWebLLM()
     client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
@@ -405,16 +429,15 @@ def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_pa
         assert page.status_code == 200, lang
         assert key_re.findall(page.text) == [], (lang, key_re.findall(page.text))
         for key in ("thesis.suggestions", "thesis.accept", "thesis.reject", "thesis.history",
-                    "thesis.change_link_accepted", "thesis.change_occurred", "thesis.role_followed"):
-            assert translate(key, lang=lang) in page.text, (lang, key)
+                    "thesis.change_link_accepted", "thesis.change_occurred", "thesis.change_did_not_happen",
+                    "thesis.verdict_did_not_happen", "thesis.role_happened"):
+            assert translate(key, lang=lang) in html.unescape(page.text), (lang, key)
         assert translate("thesis.evidence_count", lang=lang, count=1) in page.text, lang
 
 
 def test_note_reader_changed_and_missing_states_render_in_every_language(tmp_path: Path) -> None:
     """The note reader's changed and missing notices resolve their locale keys in all six
     languages (proposal catalyst-resolution)."""
-    import html
-
     from fastapi.testclient import TestClient
     from web_support import DIM as WEB_DIM
     from web_support import FakeWebLLM, seed_web_db
@@ -442,3 +465,12 @@ def test_note_reader_changed_and_missing_states_render_in_every_language(tmp_pat
             text = html.unescape(page.text)
             assert f'data-note-state="{state}"' in text, (lang, file)
             assert translate(f"note_reader.disk_{state}", lang=lang) in text, (lang, file)
+            # The catalog's list marks the same note, and a correction names the way out.
+            listed = html.unescape(client.get("/catalog", params={"view": "all", "lang": lang}).text)
+            assert translate(f"catalog.note_{state}", lang=lang) in listed, (lang, file)
+        assert key_re.findall(client.get("/catalog", params={"view": "all", "lang": lang}).text) == [], lang
+        refused = client.post(
+            "/api/notes/relationship/delete", json={"file": "changed.md", "edge_id": "ed1"})
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["detail"] == translate("service_error.note_changed", lang=lang), lang
+        assert refused.json()["detail"] != translate("service_error.stale_source_note", lang=lang), lang

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -368,30 +370,9 @@ class ThemeCompanyRow:
 
 
 @dataclass(frozen=True)
-class CatalystRow:
-    """An event to watch on one thesis: by when, whether it supports or detracts from the thesis,
-    the expected outcome and why, and its two verdicts (`occurred`, `followed`), both `open` until
-    an accepted link or the window pass sets them. On the thesis page, `occurred_on` and
-    `followed_on` are the dates of the events that set them, `evidence_count` counts accepted links
-    once per underlying event, and `evidence` lists those links."""
-
-    id: str
-    event: str
-    by_date: str
-    polarity: str
-    outcome: str
-    reason: str
-    occurred: str
-    followed: str
-    occurred_on: str | None = None
-    followed_on: str | None = None
-    evidence_count: int = 0
-    evidence: tuple[EvidenceRow, ...] = ()
-
-
-@dataclass(frozen=True)
 class EvidenceRow:
-    """An accepted link on a catalyst: the event, its date, and the role it plays."""
+    """An accepted link on a driver or an outcome: the event, its date, and the role it plays. A
+    `repeat` reports an underlying event already counted."""
 
     event_id: str
     event_name: str
@@ -401,12 +382,51 @@ class EvidenceRow:
 
 
 @dataclass(frozen=True)
-class SuggestionRow:
-    """A pending link the worker suggested from news: an analyst accepts or rejects it."""
+class DriverRow:
+    """An event that makes one prediction's outcome more or less likely: by when, why, and whether it
+    occurred. On the thesis page, `occurred_on` is the date of the event that occurred, `evidence`
+    lists its accepted links, and `evidence_count` counts them once per underlying event."""
 
     id: str
-    catalyst_id: str
-    catalyst_event: str
+    event: str
+    by_date: str
+    effect: str
+    reason: str
+    verdict: str
+    occurred_on: str | None = None
+    evidence_count: int = 0
+    evidence: tuple[EvidenceRow, ...] = ()
+
+
+@dataclass(frozen=True)
+class PredictionRow:
+    """A dated outcome that tests one thesis: whether it supports or detracts from it, why, its
+    verdict, and its drivers. It is `awaiting_decision` while open past its date. On the thesis page,
+    `verdict_on` is the date of the event that set the verdict or of the analyst's decision, and the
+    evidence fields are as on `DriverRow`."""
+
+    id: str
+    outcome: str
+    by_date: str
+    polarity: str
+    reason: str
+    verdict: str
+    awaiting_decision: bool
+    drivers: tuple[DriverRow, ...]
+    verdict_on: str | None = None
+    evidence_count: int = 0
+    evidence: tuple[EvidenceRow, ...] = ()
+
+
+@dataclass(frozen=True)
+class SuggestionRow:
+    """A pending link the worker suggested from news to a driver, or to an outcome when `driver_id` is
+    None: an analyst accepts or rejects it. `target` is what that driver or outcome watches for."""
+
+    id: str
+    prediction_id: str
+    driver_id: str | None
+    target: str
     event_id: str
     event_name: str
     event_date: str | None
@@ -418,17 +438,19 @@ class SuggestionRow:
 
 @dataclass(frozen=True)
 class HistoryRow:
-    """One dated change on a thesis: a link accepted or rejected, a verdict set, or a status move."""
+    """One dated change on a thesis: a link accepted or rejected, a verdict set, or a status move.
+    `driver_id` is None when the row is about the outcome or the status."""
 
     at: str
-    catalyst_id: str | None
+    prediction_id: str | None
+    driver_id: str | None
     change: str
     detail: str
 
 
 @dataclass(frozen=True)
 class ThesisLinkRow:
-    """One thesis on a theme page: its company, that company's status, and its catalysts."""
+    """One thesis on a theme page: its company, that company's status, and its predictions."""
 
     id: str
     statement: str
@@ -436,7 +458,7 @@ class ThesisLinkRow:
     company: EntityHeader
     status: str
     reason: str
-    catalysts: tuple[CatalystRow, ...]
+    predictions: tuple[PredictionRow, ...]
 
 
 @dataclass(frozen=True)
@@ -463,7 +485,7 @@ class CompanyThesisRow:
     reason: str
     theme_id: str
     theme_name: str
-    catalysts: tuple[CatalystRow, ...]
+    predictions: tuple[PredictionRow, ...]
 
 
 @dataclass(frozen=True)
@@ -724,14 +746,20 @@ def _theme_company_rows(
     return out
 
 
-def _catalyst_rows(thesis: dict[str, Any]) -> tuple[CatalystRow, ...]:
+def _prediction_rows(thesis: dict[str, Any]) -> tuple[PredictionRow, ...]:
+    today = datetime.now(UTC).date().isoformat()
     return tuple(
-        CatalystRow(
-            id=str(c["id"]), event=str(c["event"]), by_date=str(c["by_date"]), polarity=str(c["polarity"]),
-            outcome=str(c["outcome"]), reason=str(c["reason"]), occurred=str(c["occurred"]),
-            followed=str(c["followed"]),
+        PredictionRow(
+            id=str(p["id"]), outcome=str(p["outcome"]), by_date=str(p["by_date"]), polarity=str(p["polarity"]),
+            reason=str(p["reason"]), verdict=str(p["verdict"]),
+            awaiting_decision=p["verdict"] == "open" and str(p["by_date"]) < today,
+            drivers=tuple(
+                DriverRow(id=str(d["id"]), event=str(d["event"]), by_date=str(d["by_date"]), effect=str(d["effect"]),
+                          reason=str(d["reason"]), verdict=str(d["verdict"]))
+                for d in p["drivers"]
+            ),
         )
-        for c in thesis["catalysts"]
+        for p in thesis["predictions"]
     )
 
 
@@ -766,7 +794,7 @@ def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
         ThesisLinkRow(
             id=str(t["id"]), statement=str(t["statement"]), company_id=str(t["company_id"]),
             company=companies[str(t["company_id"])], status=str(t["status"]), reason=str(t["reason"]),
-            catalysts=_catalyst_rows(t),
+            predictions=_prediction_rows(t),
         )
         for t in theses
     ]
@@ -783,7 +811,7 @@ def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisR
             reason=str(t["reason"]),
             theme_id=str(t["theme_id"]),
             theme_name=theme_names.get(str(t["theme_id"]), str(t["theme_id"])),
-            catalysts=_catalyst_rows(t),
+            predictions=_prediction_rows(t),
         )
         for t in theses
     ]
@@ -794,59 +822,82 @@ def _event_date(node: Any) -> str | None:
     return str(value) if value else None
 
 
+def _underlying(repeats: list[tuple[str, str]]) -> Callable[[str], str]:
+    """Map an event to one representative of all the events that report the same underlying one."""
+    parent: dict[str, str] = {}
+
+    def root(event_id: str) -> str:
+        while event_id in parent:
+            event_id = parent[event_id]
+        return event_id
+
+    for event_id, earlier in repeats:
+        a, b = root(event_id), root(earlier)
+        if a != b:
+            parent[a] = b
+    return root
+
+
 def _resolution(
     db: GraphStore, thesis: dict[str, Any],
-) -> tuple[list[CatalystRow], list[SuggestionRow], list[HistoryRow]]:
-    """The thesis's catalysts with their verdict dates and evidence, its pending suggestions, and its history."""
+) -> tuple[list[PredictionRow], list[SuggestionRow], list[HistoryRow]]:
+    """The thesis's predictions and drivers with their verdict dates and evidence, its pending
+    suggestions, and its history."""
     links = db.claims.thesis_links(str(thesis["id"]))
+    verdict_events = {str(row["event_id"]) for p in thesis["predictions"] for row in (p, *p["drivers"]) if row["event_id"]}
     event_ids = {str(link["event_id"]) for link in links} | {
         str(link["same_as_event_id"]) for link in links if link["same_as_event_id"]
-    } | {str(c["event_id"]) for c in thesis["catalysts"] if c["event_id"]}
+    } | verdict_events
     events = {node.id: node for node in db.get_nodes(sorted(event_ids))}
+    underlying = _underlying(db.claims.event_repeats())
 
     def name(event_id: str) -> str:
         node = events.get(event_id)
         return node.name if node is not None else event_id
 
-    catalysts = []
-    for row, catalyst in zip(_catalyst_rows(thesis), thesis["catalysts"], strict=True):
-        accepted = [link for link in links if link["catalyst_id"] == row.id and link["state"] == "accepted"]
+    def day(event_id: Any) -> str | None:
+        return _event_date(events.get(str(event_id))) if event_id else None
+
+    def evidence(key: str, target_id: str) -> dict[str, Any]:
         counted: set[str] = set()
-        evidence = []
-        for link in accepted:
-            event_id, same_as = str(link["event_id"]), link["same_as_event_id"]
-            repeat = bool(same_as) and str(same_as) in counted
-            if not repeat:
-                counted.add(event_id)
-            evidence.append(EvidenceRow(event_id=event_id, event_name=name(event_id),
-                                        event_date=_event_date(events.get(event_id)), role=str(link["role"]),
-                                        repeat=repeat))
-        outcome = next((link for link in accepted if link["role"] == row.followed), None)
-        catalysts.append(replace(
-            row,
-            occurred_on=_event_date(events.get(str(catalyst["event_id"]))) if catalyst["event_id"] else None,
-            followed_on=_event_date(events.get(str(outcome["event_id"]))) if outcome else None,
-            evidence_count=len(counted),
-            evidence=tuple(evidence),
+        rows = []
+        for link in links:
+            if link[key] != target_id or link["state"] != "accepted":
+                continue
+            event_id = str(link["event_id"])
+            rows.append(EvidenceRow(event_id=event_id, event_name=name(event_id), event_date=day(event_id),
+                                    role=str(link["role"]), repeat=underlying(event_id) in counted))
+            counted.add(underlying(event_id))
+        return {"evidence": tuple(rows), "evidence_count": len(counted)}
+
+    predictions = []
+    for row, prediction in zip(_prediction_rows(thesis), thesis["predictions"], strict=True):
+        drivers = tuple(
+            replace(driver, occurred_on=day(stored["event_id"]), **evidence("driver_id", driver.id))
+            for driver, stored in zip(row.drivers, prediction["drivers"], strict=True)
+        )
+        predictions.append(replace(
+            row, drivers=drivers, verdict_on=prediction["decided_on"] or day(prediction["event_id"]),
+            **evidence("prediction_id", row.id),
         ))
-    watched = {str(c["id"]): str(c["event"]) for c in thesis["catalysts"]}
+    watched = {row.id: row.outcome for row in predictions} | {d.id: d.event for row in predictions for d in row.drivers}
     suggestions = [
         SuggestionRow(
-            id=str(link["id"]), catalyst_id=str(link["catalyst_id"]), catalyst_event=watched[str(link["catalyst_id"])],
-            event_id=str(link["event_id"]), event_name=name(str(link["event_id"])),
-            event_date=_event_date(events.get(str(link["event_id"]))), role=str(link["role"]),
-            reason=str(link["reason"]),
+            id=str(link["id"]), prediction_id=str(link["of_prediction_id"]), driver_id=link["driver_id"],
+            target=watched[str(link["driver_id"] or link["prediction_id"])],
+            event_id=str(link["event_id"]), event_name=name(str(link["event_id"])), event_date=day(link["event_id"]),
+            role=str(link["role"]), reason=str(link["reason"]),
             same_as_event_id=str(link["same_as_event_id"]) if link["same_as_event_id"] else None,
             same_as_name=name(str(link["same_as_event_id"])) if link["same_as_event_id"] else None,
         )
         for link in links if link["state"] == "suggested"
     ]
     history = [
-        HistoryRow(at=str(h["at"]), catalyst_id=str(h["catalyst_id"]) if h["catalyst_id"] else None,
+        HistoryRow(at=str(h["at"]), prediction_id=h["prediction_id"], driver_id=h["driver_id"],
                    change=str(h["change"]), detail=str(h["detail"]))
         for h in db.claims.thesis_history(str(thesis["id"]))
     ]
-    return catalysts, suggestions, history
+    return predictions, suggestions, history
 
 
 def build_thesis_context(
@@ -855,7 +906,7 @@ def build_thesis_context(
     *,
     lang: str = DEFAULT_LANGUAGE,
 ) -> dict[str, Any]:
-    """Prepare a thesis page: the thesis, its one company and status, and its catalysts.
+    """Prepare a thesis page: the thesis, its one company and status, and its predictions.
 
     Raises KeyError when the thesis does not exist."""
     thesis = db.claims.get_thesis(thesis_id)
@@ -865,14 +916,14 @@ def build_thesis_context(
     theme_name = theme.name if theme is not None else str(thesis["theme_id"])
     company_id = str(thesis["company_id"])
     company = _company_headers(db, [company_id])[company_id]
-    catalysts, suggestions, history = _resolution(db, thesis)
+    predictions, suggestions, history = _resolution(db, thesis)
     return {
         "thesis": ThesisHeader(
             id=str(thesis["id"]), statement=str(thesis["statement"]),
             theme_id=str(thesis["theme_id"]), theme_name=theme_name,
             company_id=company_id, company=company, status=str(thesis["status"]), reason=str(thesis["reason"]),
         ),
-        "catalysts": catalysts,
+        "predictions": predictions,
         "suggestions": suggestions,
         "history": history,
         "page_context": translate(

@@ -37,7 +37,7 @@ BACKOFF_SECONDS = 60
 class JobKind:
     """How one job kind is queued: its claim `priority` (lower runs first) and who may `submit` it:
     `correction` (the note reader and Ontology page), `operator` (CLI and registry actions),
-    `process` (note extraction), `claim` (thesis and catalyst writes from the claim forms), `worker` (queued
+    `process` (note extraction), `claim` (thesis, prediction and driver writes from the claim forms), `worker` (queued
     only by the worker itself), or `retired` (no longer submitted; already-queued jobs still run)."""
 
     priority: int
@@ -56,15 +56,16 @@ JOB_KINDS: dict[str, JobKind] = {
     **{kind: JobKind(10, "operator") for kind in (
         "ingest", "reembed", "repair", "registry.publish", "registry.apply", "registry.apply.preview",
     )},
-    # Claim graph writes: the team's per-company theses and their catalysts, outside the ontology.
+    # Claim graph writes: the team's per-company theses, predictions and drivers, outside the ontology.
     **{kind: JobKind(0, "claim") for kind in (
         "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
-        "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
-        "claim.link.accept", "claim.link.reject",
+        "claim.prediction.add", "claim.prediction.edit", "claim.prediction.remove",
+        "claim.driver.add", "claim.driver.edit", "claim.driver.remove",
+        "claim.outcome.decide", "claim.link.accept", "claim.link.reject",
     )},
     PROCESS_KIND: JobKind(20, "process"),
-    # Queued by the worker: link suggestions for a processed note's events, and closing catalysts
-    # whose window passed. Both write only `claim_*` rows.
+    # Queued by the worker: link suggestions for a processed note's events, and closing drivers
+    # whose date passed. Both write only `claim_*` rows.
     SUGGEST_KIND: JobKind(20, "worker"),
     WINDOW_KIND: JobKind(0, "worker"),
 }
@@ -124,9 +125,11 @@ def _recorded_status(job: Job, spooled: list[Submission]) -> dict[str, Any]:
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 THESIS_STATUSES = ("candidate", "in", "out")
-CATALYST_FIELDS = ("event", "by_date", "polarity", "outcome", "reason")
-POLARITIES = ("support", "detract")
-VERDICTS = ("occurred", "followed")
+PREDICTION_FIELDS = ("outcome", "by_date", "polarity", "reason")
+DRIVER_FIELDS = ("event", "by_date", "effect", "reason")
+# Fields that take one of two values.
+_CHOICES = {"polarity": ("support", "detract"), "effect": ("more_likely", "less_likely")}
+OUTCOME_VERDICTS = ("happened", "did_not_happen")
 
 
 def _invalid(message: str) -> ServiceError:
@@ -173,25 +176,26 @@ def _company_ids(params: dict[str, Any]) -> list[str]:
     return ids
 
 
-def _catalyst_fields(params: dict[str, Any], *, whole: bool) -> dict[str, str]:
-    """The catalyst fields present in `params` (all of them when `whole`), cleaned. A claim write
-    never grades a catalyst: `occurred` and `followed` may only be given as `open`."""
-    for key in VERDICTS:
-        if key in params and params[key] != "open":
-            raise _invalid(f"{key} starts open; a claim write can't set it.")
-    cleaned = {
-        key: _claim_text(params, key, required=True) for key in CATALYST_FIELDS if whole or key in params
-    }
+def _claim_fields(params: dict[str, Any], keys: tuple[str, ...], *, whole: bool) -> dict[str, str]:
+    """The prediction or driver fields present in `params` (all of `keys` when `whole`), cleaned. An
+    add or edit never grades: `verdict` may only be given as `open`."""
+    if params.get("verdict", "open") != "open":
+        raise _invalid("verdict starts open; an add or edit can't set it.")
+    cleaned = {key: _claim_text(params, key, required=True) for key in keys if whole or key in params}
     if "by_date" in cleaned:
         cleaned["by_date"] = claim_date(cleaned["by_date"])
-    if "polarity" in cleaned and cleaned["polarity"] not in POLARITIES:
-        raise _invalid("polarity must be support or detract.")
+    for key, choices in _CHOICES.items():
+        if key in cleaned and cleaned[key] not in choices:
+            raise _invalid(f"{key} must be {' or '.join(choices)}.")
+    if not cleaned:
+        raise _invalid("Nothing to change.")
     return cleaned
 
 
 def check_claim(kind: str, params: dict[str, Any]) -> dict[str, Any]:
     """Validate a claim write's shape and return the payload to queue. The worker checks that the
-    referenced theme, company, thesis, or catalyst exists, and rechecks a thesis edit as a whole."""
+    referenced theme, company, thesis, prediction, or driver exists, rechecks a thesis edit as a
+    whole, and refuses a decision whose date has not passed."""
     if kind == "claim.thesis.add":
         status = _claim_text(params, "status") or "candidate"
         reason = _claim_text(params, "reason")
@@ -212,18 +216,31 @@ def check_claim(kind: str, params: dict[str, Any]) -> dict[str, Any]:
         return {"thesis_id": _claim_text(params, "thesis_id", required=True), **changes}
     if kind == "claim.thesis.remove":
         return {"thesis_id": _claim_text(params, "thesis_id", required=True)}
-    if kind == "claim.catalyst.add":
+    if kind == "claim.prediction.add":
         return {"thesis_id": _claim_text(params, "thesis_id", required=True),
-                **_catalyst_fields(params, whole=True)}
-    if kind == "claim.catalyst.edit":
+                **_claim_fields(params, PREDICTION_FIELDS, whole=True)}
+    if kind == "claim.prediction.edit":
         if "thesis_id" in params:
-            raise _invalid("A catalyst can't move to another thesis; remove it and add a new one.")
-        changes = _catalyst_fields(params, whole=False)
-        if not changes:
-            raise _invalid("Nothing to change.")
-        return {"catalyst_id": _claim_text(params, "catalyst_id", required=True), **changes}
-    if kind == "claim.catalyst.remove":
-        return {"catalyst_id": _claim_text(params, "catalyst_id", required=True)}
+            raise _invalid("A prediction can't move to another thesis; remove it and add a new one.")
+        return {"prediction_id": _claim_text(params, "prediction_id", required=True),
+                **_claim_fields(params, PREDICTION_FIELDS, whole=False)}
+    if kind == "claim.prediction.remove":
+        return {"prediction_id": _claim_text(params, "prediction_id", required=True)}
+    if kind == "claim.driver.add":
+        return {"prediction_id": _claim_text(params, "prediction_id", required=True),
+                **_claim_fields(params, DRIVER_FIELDS, whole=True)}
+    if kind == "claim.driver.edit":
+        if "prediction_id" in params:
+            raise _invalid("A driver can't move to another prediction; remove it and add a new one.")
+        return {"driver_id": _claim_text(params, "driver_id", required=True),
+                **_claim_fields(params, DRIVER_FIELDS, whole=False)}
+    if kind == "claim.driver.remove":
+        return {"driver_id": _claim_text(params, "driver_id", required=True)}
+    if kind == "claim.outcome.decide":
+        if params.get("verdict") not in OUTCOME_VERDICTS:
+            raise _invalid(f"verdict must be {' or '.join(OUTCOME_VERDICTS)}.")
+        return {"prediction_id": _claim_text(params, "prediction_id", required=True), "verdict": params["verdict"],
+                "reason": _claim_text(params, "reason", required=True)}
     if kind in ("claim.link.accept", "claim.link.reject"):
         return {"link_id": _claim_text(params, "link_id", required=True)}
     raise _invalid(f"Unknown claim write: {kind}")
@@ -287,7 +304,8 @@ class ProcessingService:
         )
 
     def submit_claim(self, kind: str, params: dict[str, Any]) -> JobRef:
-        """Queue a claim graph write; the result carries `thesis_ids`, `thesis_id`, or `catalyst_id`."""
+        """Queue a claim graph write; the result carries the IDs of what it wrote (`thesis_ids`,
+        `thesis_id`, `prediction_id`, `driver_id` or `link_id`)."""
         if not _declared(kind, "claim"):
             raise ServiceError("invalid", f"Unknown claim write: {kind}")
         return self._submit(f"job_{uuid.uuid4().hex}", kind, "", "", check_claim(kind, params))

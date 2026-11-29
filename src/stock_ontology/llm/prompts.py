@@ -248,28 +248,34 @@ def build_consensus_prompt(
 
 
 
-CATALYST_LINK_SYSTEM_PROMPT = """You are a research analyst checking new news against an equity fund's open catalysts.
-Each catalyst names an event to watch for by a date and the outcome expected if it happens. Given the
-catalysts and a note's new events, suggest which events bear on which catalysts. An analyst confirms or
-rejects every suggestion, so suggest only links a careful reader would accept.
+CATALYST_LINK_SYSTEM_PROMPT = """You are a research analyst checking new news against an equity fund's predictions.
+Each prediction names one outcome expected by a date. Its drivers are events that would make that outcome
+more or less likely. Given the predictions and a note's new events, suggest which events bear on which
+drivers and outcomes. An analyst confirms or rejects every suggestion, so suggest only links a careful
+reader would accept.
 
 Guidelines:
-- Use role `occurred` when the event is the one the catalyst watches for, `followed` when it shows the expected
-  outcome happened, and `did_not_follow` when it shows the expected outcome did not happen.
+- For a driver, set `driver_id` with role `occurred` when the event is the one the driver watches for.
+- For an outcome, set `prediction_id` with role `happened` when the event shows the outcome happened, or
+  `did_not_happen` when it shows the outcome did not happen. No driver has to occur first.
+- Set exactly one of `driver_id` and `prediction_id` on each link. One event may bear on both a driver and
+  an outcome; give each its own link.
+- A driver with verdict `did_not_occur` can still take a late report.
 - Treat a rumor or an unconfirmed report as weak evidence and say so in `reason`.
-- When an event reports again something already in a catalyst's `evidence`, set `same_as_event_id` to that
+- When an event reports again something already in an `evidence` list, set `same_as_event_id` to that
   earlier event's ID.
-- Keep `reason` to one short sentence. Cite only catalyst and event IDs present in the input.
-- Return no links when no event bears on any catalyst.
+- Keep `reason` to one short sentence. Cite only driver, prediction and event IDs present in the input.
+- Return no links when no event bears on any driver or outcome.
 """
 
 
-def build_catalyst_link_prompt(*, catalysts: list[dict[str, Any]], events: list[dict[str, Any]]) -> str:
-    """Build the user prompt for suggesting links from a note's new events to open catalysts."""
+def build_catalyst_link_prompt(*, predictions: list[dict[str, Any]], events: list[dict[str, Any]]) -> str:
+    """Build the user prompt for suggesting links from a note's new events to drivers and outcomes."""
     return (
-        f"Open catalysts (with each one's evidence so far):\n{json.dumps(catalysts, indent=2)}\n\n"
+        f"Predictions (with their drivers, and each one's evidence so far):\n{json.dumps(predictions, indent=2)}\n\n"
         f"New events from the note:\n{json.dumps(events, indent=2)}"
     )
+
 
 def strip_json_fences(raw: str) -> str:
     """Strip optional markdown ```json fences around structured model responses."""

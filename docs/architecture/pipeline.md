@@ -17,26 +17,26 @@ records entity membership with the note's edges and content hash. Reader
 corrections are jobs too: they validate and update that note's membership or
 edges through ingestion, then refresh affected consensus.
 
-An ingested note is final. Once its first processing completes
-(`entities_recorded`), it is never re-extracted or removed, because catalysts
-and their suggested links point at its event nodes. When its file changes,
-`process_note` and `run` keep its facts and record
+An ingested note is final. Its log entry is written in the transaction that
+writes its rows, so an entry means a completed extraction, and an unfinished
+one leaves none. A note with an entry is never re-extracted or removed, because
+drivers, outcomes and their suggested links point at its event nodes. When its
+file changes, `process_note` and `run` keep its facts and record
 `ingestion_log.disk_state = 'changed'` with the file's size and mtime. When
 its file is gone, `run` keeps its facts and log entry and records `missing`.
 `services.notes.has_changes` stops reporting either, so scans don't loop, and
 `repair` never treats their artifacts as orphans. A correction on a changed
-note refuses with `NoteChangedError`, and the note reader says to save the
-change as a new note. A note whose extraction never completed is re-read and
-extracted as before.
+note refuses with `NoteChangedError` (or, reviewed before queueing,
+`service_error.note_changed`), which says to save the change as a new note.
 
 Every transaction that changes evidence advances the affected companies'
 `consensus_refresh` revisions in the same transaction (`_evidence_changed`),
 so a rollback queues none, and calls `commit_check` with those revisions. The
 worker sets `commit_check` to refuse a lost or expired job claim.
 
-`IngestionPipeline.run(force=False, rebuild_consensus=False)` does this. `force`
-also re-reads notes not fully ingested; a fully ingested note is final under
-`force` too.
+`IngestionPipeline.run(force=False, rebuild_consensus=False)` does this. A note
+with a log entry is final under `force` too, so `force` reads no more than a
+plain run.
 
 1. Scan `ONTOLOGY_DATA_DIR` recursively for `.md` and `.txt` files
    (`SUPPORTED_EXTENSIONS`, defined in `config.py`), skipping hidden paths.
@@ -44,10 +44,9 @@ also re-reads notes not fully ingested; a fully ingested note is final under
    skipped without being read. The rest are read and hashed. A moved file
    whose hash uniquely matches a vanished one is relinked to its new path
    (`relink_document`) instead of re-extracted, and is `current` again. A
-   removed or changed note that was fully ingested keeps its rows and is
-   recorded `missing` or `changed` (`files_missing`, `files_changed`); only a
-   removed note never fully ingested has its rows deleted (`files_deleted`).
-3. For each new note, or one never fully ingested, run three ordered extractions through
+   removed or changed note keeps its rows and is
+   recorded `missing` or `changed` (`files_missing`, `files_changed`).
+3. For each new note, run three ordered extractions through
    `LLMClient.extract_stage`, each with a catalog of existing nodes. The catalog
    lists nodes named in the note first (`find_nodes_mentioned_in`), then
    recent ones.

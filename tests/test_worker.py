@@ -420,8 +420,9 @@ _DECLARED_KINDS = {
     )},
     **{kind: (0, "claim") for kind in (
         "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
-        "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
-        "claim.link.accept", "claim.link.reject",
+        "claim.prediction.add", "claim.prediction.edit", "claim.prediction.remove",
+        "claim.driver.add", "claim.driver.edit", "claim.driver.remove",
+        "claim.outcome.decide", "claim.link.accept", "claim.link.reject",
     )},
     "process": (20, "process"),
     "catalyst.suggest": (20, "worker"),
@@ -1158,7 +1159,7 @@ def test_corrupt_spool_submission_is_moved_aside_so_the_idle_loop_stays_idle(
 
 
 # ---------------------------------------------------------------------------
-# Claim jobs (proposal theme-catalysts-phase-1): refusals for missing references
+# Claim jobs (proposals theme-catalysts-phase-1, catalyst-resolution)
 # ---------------------------------------------------------------------------
 
 
@@ -1180,11 +1181,15 @@ def _claim_job(settings: Settings, kind: str, params: dict[str, Any]) -> dict[st
     return ProcessingService(settings).get_status(ref.job_id)
 
 
-def test_claim_jobs_refuse_a_missing_theme_company_thesis_or_catalyst(tmp_path: Path) -> None:
+_PREDICTION = {"outcome": "O", "by_date": "2027-06-30", "polarity": "support", "reason": "R"}
+_DRIVER = {"event": "E", "by_date": "2027-03-31", "effect": "more_likely", "reason": "R"}
+
+
+def test_claim_jobs_refuse_a_missing_theme_company_thesis_prediction_or_driver(tmp_path: Path) -> None:
     from stock_ontology.services import job_priority
 
     settings = _claim_settings(tmp_path)
-    assert job_priority("claim.catalyst.add") == job_priority("note.relink") == 0
+    assert job_priority("claim.prediction.add") == job_priority("claim.driver.add") == job_priority("note.relink") == 0
 
     def refused(kind: str, params: dict[str, Any]) -> str:
         status = _claim_job(settings, kind, params)
@@ -1199,13 +1204,250 @@ def test_claim_jobs_refuse_a_missing_theme_company_thesis_or_catalyst(tmp_path: 
     assert refused("claim.thesis.add", thesis(company_ids=["ent_missing"])) == "invalid"
     assert refused("claim.thesis.add", thesis(company_ids=["ent_kenji"])) == "invalid", "a person is not a company"
     (thesis_id,) = _claim_job(settings, "claim.thesis.add", thesis())["result"]["thesis_ids"]
-    catalyst = {"event": "E", "by_date": "2027-06-30", "polarity": "support", "outcome": "O", "reason": "R"}
-    assert refused("claim.catalyst.add", {"thesis_id": "ths_missing", **catalyst}) == "invalid"
+    assert refused("claim.prediction.add", {"thesis_id": "ths_missing", **_PREDICTION}) == "invalid"
+    assert refused("claim.driver.add", {"prediction_id": "prd_missing", **_DRIVER}) == "invalid"
     assert refused("claim.thesis.edit", {"thesis_id": "ths_missing", "statement": "S"}) == "not_found"
     assert refused("claim.thesis.remove", {"thesis_id": "ths_missing"}) == "not_found"
-    assert refused("claim.catalyst.edit", {"catalyst_id": "cat_missing", "reason": "R"}) == "not_found"
-    assert refused("claim.catalyst.remove", {"catalyst_id": "cat_missing"}) == "not_found"
-    assert _claim_job(settings, "claim.catalyst.add", {"thesis_id": thesis_id, **catalyst})["state"] == "succeeded"
+    assert refused("claim.prediction.edit", {"prediction_id": "prd_missing", "reason": "R"}) == "not_found"
+    assert refused("claim.prediction.remove", {"prediction_id": "prd_missing"}) == "not_found"
+    assert refused("claim.driver.edit", {"driver_id": "drv_missing", "reason": "R"}) == "not_found"
+    assert refused("claim.driver.remove", {"driver_id": "drv_missing"}) == "not_found"
+    assert refused("claim.outcome.decide", {
+        "prediction_id": "prd_missing", "verdict": "happened", "reason": "R"}) == "not_found"
+    added = _claim_job(settings, "claim.prediction.add", {"thesis_id": thesis_id, **_PREDICTION})
+    assert added["state"] == "succeeded"
+    assert _claim_job(settings, "claim.driver.add", {
+        "prediction_id": added["result"]["prediction_id"], **_DRIVER})["state"] == "succeeded"
+
+
+@pytest.mark.parametrize(("kind", "params", "because"), [
+    ("claim.prediction.add", {"thesis_id": "t", **_PREDICTION, "outcome": "  "}, "outcome is required"),
+    ("claim.prediction.add", {"thesis_id": "t", **_PREDICTION, "reason": ""}, "reason is required"),
+    ("claim.prediction.add", {"thesis_id": "", **_PREDICTION}, "thesis_id is required"),
+    ("claim.prediction.add", {"thesis_id": "t", **_PREDICTION, "polarity": "more_likely"}, "support or detract"),
+    ("claim.prediction.add", {"thesis_id": "t", **_PREDICTION, "by_date": "2027-02-30"}, "real date"),
+    ("claim.prediction.add", {"thesis_id": "t", **_PREDICTION, "verdict": "happened"}, "can't set"),
+    ("claim.prediction.edit", {"prediction_id": "p", "verdict": "did_not_happen", "reason": "R"}, "can't set"),
+    ("claim.prediction.edit", {"prediction_id": "p", "thesis_id": "t", "reason": "R"}, "another thesis"),
+    ("claim.prediction.edit", {"prediction_id": "p"}, "Nothing to change"),
+    ("claim.driver.add", {"prediction_id": "p", **_DRIVER, "event": ""}, "event is required"),
+    ("claim.driver.add", {"prediction_id": "p", **_DRIVER, "effect": "support"}, "more_likely or less_likely"),
+    ("claim.driver.add", {"prediction_id": "p", **_DRIVER, "by_date": "soon"}, "YYYY-MM-DD"),
+    ("claim.driver.add", {"prediction_id": "p", **_DRIVER, "verdict": "occurred"}, "can't set"),
+    ("claim.driver.edit", {"driver_id": "d", "verdict": "did_not_occur"}, "can't set"),
+    ("claim.driver.edit", {"driver_id": "d", "prediction_id": "p", "reason": "R"}, "another prediction"),
+    ("claim.driver.edit", {"driver_id": "d"}, "Nothing to change"),
+    ("claim.outcome.decide", {"prediction_id": "p", "verdict": "open", "reason": "R"}, "happened or did_not_happen"),
+    ("claim.outcome.decide", {"prediction_id": "p", "verdict": "happened"}, "reason is required"),
+    ("claim.catalyst.add", {"thesis_id": "t"}, "Unknown claim write"),
+])
+def test_prediction_driver_and_decision_writes_are_checked_at_submission(
+    tmp_path: Path, kind: str, params: dict[str, Any], because: str
+) -> None:
+    from stock_ontology.services import ProcessingService, ServiceError
+
+    with pytest.raises(ServiceError, match=because) as refused:
+        ProcessingService(_claim_settings(tmp_path)).submit_claim(kind, params)
+    assert refused.value.code == "invalid"
+
+
+class _Desk:
+    """A thesis on NVIDIA with one prediction and one driver, a fixed-clock worker, and a scripted LLM.
+
+    `thm_power`, `ent_nvda` and the event `evt_q3` (ABOUT `ent_nvda`) come from `seed_web_db`."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        from stock_ontology.services import ProcessingService
+
+        self.settings = _claim_settings(tmp_path)
+        self.jobs = ProcessingService(self.settings)
+        self.clock = _Clock()
+        self.links: list[dict[str, Any]] = []
+        self.offered: list[dict[str, Any]] = []
+        (self.thesis,) = self.claim("claim.thesis.add", {
+            "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S"})["thesis_ids"]
+        self.prediction = self.add_prediction(self.thesis)
+        self.driver = self.claim("claim.driver.add", {"prediction_id": self.prediction, **_DRIVER})["driver_id"]
+
+    def suggest_catalyst_links(self, *, predictions: list[Any], events: list[Any], **_: Any) -> Any:
+        from stock_ontology.models import CatalystLinkSuggestions
+
+        self.offered = predictions
+        return CatalystLinkSuggestions.model_validate({"links": self.links})
+
+    def worker(self) -> Any:
+        from stock_ontology.worker import Worker
+
+        return Worker(self.settings, llm_factory=lambda _s: self, clock=self.clock)
+
+    def status(self, kind: str, params: dict[str, Any]) -> dict[str, Any]:
+        ref = self.jobs.submit_claim(kind, params)
+        self.worker().run_once(scan=False)
+        return self.jobs.get_status(ref.job_id)
+
+    def claim(self, kind: str, params: dict[str, Any]) -> dict[str, Any]:
+        status = self.status(kind, params)
+        assert status["state"] == "succeeded", status
+        return status["result"]
+
+    def add_prediction(self, thesis_id: str, **params: Any) -> str:
+        return str(self.claim("claim.prediction.add", {"thesis_id": thesis_id, **_PREDICTION, **params})["prediction_id"])
+
+    def event(self, event_id: str, day: str | None = "2026-01-05", about: str = "ent_nvda") -> None:
+        from stock_ontology.models import Edge, Node
+
+        facets = {"event_type": "news", **({"event_date": day} if day else {})}
+        with self.write() as db:
+            db.upsert_node(Node(id=event_id, node_type="event", name=event_id, summary="s", facets=facets))
+            db.upsert_edge(Edge(id=f"edge_{event_id}", from_id=event_id, to_id=about, relation="ABOUT", facets={"basis": "extracted"},
+                                source_doc_id=None, created_at=self.clock()))
+
+    def write(self) -> OntologyDB:
+        return OntologyDB(self.settings.db_path, embedding_dim=self.settings.embedding_dim)
+
+    def read(self) -> OntologyDB:
+        return OntologyDB(self.settings.db_path, embedding_dim=self.settings.embedding_dim, read_only=True)
+
+    def suggest(self, *links: dict[str, Any], events: tuple[str, ...] = ("evt_q3",)) -> list[dict[str, Any]]:
+        """Run one suggestion job whose LLM answers `links`; returns the stored links."""
+        from stock_ontology.services.processing import job_priority
+
+        self.links = [{"event_id": events[0], "reason": "It matches.", **link} for link in links]
+        now = self.clock()
+        with self.write() as db:
+            count = db.conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+            db.jobs.insert(job_id=f"job_suggest_{count}", kind="catalyst.suggest", target="", revision="",
+                           priority=job_priority("catalyst.suggest"), payload={"event_ids": list(events)},
+                           created_at=now.isoformat(), now=now)
+        self.worker().run_once(scan=False)
+        with self.read() as db:
+            job = db.jobs.get(f"job_suggest_{count}")
+            assert job is not None and job.state == "succeeded", job
+            return db.claims.thesis_links(self.thesis)
+
+    def accept(self, **link: Any) -> dict[str, Any]:
+        """Suggest one link and accept it; returns the claim job's status."""
+        event_id = link.get("event_id", "evt_q3")
+        stored = self.suggest(link, events=(event_id,))
+        (link_id,) = [s["id"] for s in stored if s["event_id"] == event_id and s["state"] == "suggested"]
+        return self.status("claim.link.accept", {"link_id": link_id})
+
+    def rows(self) -> tuple[dict[str, Any], dict[str, Any], str]:
+        with self.read() as db:
+            thesis = db.claims.get_thesis(self.thesis)
+            return db.claims.get_prediction(self.prediction), db.claims.get_driver(self.driver), thesis["status"]
+
+
+def test_suggested_links_the_model_should_not_have_made_are_dropped(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    (other,) = desk.claim("claim.thesis.add", {
+        "theme_id": "thm_power", "company_ids": ["ent_tsmc"], "statement": "S"})["thesis_ids"]
+    others = desk.add_prediction(other)
+    others_driver = desk.claim("claim.driver.add", {"prediction_id": others, **_DRIVER})["driver_id"]
+    desk.event("evt_tsmc", about="ent_tsmc")
+    desk.event("evt_new")
+    stored = desk.suggest(
+        {"driver_id": others_driver, "role": "occurred"},  # another company's driver
+        {"prediction_id": others, "role": "happened"},  # another company's outcome
+        {"driver_id": desk.driver, "role": "happened"},  # an outcome's role on a driver
+        {"prediction_id": desk.prediction, "role": "occurred"},  # a driver's role on an outcome
+        {"driver_id": desk.driver, "prediction_id": desk.prediction, "role": "occurred"},  # two targets
+        {"role": "occurred"},  # no target
+        {"driver_id": "drv_made_up", "role": "occurred"},
+        {"driver_id": desk.driver, "role": "occurred", "event_id": "evt_made_up"},
+        {"driver_id": desk.driver, "role": "occurred", "event_id": "evt_tsmc"},  # about another company
+        {"driver_id": desk.driver, "role": "occurred", "same_as_event_id": "evt_made_up"},
+        {"prediction_id": desk.prediction, "role": "did_not_happen", "same_as_event_id": "evt_q3"},  # its own event
+        {"prediction_id": desk.prediction, "role": "happened", "same_as_event_id": "evt_new"},
+        events=("evt_q3",),
+    )
+    assert {(s["driver_id"], s["prediction_id"], s["role"], s["same_as_event_id"]) for s in stored} == {
+        (desk.driver, None, "occurred", None), (None, desk.prediction, "did_not_happen", None),
+        (None, desk.prediction, "happened", "evt_new"),
+    }
+    assert len(stored) == 3
+    with desk.read() as db:
+        assert db.claims.thesis_links(other) == []
+    # What the model saw: this company's prediction with its driver, and each one's own evidence so far.
+    assert [(p["id"], p["evidence"], [(d["id"], d["evidence"]) for d in p["drivers"]]) for p in desk.offered] == [
+        (desk.prediction, [], [(desk.driver, [])])]
+    desk.suggest(events=("evt_new",))
+    (offered,) = desk.offered
+    assert {e["role"] for e in offered["evidence"]} == {"happened", "did_not_happen"}
+    assert [e["role"] for e in offered["drivers"][0]["evidence"]] == ["occurred"]
+
+
+def test_the_first_outcome_verdict_stands_and_more_evidence_only_counts(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    for event_id in ("evt_a", "evt_b"):
+        desk.event(event_id)
+    assert desk.accept(event_id="evt_a", prediction_id=desk.prediction, role="did_not_happen")["state"] == "succeeded"
+    assert desk.accept(event_id="evt_b", prediction_id=desk.prediction, role="happened")["state"] == "succeeded"
+    prediction, _driver, status = desk.rows()
+    assert (prediction["verdict"], prediction["event_id"], status) == ("did_not_happen", "evt_a", "candidate")
+    with desk.read() as db:
+        assert [h["change"] for h in db.claims.thesis_history(desk.thesis)] == [
+            "link_accepted", "did_not_happen", "link_accepted"]
+    # A decision can't change it either, once its date has passed.
+    desk.claim("claim.prediction.edit", {"prediction_id": desk.prediction, "by_date": "2020-01-01"})
+    decided = desk.status("claim.outcome.decide", {
+        "prediction_id": desk.prediction, "verdict": "happened", "reason": "R"})
+    assert (decided["state"], decided["error_code"]) == ("failed", "invalid")
+    assert "already" in decided["error"]
+    assert desk.rows()[0]["verdict"] == "did_not_happen"
+
+
+def test_an_outcome_that_happened_moves_the_thesis_once_and_a_link_is_judged_once(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    desk.claim("claim.thesis.edit", {"thesis_id": desk.thesis, "status": "in", "reason": "Already in."})
+    desk.event("evt_a")
+    desk.accept(event_id="evt_a", prediction_id=desk.prediction, role="happened")
+    with desk.read() as db:
+        thesis = db.claims.get_thesis(desk.thesis)
+        assert (thesis["status"], thesis["reason"]) == ("in", "Already in."), "already there: no move, reason kept"
+        assert [h["change"] for h in db.claims.thesis_history(desk.thesis)] == ["link_accepted", "happened"]
+        (link,) = db.claims.thesis_links(desk.thesis)
+    again = desk.status("claim.link.reject", {"link_id": link["id"]})
+    assert (again["state"], again["error_code"]) == ("failed", "invalid")
+
+
+@pytest.mark.parametrize("day", ["2099-01-01", None], ids=["dated-after-the-by-date", "undated"])
+def test_an_accepted_late_link_reopens_a_closed_driver_whatever_the_events_date(tmp_path: Path, day: str | None) -> None:
+    desk = _Desk(tmp_path)
+    desk.clock.now = datetime(2027, 4, 1, 9, 0, tzinfo=UTC)
+    desk.worker().run_once()
+    assert desk.rows()[1]["verdict"] == "did_not_occur"
+    desk.event("evt_late", day)
+    assert desk.accept(event_id="evt_late", driver_id=desk.driver, role="occurred")["state"] == "succeeded"
+    _prediction, driver, status = desk.rows()
+    assert (driver["verdict"], driver["event_id"], status) == ("occurred", "evt_late", "candidate")
+    # A second report leaves the first event as the one that set it.
+    desk.event("evt_later")
+    desk.accept(event_id="evt_later", driver_id=desk.driver, role="occurred")
+    assert desk.rows()[1]["event_id"] == "evt_late"
+
+
+def test_the_by_date_itself_is_inside_the_window_for_drivers_and_decisions(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    decide = {"prediction_id": desk.prediction, "verdict": "happened", "reason": "Orders booked."}
+    desk.clock.now = datetime(2027, 3, 31, 23, 59, tzinfo=UTC)
+    desk.worker().run_once()
+    assert desk.rows()[1]["verdict"] == "open"
+    desk.clock.now = datetime(2027, 4, 1, 0, 1, tzinfo=UTC)
+    desk.worker().run_once()
+    assert (desk.rows()[1]["verdict"], desk.rows()[0]["verdict"]) == ("did_not_occur", "open")
+    # Editing the closed driver's date does not reopen it.
+    desk.claim("claim.driver.edit", {"driver_id": desk.driver, "by_date": "2030-01-01"})
+    assert desk.rows()[1]["verdict"] == "did_not_occur"
+
+    desk.clock.now = datetime(2027, 6, 30, 23, 59, tzinfo=UTC)
+    early = desk.status("claim.outcome.decide", decide)
+    assert (early["state"], early["error_code"]) == ("failed", "invalid")
+    desk.clock.now = datetime(2027, 7, 1, 0, 1, tzinfo=UTC)
+    desk.claim("claim.outcome.decide", decide)
+    prediction, _driver, status = desk.rows()
+    assert (prediction["verdict"], prediction["decided_on"], prediction["event_id"], status) == (
+        "happened", "2027-07-01", None, "in")
 
 
 def test_claim_thesis_edit_rechecks_the_whole_thesis(tmp_path: Path) -> None:
@@ -1239,8 +1481,8 @@ def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> No
     assert 'data-claim-kind="claim.thesis.add"' in client.get("/theme/thm_power").text
     queued = client.post("/api/claims", json=body)
     assert queued.status_code == 202 and queued.json()["state"] == "queued"
-    bad = client.post("/api/claims", json={"kind": "claim.catalyst.add", "params": {
-        "thesis_id": "t", "event": "E", "by_date": "end of Q2", "polarity": "support", "outcome": "X", "reason": "R",
+    bad = client.post("/api/claims", json={"kind": "claim.prediction.add", "params": {
+        "thesis_id": "t", "by_date": "end of Q2", "polarity": "support", "outcome": "X", "reason": "R",
     }})
     assert bad.status_code == 422
     assert client.post("/api/claims", json={"kind": "note.relink", "params": {}}).status_code == 422

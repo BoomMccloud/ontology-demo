@@ -31,20 +31,31 @@ Pure definitions. Nothing here opens a connection.
   later, listed in `_ADDED_COLUMNS`. It also creates the claim tables, which
   sit outside the ontology: `claim_theses` (a thesis statement for one company
   node under one theme node, with that company's `status` `candidate`, `in`,
-  or `out` and a reason; no uniqueness rule on theme and company) and
-  `claim_catalysts` (one or more per thesis: the event to watch, its by-date,
-  `polarity` `support` or `detract`, the expected `outcome` and a `reason`,
-  and two verdicts, `occurred` (`open`, `occurred`, `did_not_occur`) and
-  `followed` (`open`, `followed`, `did_not_follow`), both defaulting `open`;
-  CHECKs keep `event_id` set exactly when the event occurred and `followed`
-  open until it has). Claim rows point at `nodes` by ID and no ontology table
-  refers to them. A database holding the Phase 1 claim tables
-  (`claim_memberships`, `claim_predictions`, or theses without a company) has
-  them dropped and recreated on a writable open when they are empty; when any
-  holds a row, the open raises `LegacyClaimRowsError` and drops nothing. Only the worker's claim jobs write
+  or `out` and a reason; no uniqueness rule on theme and company),
+  `claim_predictions` (any number per thesis: the `outcome` to watch, its
+  by-date, `polarity` `support` or `detract`, a `reason`, and a `verdict` of
+  `open`, `happened` or `did_not_happen`; a CHECK keeps exactly one of
+  `event_id`, the event that showed it, and `decided_on`, the analyst's
+  decision date, set once it is graded), `claim_drivers` (any number per
+  prediction, including none: the `event` to watch, its by-date, `effect`
+  `more_likely` or `less_likely`, a `reason`, and a `verdict` of `open`,
+  `occurred` or `did_not_occur`; a CHECK keeps `event_id` set exactly when it
+  occurred), `claim_links` and `claim_history` (below). Claim rows point at
+  `nodes` by ID and no ontology table
+  refers to them. A database holding an old claim shape, recognized by a
+  column only that shape has (Phase 1's memberships and shared theses, or the
+  one-event `claim_catalysts`), has
+  its claim tables dropped and recreated on a writable open when they are all
+  empty; when any holds a row, the open raises `LegacyClaimRowsError` and drops
+  nothing. Only the worker's claim jobs write
   them; ingestion and repair never read them, except that `merge_node_into`
-  repoints them. A node a claim points at can't be deleted. `ingestion_log.entities_recorded`
-  distinguishes a complete but empty membership from an older unknown one. It
+  repoints them. A node a claim points at can't be deleted. Last, it rebuilds the
+  entity list of each note logged before lists were recorded
+  (`ingestion_log.entities_recorded = 0`) from the entity ends of the note's own
+  non-synthesized edges and its `pending_edges`, then sets the flag, all in one
+  transaction that rolls back on failure. An entity such a note named without an
+  edge is not recovered; someone adds it in the reader. A recorded list, even an
+  empty one, is never touched. `init_schema`
   is idempotent, so old databases upgrade on open.
 - `row_to_node`, `row_to_edge`, `node_to_dict` map between SQLite rows and the
   `Node` / `Edge` models.
@@ -70,29 +81,38 @@ table, a new facet merge rule. A column added to an existing table goes in
   `RegistryChangedError` (a `FacetSchemaError`); reopen and retry.
 - Claims: `OntologyDB.claims` is a `ClaimStore` (`db/claims.py`) on the same
   connection. Writes (`add_theses`, `edit_thesis`, `remove_thesis`,
-  `add_catalyst`, `edit_catalyst`, `remove_catalyst`, and the resolution
-  writes `add_links`, `set_link_state`, `set_occurred`, `set_followed`,
+  `add_prediction`, `edit_prediction`, `remove_prediction`, `add_driver`,
+  `edit_driver`, `remove_driver`, and the resolution
+  writes `add_links`, `set_link_state`, `set_driver_verdict`,
+  `set_outcome_verdict`,
   `move_thesis` and `record`) run only in the worker's claim, suggestion and
   window jobs. `add_theses` writes one thesis per company in one transaction.
-  Verdicts are set only by accepting a suggested link (`claim.link.accept`) or
-  by the window pass (`catalyst.window`); catalyst add and edit never set them.
-  `claim_links` holds each suggested event for a catalyst (`event_id` and
-  optional `same_as_event_id` reference `nodes`; role `occurred`, `followed` or
-  `did_not_follow`; state `suggested`, `accepted` or `rejected`; one row per
-  catalyst, event and role). `claim_history` holds a thesis's dated changes,
+  Verdicts are set only by accepting a suggested link (`claim.link.accept`), by
+  the analyst's decision on a passed outcome (`claim.outcome.decide`), or, for a
+  driver, by the window pass (`catalyst.window`); adds and edits never set them.
+  `claim_links` holds each suggested event for exactly one target, a driver
+  (role `occurred`) or a prediction's outcome (role `happened` or
+  `did_not_happen`), by CHECK (`event_id` and
+  optional `same_as_event_id` reference `nodes`;
+  state `suggested`, `accepted` or `rejected`; one row per
+  target, event and role). `claim_history` holds a thesis's dated changes, each
+  naming its prediction and, when about one, its driver,
   stamped with the worker's clock and ordered by time, then write order.
-  Removing a thesis cascades to its catalysts, their links and its history.
+  Removing a thesis cascades to its predictions, their drivers and links, and
+  its history.
   Reads (`get_thesis`, `list_theses`, `company_theses`, each with its
-  `catalysts`, `get_catalyst`, `covered_company_ids`, `company_catalysts`,
-  `overdue_catalysts`, `get_link`, `thesis_links`, `catalyst_links`,
+  `predictions` and their `drivers`, `get_prediction`, `get_driver`,
+  `covered_company_ids`, `company_predictions`,
+  `overdue_drivers`, `get_link`, `thesis_links`, `prediction_links`,
+  `event_repeats`,
   `thesis_history`, `note_event_ids` and `about_pairs`) work on read-only and
   older databases. `merge_node_into` calls `repoint_node`, which moves every
-  thesis on a merged theme or company, with its catalysts, to the survivor,
-  and repoints a catalyst's `event_id` and a link's `event_id` and
-  `same_as_event_id` (where both nodes hold a link for one catalyst and role,
+  thesis on a merged theme or company, with its predictions, to the survivor,
+  and repoints a verdict's `event_id` and a link's `event_id` and
+  `same_as_event_id` (where both nodes hold a link for one target and role,
   one row stays, an accepted one if any); the survivor may then hold two
-  theses with the same wording. A linked event can't be deleted, so a note
-  whose events carry links can't be reprocessed until those links go.
+  theses with the same wording. A linked event can't be deleted, and an
+  ingested note's events are never removed.
 - Jobs: `OntologyDB.jobs` is a `JobStore` (`db/jobs.py`) on the same
   connection, so job state commits with the graph writes it describes.
   `claim(now, lease_seconds)` takes the most urgent due job or reclaims one

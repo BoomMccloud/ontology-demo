@@ -2,9 +2,45 @@
 
 {% block title %}{{ t('thesis.page_title', statement=thesis.statement) }}{% endblock %}
 
+{% macro select(name, label, prefix, values, current) %}
+  <label>{{ label }}
+    <select name="{{ name }}">
+      {% for value in values %}
+        <option value="{{ value }}"{% if value == current %} selected{% endif %}>{{ t(prefix ~ value) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+{% endmacro %}
+
+{% macro prediction_fields(row) %}
+  <label>{{ t('thesis.outcome') }}<textarea name="outcome" rows="2" required>{{ row.outcome }}</textarea></label>
+  <label>{{ t('thesis.by_date') }}<input type="date" name="by_date" value="{{ row.by_date }}" required></label>
+  {{ select('polarity', t('thesis.polarity'), 'thesis.polarity_', ('support', 'detract'), row.polarity) }}
+  <label>{{ t('thesis.prediction_reason') }}<textarea name="reason" rows="2" required>{{ row.reason }}</textarea></label>
+{% endmacro %}
+
+{% macro driver_fields(row) %}
+  <label>{{ t('thesis.driver_event') }}<input name="event" value="{{ row.event }}" required></label>
+  <label>{{ t('thesis.by_date') }}<input type="date" name="by_date" value="{{ row.by_date }}" required></label>
+  {{ select('effect', t('thesis.effect'), 'thesis.effect_', ('more_likely', 'less_likely'), row.effect) }}
+  <label>{{ t('thesis.driver_reason') }}<textarea name="reason" rows="2" required>{{ row.reason }}</textarea></label>
+{% endmacro %}
+
+{% macro evidence(row) %}
+  {% if row.evidence %}
+    <div class="entry-meta">{{ t('thesis.evidence_count', count=row.evidence_count) }}</div>
+    <ul>
+      {% for item in row.evidence %}
+        <li>{{ item.event_name }}{% if item.event_date %} ({{ item.event_date }}){% endif %} &middot; {{ t('thesis.role_' ~ item.role) }}{% if item.repeat %} &middot; {{ t('thesis.evidence_repeat') }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endmacro %}
+
 {% block content %}
 {% set status_badge = {'in': 'official', 'candidate': 'warn', 'out': 'danger'} %}
 {% set polarity_badge = {'support': 'positive', 'detract': 'negative'} %}
+{% set effect_badge = {'more_likely': 'positive', 'less_likely': 'negative'} %}
 <div data-claim-forms data-busy-label="{{ t('thesis.saving') }}" data-queued-label="{{ t('thesis.queued') }}" data-failed-label="{{ t('thesis.failed') }}">
 <section class="facet-card">
   <div class="entry-meta">
@@ -42,59 +78,93 @@
   {% endif %}
 </section>
 
-<section id="sec-thesis-catalysts" class="section-block" aria-label="{{ t('thesis.catalysts') }}">
-  <h2>{{ t('thesis.catalysts') }} ({{ catalysts | length }})</h2>
-  {% if catalysts %}
+<section id="sec-thesis-predictions" class="section-block" aria-label="{{ t('thesis.predictions') }}">
+  <h2>{{ t('thesis.predictions') }} ({{ predictions | length }})</h2>
+  {% if predictions %}
   <table class="catalog-table">
     <thead>
       <tr>
-        <th>{{ t('thesis.col_catalyst') }}</th>
-        <th>{{ t('thesis.col_polarity') }}</th>
-        <th>{{ t('thesis.col_outcome') }}</th>
-        <th>{{ t('thesis.col_verdicts') }}</th>
+        <th>{{ t('thesis.outcome') }}</th>
+        <th>{{ t('thesis.polarity') }}</th>
+        <th>{{ t('thesis.drivers') }}</th>
+        <th>{{ t('thesis.col_verdict') }}</th>
       </tr>
     </thead>
     <tbody>
-      {% for row in catalysts %}
-        <tr>
-          <td>{{ t('thesis.catalyst_summary', event=row.event, date=row.by_date) }}</td>
-          <td><span class="badge badge-{{ polarity_badge[row.polarity] }}">{{ t('thesis.polarity_' ~ row.polarity) }}</span></td>
+      {% for row in predictions %}
+        <tr data-prediction-id="{{ row.id }}" data-verdict="{{ row.verdict }}"{% if row.awaiting_decision %} data-awaiting-decision{% endif %}>
           <td>
-            <div>{{ row.outcome }}</div>
+            <div>{{ t('thesis.dated_summary', text=row.outcome, date=row.by_date) }}</div>
             {% if row.reason %}<div class="entry-meta">{{ t('thesis.why_label') }} {{ row.reason }}</div>{% endif %}
           </td>
+          <td><span class="badge badge-{{ polarity_badge[row.polarity] }}">{{ t('thesis.polarity_' ~ row.polarity) }}</span></td>
           <td>
-            <div>{{ t('thesis.occurred') }}: <span class="badge badge-neutral">{{ t('thesis.verdict_' ~ row.occurred) }}</span>{% if row.occurred_on %} {{ t('thesis.verdict_on', date=row.occurred_on) }}{% endif %}</div>
-            <div>{{ t('thesis.followed') }}: <span class="badge badge-neutral">{{ t('thesis.verdict_' ~ row.followed) }}</span>{% if row.followed_on %} {{ t('thesis.verdict_on', date=row.followed_on) }}{% endif %}</div>
-            {% if row.evidence %}
-              <div class="entry-meta">{{ t('thesis.evidence_count', count=row.evidence_count) }}</div>
-              <ul>
-                {% for item in row.evidence %}
-                  <li>{{ item.event_name }}{% if item.event_date %} ({{ item.event_date }}){% endif %} &middot; {{ t('thesis.role_' ~ item.role) }}{% if item.repeat %} &middot; {{ t('thesis.evidence_repeat') }}{% endif %}</li>
-                {% endfor %}
-              </ul>
+            {% if row.drivers %}
+            <ul class="u-m-0 u-pl-18px">
+              {% for driver in row.drivers %}
+                <li data-driver-id="{{ driver.id }}" data-effect="{{ driver.effect }}" data-verdict="{{ driver.verdict }}">
+                  <span class="badge badge-{{ effect_badge[driver.effect] }}">{{ t('thesis.effect_' ~ driver.effect) }}</span>
+                  {{ t('thesis.dated_summary', text=driver.event, date=driver.by_date) }}
+                  {% if driver.reason %}<div class="entry-meta">{{ t('thesis.why_label') }} {{ driver.reason }}</div>{% endif %}
+                  <div><span class="badge badge-neutral">{{ t('thesis.verdict_' ~ driver.verdict) }}</span>{% if driver.occurred_on %} {{ t('thesis.verdict_on', date=driver.occurred_on) }}{% endif %}</div>
+                  {{ evidence(driver) }}
+                  {% if claim_actions %}
+                    <details class="u-mt-10px">
+                      <summary class="u-cursor-pointer">{{ t('thesis.edit_row') }}</summary>
+                      <form class="note-form u-mt-10px" data-claim-kind="claim.driver.edit">
+                        <input type="hidden" name="driver_id" value="{{ driver.id }}">
+                        {{ driver_fields(driver) }}
+                        <button type="submit" class="retro-btn">{{ t('thesis.save') }}</button>
+                      </form>
+                      <form class="note-form u-mt-10px" data-claim-kind="claim.driver.remove" data-claim-confirm="{{ t('thesis.confirm_remove_driver') }}">
+                        <input type="hidden" name="driver_id" value="{{ driver.id }}">
+                        <button type="submit" class="retro-btn">{{ t('thesis.remove_driver') }}</button>
+                      </form>
+                    </details>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+            {% else %}
+              {{ t('common.none') }}
             {% endif %}
             {% if claim_actions %}
               <details class="u-mt-10px">
-                <summary class="u-cursor-pointer">{{ t('thesis.edit_catalyst') }}</summary>
-                <form class="note-form u-mt-10px" data-claim-kind="claim.catalyst.edit">
-                  <input type="hidden" name="catalyst_id" value="{{ row.id }}">
-                  <label>{{ t('thesis.catalyst_event') }}<input name="event" value="{{ row.event }}" required></label>
-                  <label>{{ t('thesis.catalyst_by') }}<input type="date" name="by_date" value="{{ row.by_date }}" required></label>
-                  <label>{{ t('thesis.polarity') }}
-                    <select name="polarity">
-                      {% for polarity in ('support', 'detract') %}
-                        <option value="{{ polarity }}"{% if polarity == row.polarity %} selected{% endif %}>{{ t('thesis.polarity_' ~ polarity) }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                  <label>{{ t('thesis.outcome') }}<textarea name="outcome" rows="2" required>{{ row.outcome }}</textarea></label>
-                  <label>{{ t('thesis.catalyst_reason') }}<textarea name="reason" rows="2" required>{{ row.reason }}</textarea></label>
+                <summary class="u-cursor-pointer">{{ t('thesis.add_driver') }}</summary>
+                <form class="note-form u-mt-10px" data-claim-kind="claim.driver.add">
+                  <input type="hidden" name="prediction_id" value="{{ row.id }}">
+                  {{ driver_fields({}) }}
+                  <button type="submit" class="retro-btn">{{ t('thesis.add_driver') }}</button>
+                </form>
+              </details>
+            {% endif %}
+          </td>
+          <td>
+            <div><span class="badge badge-neutral">{{ t('thesis.verdict_' ~ row.verdict) }}</span>{% if row.verdict_on %} {{ t('thesis.verdict_on', date=row.verdict_on) }}{% endif %}</div>
+            {% if row.awaiting_decision %}<div><span class="badge badge-warn">{{ t('thesis.awaiting_decision') }}</span></div>{% endif %}
+            {{ evidence(row) }}
+            {% if claim_actions %}
+              {% if row.awaiting_decision %}
+                <details class="u-mt-10px">
+                  <summary class="u-cursor-pointer">{{ t('thesis.decide') }}</summary>
+                  <form class="note-form u-mt-10px" data-claim-kind="claim.outcome.decide">
+                    <input type="hidden" name="prediction_id" value="{{ row.id }}">
+                    {{ select('verdict', t('thesis.col_verdict'), 'thesis.verdict_', ('happened', 'did_not_happen'), '') }}
+                    <label>{{ t('thesis.decide_reason') }}<textarea name="reason" rows="2" required></textarea></label>
+                    <button type="submit" class="retro-btn">{{ t('thesis.decide') }}</button>
+                  </form>
+                </details>
+              {% endif %}
+              <details class="u-mt-10px">
+                <summary class="u-cursor-pointer">{{ t('thesis.edit_row') }}</summary>
+                <form class="note-form u-mt-10px" data-claim-kind="claim.prediction.edit">
+                  <input type="hidden" name="prediction_id" value="{{ row.id }}">
+                  {{ prediction_fields(row) }}
                   <button type="submit" class="retro-btn">{{ t('thesis.save') }}</button>
                 </form>
-                <form class="note-form u-mt-10px" data-claim-kind="claim.catalyst.remove" data-claim-confirm="{{ t('thesis.confirm_remove_catalyst') }}">
-                  <input type="hidden" name="catalyst_id" value="{{ row.id }}">
-                  <button type="submit" class="retro-btn">{{ t('thesis.remove_catalyst') }}</button>
+                <form class="note-form u-mt-10px" data-claim-kind="claim.prediction.remove" data-claim-confirm="{{ t('thesis.confirm_remove_prediction') }}">
+                  <input type="hidden" name="prediction_id" value="{{ row.id }}">
+                  <button type="submit" class="retro-btn">{{ t('thesis.remove_prediction') }}</button>
                 </form>
               </details>
             {% endif %}
@@ -104,7 +174,7 @@
     </tbody>
   </table>
   {% else %}
-    <p>{{ t('thesis.catalysts_empty') }}</p>
+    <p>{{ t('thesis.predictions_empty') }}</p>
   {% endif %}
 </section>
 
@@ -116,7 +186,7 @@
     <thead>
       <tr>
         <th>{{ t('thesis.col_news') }}</th>
-        <th>{{ t('thesis.col_catalyst') }}</th>
+        <th>{{ t('thesis.col_target') }}</th>
         <th>{{ t('thesis.col_reason') }}</th>
         {% if claim_actions %}<th>{{ t('thesis.col_decision') }}</th>{% endif %}
       </tr>
@@ -129,7 +199,7 @@
             {% if item.same_as_name %}<div class="entry-meta">{{ t('thesis.same_as', event=item.same_as_name) }}</div>{% endif %}
           </td>
           <td>
-            <div>{{ item.catalyst_event }}</div>
+            <div>{{ item.target }}</div>
             <div class="entry-meta">{{ t('thesis.role_' ~ item.role) }}</div>
           </td>
           <td>{{ item.reason }}</td>
@@ -179,21 +249,12 @@
 </section>
 
 {% if claim_actions %}
-<section id="add-catalyst" class="section-block" aria-label="{{ t('thesis.add_catalyst') }}">
-  <h2>{{ t('thesis.add_catalyst') }}</h2>
-  <form class="note-form" data-claim-kind="claim.catalyst.add">
+<section id="add-prediction" class="section-block" aria-label="{{ t('thesis.add_prediction') }}">
+  <h2>{{ t('thesis.add_prediction') }}</h2>
+  <form class="note-form" data-claim-kind="claim.prediction.add">
     <input type="hidden" name="thesis_id" value="{{ thesis.id }}">
-    <label>{{ t('thesis.catalyst_event') }}<input name="event" required></label>
-    <label>{{ t('thesis.catalyst_by') }}<input type="date" name="by_date" required></label>
-    <label>{{ t('thesis.polarity') }}
-      <select name="polarity">
-        <option value="support">{{ t('thesis.polarity_support') }}</option>
-        <option value="detract">{{ t('thesis.polarity_detract') }}</option>
-      </select>
-    </label>
-    <label>{{ t('thesis.outcome') }}<textarea name="outcome" rows="2" required></textarea></label>
-    <label>{{ t('thesis.catalyst_reason') }}<textarea name="reason" rows="2" required></textarea></label>
-    <button type="submit" class="retro-btn">{{ t('thesis.add_catalyst') }}</button>
+    {{ prediction_fields({}) }}
+    <button type="submit" class="retro-btn">{{ t('thesis.add_prediction') }}</button>
   </form>
 </section>
 {% endif %}

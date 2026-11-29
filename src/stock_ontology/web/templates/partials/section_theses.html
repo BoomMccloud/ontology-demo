@@ -1,6 +1,7 @@
 {% if theses %}
 {% set status_badge = {'in': 'official', 'candidate': 'warn', 'out': 'danger'} %}
 {% set polarity_badge = {'support': 'positive', 'detract': 'negative'} %}
+{% set effect_badge = {'more_likely': 'positive', 'less_likely': 'negative'} %}
 <section id="sec-theses" class="section-block" aria-label="{{ t('entity.theses') }}">
   <h2>{{ t('entity.theses') }} ({{ theses | length }})</h2>
   <table class="catalog-table">
@@ -9,7 +10,7 @@
         <th>{{ t('thesis.heading') }}</th>
         <th>{{ t('thesis.theme') }}</th>
         <th>{{ t('thesis.col_status') }}</th>
-        <th>{{ t('thesis.catalysts') }}</th>
+        <th>{{ t('thesis.predictions') }}</th>
       </tr>
     </thead>
     <tbody>
@@ -22,14 +23,24 @@
             {% if row.reason %}<div class="entry-meta">{{ row.reason }}</div>{% endif %}
           </td>
           <td>
-            {% if row.catalysts %}
+            {% if row.predictions %}
               <ul class="u-m-0 u-pl-18px">
-                {% for catalyst in row.catalysts %}
+                {% for prediction in row.predictions %}
                   <li>
-                    <span class="badge badge-{{ polarity_badge[catalyst.polarity] }}">{{ t('thesis.polarity_' ~ catalyst.polarity) }}</span>
-                    {{ t('thesis.catalyst_summary', event=catalyst.event, date=catalyst.by_date) }}
-                    <div class="entry-meta">{{ t('thesis.outcome_label') }} {{ catalyst.outcome }}</div>
-                    <div class="entry-meta">{{ t('thesis.verdicts_summary', occurred=t('thesis.verdict_' ~ catalyst.occurred), followed=t('thesis.verdict_' ~ catalyst.followed)) }}</div>
+                    <span class="badge badge-{{ polarity_badge[prediction.polarity] }}">{{ t('thesis.polarity_' ~ prediction.polarity) }}</span>
+                    {{ t('thesis.dated_summary', text=prediction.outcome, date=prediction.by_date) }}
+                    <div class="entry-meta">{{ t('thesis.verdict_' ~ prediction.verdict) }}{% if prediction.awaiting_decision %} &middot; {{ t('thesis.awaiting_decision') }}{% endif %}</div>
+                    {% if prediction.drivers %}
+                      <ul class="u-m-0 u-pl-18px">
+                        {% for driver in prediction.drivers %}
+                          <li>
+                            <span class="badge badge-{{ effect_badge[driver.effect] }}">{{ t('thesis.effect_' ~ driver.effect) }}</span>
+                            {{ t('thesis.dated_summary', text=driver.event, date=driver.by_date) }}
+                            <div class="entry-meta">{{ t('thesis.verdict_' ~ driver.verdict) }}</div>
+                          </li>
+                        {% endfor %}
+                      </ul>
+                    {% endif %}
                   </li>
                 {% endfor %}
               </ul>

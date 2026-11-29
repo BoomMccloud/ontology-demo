@@ -86,11 +86,18 @@ The first Phase 1 build (proposal `theme-catalysts-phase-1`) stored a thesis sha
 
 ### Phase 2. Establish the feedback loop
 
-Built by proposal `catalyst-resolution` (2026-11-28) except proposed facts and rumor corroboration: the worker suggests links from each processed note's events, the analyst accepts or rejects each on the thesis page, a followed outcome moves the status automatically, the window pass closes missed catalysts, and the thesis keeps a dated history.
+Built by proposal `catalyst-resolution` (2026-11-29) except proposed facts and rumor corroboration. It replaces the catalyst in the model above, one watched event graded twice, with predictions and drivers:
 
-Link ontology events to the catalyst they resolve, and as evidence for its outcome. The analyst marks whether the catalyst occurred and, separately, whether its outcome followed. Each can have a different date. Keep an item open when the evidence is insufficient. When a catalyst's window passes without the event, record it as did not occur and leave the thesis's status unchanged.
+- **Prediction.** A dated outcome that tests one thesis, with a polarity, support or detract, and the reason it tests it. The outcome is open, happened, or did not happen.
+- **Driver.** A dated event that makes one prediction's outcome more or less likely, and why. A prediction has any number of drivers, including none, in a flat list. A driver is open, occurred, or did not occur.
 
-When a catalyst's outcome follows, the analyst moves the thesis's status as its polarity sets and records the reasoning. Retain the original expectation and a dated history of evidence, decisions, and status changes. When the evidence warrants a new fact, record it as a proposed fact and review it before applying it through the existing write workflow. [Scenarios & Prediction](scenarios-and-prediction.md) covers proposals for graph changes and forecasts. Count repeated coverage of the same underlying event as one piece of evidence, and corroborate material changes prompted by rumors.
+The outcome can be graded whether or not a driver happened, and only the outcome moves the thesis. The worker suggests links from each processed note's events to a driver or an outcome, and the analyst accepts or rejects each on the thesis page. Keep an item open when the evidence is insufficient. When an outcome's date passes, it waits for the analyst's decision, which needs a reason. When a driver's date passes, it closes itself as did not occur, and accepting a late report reopens it. A closed driver never blocks outcome evidence.
+
+When an outcome happens, by an accepted link or a decision, the thesis's status moves as the prediction's polarity sets, with the reason recorded. The first outcome verdict stands. Retain the original expectation and a dated history of links, verdicts, and status changes. Count repeated coverage of the same underlying event as one piece of evidence in each driver and outcome it bears on.
+
+Every ingested note is final, so linked events never disappear. If its file changes or is deleted, the original facts stay, the note is marked changed or missing, and a change is saved as a new note.
+
+Still to build: when the evidence warrants a new fact, record it as a proposed fact and review it before applying it through the existing write workflow, and corroborate material changes prompted by rumors. [Scenarios & Prediction](scenarios-and-prediction.md) covers proposals for graph changes and forecasts.
 
 ### Later. Score the thesis against the world
 
@@ -111,5 +118,5 @@ Whatever the answer, the horizon and success test are written down on the thesis
 1. In Phase 1, an analyst opens the data center rollout theme and adds a thesis for Supplier A, "the rollout benefits Supplier A's optical modules," as *in*, with the reason that it already ships 1.6T modules in volume to two hyperscalers.
 2. The analyst adds a thesis for Supplier X with the same idea, as *watching*. Its 1.6T modules are not yet qualified at any hyperscaler. The analyst is waiting for qualification with a hyperscaler by the end of Q2, because it would unlock volume orders tied to the rollout. Supplier X's thesis becomes a candidate with that supporting catalyst. Supplier A and Supplier X qualify separately.
 3. A teammate opens the rollout theme, sees both suppliers' theses side by side, and opens Supplier X's to see the qualification catalyst and what the team expects it to do.
-4. In Phase 2, Supplier X announces the qualification in May. Ingestion records the announcement as an event. The analyst links it to the catalyst, which becomes occurred. Its outcome stays open, and Supplier X stays a candidate.
-5. Two quarters later, channel checks show the hyperscaler has placed only sample orders, because it is sourcing volume from incumbents. The analyst links the evidence, marks the catalyst's outcome as did not follow, and keeps Supplier X a candidate with a note that qualification alone was not enough. The team can see the original expectation, the event that happened, and why the company did not move in.
+4. In Phase 2, the analyst records the outcome as a prediction, "a hyperscaler places volume orders by the end of Q4," which supports the thesis, with the qualification as a driver that makes it more likely. Supplier X announces the qualification in May. Ingestion records the announcement as an event, and the analyst accepts the suggested link, so the driver becomes occurred. The outcome stays open, and Supplier X stays a candidate.
+5. Two quarters later, the outcome's date passes. Channel checks show the hyperscaler has placed only sample orders, because it is sourcing volume from incumbents. The analyst decides the outcome did not happen, with that reason, and Supplier X stays a candidate. The team can see the original expectation, the driver that happened, and why the company did not move in.

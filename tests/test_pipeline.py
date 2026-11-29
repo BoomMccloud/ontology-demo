@@ -2618,31 +2618,57 @@ def test_apply_note_correction_writes_reviewed_person_and_edges_and_queues_conse
 
 
 def test_a_note_whose_extraction_never_completed_still_ingests_when_its_file_changes(tmp_path: Path) -> None:
-    """Only a fully ingested note is final (proposal catalyst-resolution): a log entry whose
-    extraction never completed (`entities_recorded` unset) is re-read and extracted as before,
-    by a scan and by Process."""
+    """Any log row is final, and an unfinished extraction leaves none (proposal catalyst-resolution):
+    a failed note is read again when its file changes, by a scan and by Process; a logged one, even
+    with no recorded entity list, never is."""
     from stock_ontology.config import note_revision
+
+    class _Failing(FakePipelineLLM):
+        failing = True
+
+        def extract_document(self, **kwargs: Any) -> ExtractionResult:
+            if self.failing:
+                raise RuntimeError("provider down")
+            return super().extract_document(**kwargs)
 
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     notes = {"scan.md": data_dir / "scan.md", "process.md": data_dir / "process.md"}
-    for rel, path in notes.items():
-        path.write_text(f"First draft of {rel}.", encoding="utf-8")
-    llm = FakePipelineLLM()
+    llm = _Failing()
     with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
         pipeline = IngestionPipeline(db, llm, data_dir)
-        assert pipeline.run().files_processed == 2
-        db.conn.execute("UPDATE ingestion_log SET entities_recorded = 0")
-        db.conn.commit()
-        for rel, path in notes.items():
-            path.write_text(f"Second draft of {rel}.", encoding="utf-8")
-        llm.extract_calls.clear()
 
+        def write(draft: str) -> None:
+            for rel, path in notes.items():
+                path.write_text(f"{draft} draft of {rel}.", encoding="utf-8")
+
+        write("First")
+        assert len(pipeline.run().errors) == 2
+        assert db.get_ingestion_log() == {}, "an unfinished extraction leaves no log row"
+
+        llm.failing = False
+        write("Second")
         pipeline.process_note(notes["process.md"])
         report = pipeline.run()
         assert report.files_processed == 1 and report.files_changed == 0
         assert sorted(llm.extract_calls) == ["process.md", "scan.md"]
         for rel, path in notes.items():
             state = db.get_note_state(rel)
-            assert state["entities_recorded"] and state["disk_state"] == "current", rel
+            assert state["disk_state"] == "current", rel
             assert state["content_hash"] == note_revision(path.read_text(encoding="utf-8")), rel
+
+        # A row from before entity lists were recorded is just as final.
+        db.conn.execute("UPDATE ingestion_log SET entities_recorded = 0")
+        db.conn.commit()
+        before = {rel: db.get_note_state(rel)["content_hash"] for rel in notes}
+        write("Third")
+        pipeline.process_note(notes["process.md"])
+        for force in (False, True):
+            pipeline.run(force=force)
+        assert len(llm.extract_calls) == 2
+        assert {rel: db.get_note_state(rel)["content_hash"] for rel in notes} == before
+        assert {db.get_note_state(rel)["disk_state"] for rel in notes} == {"changed"}
+        for path in notes.values():
+            path.unlink()
+        assert pipeline.run().files_missing == 2
+        assert {db.get_note_state(rel)["disk_state"] for rel in notes} == {"missing"}

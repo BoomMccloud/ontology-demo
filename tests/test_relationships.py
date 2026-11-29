@@ -909,10 +909,8 @@ def test_guardrail_event_view_dedup_and_single_note_deletion_retention(tmp_path:
         assert len(ov_missing["events"]) == 2
         assert [p["id"] for p in ov_missing["related_entities"]] == [tsmc_id]
 
-        # Removing a note whose extraction never completed drops only its own rows.
-        db.conn.execute("UPDATE ingestion_log SET entities_recorded = 0 WHERE file_path = 'note_a.md'")
-        db.conn.commit()
-        assert pipeline.run().files_deleted == 1
+        # Deleting one note's artifacts drops only its own rows.
+        db.delete_document_artifacts(db.get_note_state("note_a.md")["doc_id"])
 
         ov2 = db.get_entity_overview(vrt_id)
         assert [ev["name"] for ev in ov2["events"]] == ["Note B Event"]

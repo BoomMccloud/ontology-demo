@@ -237,12 +237,12 @@ class LLMRouter:
         return result
 
     def suggest_catalyst_links(
-        self, *, catalysts: list[dict[str, Any]], events: list[dict[str, Any]]
+        self, *, predictions: list[dict[str, Any]], events: list[dict[str, Any]]
     ) -> CatalystLinkSuggestions:
         result, _, _ = self._execute(
             self.chat_providers,
             "suggest_catalyst_links",
-            lambda p: p.suggest_catalyst_links(catalysts=catalysts, events=events),
+            lambda p: p.suggest_catalyst_links(predictions=predictions, events=events),
         )
         return result
 

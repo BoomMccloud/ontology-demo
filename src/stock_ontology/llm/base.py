@@ -214,7 +214,7 @@ class LLMClient(Protocol):
     ) -> ConsensusSynthesis: ...
 
     def suggest_catalyst_links(
-        self, *, catalysts: list[dict[str, Any]], events: list[dict[str, Any]]
+        self, *, predictions: list[dict[str, Any]], events: list[dict[str, Any]]
     ) -> CatalystLinkSuggestions: ...
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]: ...
@@ -314,12 +314,12 @@ class BaseLLMProvider(ABC):
         )
 
     def suggest_catalyst_links(
-        self, *, catalysts: list[dict[str, Any]], events: list[dict[str, Any]]
+        self, *, predictions: list[dict[str, Any]], events: list[dict[str, Any]]
     ) -> CatalystLinkSuggestions:
-        """Suggest which of a note's new events bear on which open catalysts."""
+        """Suggest which of a note's new events bear on which drivers and outcomes."""
         return self.generate_structured(
             system_instruction=CATALYST_LINK_SYSTEM_PROMPT,
-            prompt=build_catalyst_link_prompt(catalysts=catalysts, events=events),
+            prompt=build_catalyst_link_prompt(predictions=predictions, events=events),
             schema=CatalystLinkSuggestions,
         )
 

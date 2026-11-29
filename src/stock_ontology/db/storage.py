@@ -685,8 +685,16 @@ class OntologyDB:
         ).fetchone()
         return dict(row) if row is not None else None
 
+    def _has_note_entities(self) -> bool:
+        """False on a read-only database from before entity lists were recorded."""
+        return self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_entities'"
+        ).fetchone() is not None
+
     def list_note_entities(self, doc_id: str) -> list[Node]:
         """List canonical entities attributed to one recorded extraction."""
+        if not self._has_note_entities():
+            return []
         rows = self.conn.execute(
             "SELECT n.* FROM note_entities ne JOIN nodes n ON n.id = ne.entity_id "
             "WHERE ne.doc_id = ? ORDER BY n.name COLLATE NOCASE, n.id",
@@ -696,10 +704,7 @@ class OntologyDB:
 
     def note_entity_doc_ids(self, entity_id: str) -> set[str]:
         """Return recorded extraction documents that contain the canonical entity."""
-        exists = self.conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_entities'"
-        ).fetchone()
-        if exists is None:
+        if not self._has_note_entities():
             return set()
         return {str(row["doc_id"]) for row in self.conn.execute(
             "SELECT doc_id FROM note_entities WHERE entity_id = ?", (entity_id,)
@@ -810,11 +815,6 @@ class OntologyDB:
                     """,
                     (folder, doc_id),
                 )
-
-    def delete_ingestion_log(self, file_path: str) -> None:
-        """Remove an ingestion log record for a deleted file."""
-        with self.transaction():
-            self.conn.execute("DELETE FROM ingestion_log WHERE file_path = ?", (file_path,))
 
     def set_metadata(self, key: str, value: str) -> None:
         """Insert or update a metadata key-value pair in `db_metadata`."""

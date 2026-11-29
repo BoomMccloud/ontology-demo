@@ -325,7 +325,8 @@ def _scan_raw_notes(
         folder = parts[0] if len(parts) > 1 else "(root)"
         subdir = rel.parent.as_posix() if rel.parent.as_posix() != "." else "(root)"
         counts = doc_counts.get(note.doc_id, {}) if note.doc_id else {}
-        modified_at = datetime.fromtimestamp(note.mtime, tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
+        missing = note.status == "missing"
+        modified_at = "" if missing else datetime.fromtimestamp(note.mtime, tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
         notes.append(
             {
                 "rel_path": note.rel_path,
@@ -337,10 +338,11 @@ def _scan_raw_notes(
                 "note_date": _extract_note_date(note.path.name, modified_at),
                 "header_authors": _extract_note_authors(text),
                 "size_bytes": note.size,
-                "size_label": _format_size(note.size),
+                "size_label": "" if missing else _format_size(note.size),
                 "line_count": len(text.splitlines()),
                 "modified_at": modified_at,
                 "status": note.status,
+                "disk_state": note.status if note.status in ("changed", "missing") else "",
                 "doc_id": note.doc_id,
                 "ingested_at": note.ingested_at,
                 "extracted_events": int(counts.get("event", 0)),
@@ -436,7 +438,7 @@ def _note_extraction(
 ) -> NoteExtraction:
     """The note's recorded extraction. `raw_text` is None when the file is gone."""
     entry = db.get_note_state(file)
-    if not entry or not entry["entities_recorded"]:
+    if entry is None:
         return NoteExtraction("not-processed", actions_enabled and raw_text is not None, job_state)
     if raw_text is None:
         disk_state = "missing"
@@ -640,7 +642,6 @@ def build_catalog_context(
     fmt = "raw" if note_format.strip().lower() == "raw" else "rendered"
 
     stats = db.get_stats()
-    data_dir_exists = data_dir.exists() and data_dir.is_dir()
     notes, note_texts_lower = _scan_raw_notes(data_dir, db)
     notes_by_path = {n["rel_path"]: n for n in notes}
 
@@ -704,7 +705,7 @@ def build_catalog_context(
 
     for folder_name, folder_notes in dir_buckets.items():
         sorted_notes = sorted(folder_notes, key=lambda n: n["rel_path"], reverse=True)
-        ingested_cnt = sum(1 for n in sorted_notes if n["status"] in ("ingested", "changed"))
+        ingested_cnt = sum(1 for n in sorted_notes if n["status"] != "not_ingested")
         folder_slug = _slug_key(folder_name)
         matched_company = company_lookup.get(folder_slug)
         matched_person = person_lookup.get(folder_slug) if matched_company is None else None
@@ -952,8 +953,7 @@ def build_catalog_context(
         else:
             # An ingested note whose file is gone keeps its facts; the reader shows it as missing.
             canonical_rel = selected_file.strip()
-            entry = db.get_note_state(canonical_rel)
-            if entry is None or not entry["entities_recorded"]:
+            if db.get_note_state(canonical_rel) is None:
                 raise FileNotFoundError(f"Raw note not found: {selected_file}")
             raw_text = None
         note_meta = notes_by_path.get(canonical_rel)
@@ -1017,7 +1017,7 @@ def build_catalog_context(
             return_to=safe_return_path(return_to),
         )
 
-    ingested_notes = sum(1 for n in notes if n["status"] in ("ingested", "changed"))
+    ingested_notes = sum(1 for n in notes if n["status"] != "not_ingested")
     total_dirs = len(company_groups) + len(other_dir_groups)
 
     try:
@@ -1039,7 +1039,6 @@ def build_catalog_context(
     return {
         "stats": stats,
         "data_dir_label": data_dir_label,
-        "data_dir_exists": data_dir_exists,
         "view_mode": view_mode,
         "selected_dir": selected_dir,
         "selected_author": active_author,

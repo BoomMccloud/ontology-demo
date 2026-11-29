@@ -1,4 +1,4 @@
-// Thesis and catalyst forms on the theme and thesis pages. Each form queues a claim job through
+// Thesis, prediction and driver forms on the theme and thesis pages. Each form queues a claim job through
 // POST /api/claims, then polls /api/jobs/{job_id} until the worker applies it.
 (() => {
   const roots = document.querySelectorAll("[data-claim-forms]");

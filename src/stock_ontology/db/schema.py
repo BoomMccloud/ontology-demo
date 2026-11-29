@@ -21,7 +21,7 @@ THEME_EXPOSURE_RELATIONS = {
 
 def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
     """Create tables and indexes if they do not exist, then add any missing columns. Idempotent."""
-    _drop_empty_phase_1_claims(conn)
+    _drop_empty_old_claims(conn)
     with conn:
         conn.executescript(
             f"""
@@ -138,7 +138,7 @@ def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
             CREATE INDEX IF NOT EXISTS idx_node_lookup_key_type ON node_lookup(key, node_type);
             CREATE INDEX IF NOT EXISTS idx_node_lookup_node ON node_lookup(node_id);
 
-            -- The claim graph: the team's per-company theses and their catalysts. These rows sit
+            -- The claim graph: the team's per-company theses and their predictions. These rows sit
             -- outside the ontology. They point into it by node ID, and no ontology table refers to
             -- them. Only claim jobs write them. A referenced node can't be deleted while a claim
             -- points at it; `merge_node_into` repoints claims to the survivor first.
@@ -157,94 +157,144 @@ def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
             CREATE INDEX IF NOT EXISTS idx_claim_theses_theme ON claim_theses(theme_id);
             CREATE INDEX IF NOT EXISTS idx_claim_theses_company ON claim_theses(company_id);
 
-            -- An event to watch on one thesis, whether it supports or detracts from it, the
-            -- expected outcome, and why. It is graded twice: did the event occur (`event_id` names
-            -- the ingested event exactly when it did), and did the outcome follow (only once it
-            -- occurred). Both verdicts start `open`.
-            CREATE TABLE IF NOT EXISTS claim_catalysts (
+            -- A dated outcome that tests one thesis, and whether it supports or detracts from it. Its
+            -- verdict names its one source: the event whose accepted link set it, or the date the
+            -- analyst decided it.
+            CREATE TABLE IF NOT EXISTS claim_predictions (
                 id TEXT PRIMARY KEY,
                 thesis_id TEXT NOT NULL REFERENCES claim_theses(id) ON DELETE CASCADE,
-                event TEXT NOT NULL,
+                outcome TEXT NOT NULL CHECK(outcome <> ''),
                 by_date TEXT NOT NULL,
                 polarity TEXT NOT NULL CHECK(polarity IN ('support', 'detract')),
                 reason TEXT NOT NULL DEFAULT '',
-                outcome TEXT NOT NULL CHECK(outcome <> ''),
-                occurred TEXT NOT NULL DEFAULT 'open' CHECK(occurred IN ('open', 'occurred', 'did_not_occur')),
+                verdict TEXT NOT NULL DEFAULT 'open' CHECK(verdict IN ('open', 'happened', 'did_not_happen')),
                 event_id TEXT REFERENCES nodes(id),
-                followed TEXT NOT NULL DEFAULT 'open' CHECK(followed IN ('open', 'followed', 'did_not_follow')),
+                decided_on TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                CHECK ((occurred = 'occurred') = (event_id IS NOT NULL)),
-                CHECK (followed = 'open' OR occurred = 'occurred')
+                CHECK ((event_id IS NOT NULL) + (decided_on IS NOT NULL) = (verdict <> 'open'))
             );
-            CREATE INDEX IF NOT EXISTS idx_claim_catalysts_thesis ON claim_catalysts(thesis_id);
+            CREATE INDEX IF NOT EXISTS idx_claim_predictions_thesis ON claim_predictions(thesis_id);
 
-            -- An ingested event offered as evidence for one catalyst: that it occurred, that its
-            -- outcome followed, or that it did not follow. The worker suggests links; only an
+            -- A dated event that makes one prediction's outcome more or less likely. `event_id`
+            -- names the ingested event exactly when it occurred.
+            CREATE TABLE IF NOT EXISTS claim_drivers (
+                id TEXT PRIMARY KEY,
+                prediction_id TEXT NOT NULL REFERENCES claim_predictions(id) ON DELETE CASCADE,
+                event TEXT NOT NULL CHECK(event <> ''),
+                by_date TEXT NOT NULL,
+                effect TEXT NOT NULL CHECK(effect IN ('more_likely', 'less_likely')),
+                reason TEXT NOT NULL DEFAULT '',
+                verdict TEXT NOT NULL DEFAULT 'open' CHECK(verdict IN ('open', 'occurred', 'did_not_occur')),
+                event_id TEXT REFERENCES nodes(id),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK ((verdict = 'occurred') = (event_id IS NOT NULL))
+            );
+            CREATE INDEX IF NOT EXISTS idx_claim_drivers_prediction ON claim_drivers(prediction_id);
+
+            -- An ingested event offered as evidence for exactly one target: that a driver occurred,
+            -- or that a prediction's outcome happened or did not. The worker suggests links; only an
             -- analyst's accept applies one. `same_as_event_id` names an earlier event this one
             -- repeats, so repeated coverage of one underlying event counts once.
             CREATE TABLE IF NOT EXISTS claim_links (
                 id TEXT PRIMARY KEY,
-                catalyst_id TEXT NOT NULL REFERENCES claim_catalysts(id) ON DELETE CASCADE,
+                driver_id TEXT REFERENCES claim_drivers(id) ON DELETE CASCADE,
+                prediction_id TEXT REFERENCES claim_predictions(id) ON DELETE CASCADE,
                 event_id TEXT NOT NULL REFERENCES nodes(id),
-                role TEXT NOT NULL CHECK(role IN ('occurred', 'followed', 'did_not_follow')),
+                role TEXT NOT NULL CHECK(role IN ('occurred', 'happened', 'did_not_happen')),
                 state TEXT NOT NULL DEFAULT 'suggested' CHECK(state IN ('suggested', 'accepted', 'rejected')),
                 reason TEXT NOT NULL DEFAULT '',
                 same_as_event_id TEXT REFERENCES nodes(id),
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                UNIQUE (catalyst_id, event_id, role)
+                CHECK ((driver_id IS NULL) <> (prediction_id IS NULL)),
+                CHECK ((role = 'occurred') = (driver_id IS NOT NULL)),
+                UNIQUE (driver_id, event_id, role),
+                UNIQUE (prediction_id, event_id, role)
             );
-            CREATE INDEX IF NOT EXISTS idx_claim_links_catalyst ON claim_links(catalyst_id);
             CREATE INDEX IF NOT EXISTS idx_claim_links_event ON claim_links(event_id);
 
             -- A thesis's dated history: links accepted or rejected, verdicts set, and status moves.
-            -- `seq` keeps the order rows were written within one timestamp.
+            -- `driver_id` is NULL on a row about the outcome or the status. `seq` keeps the order rows
+            -- were written within one timestamp.
             CREATE TABLE IF NOT EXISTS claim_history (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
                 thesis_id TEXT NOT NULL REFERENCES claim_theses(id) ON DELETE CASCADE,
-                catalyst_id TEXT,
+                prediction_id TEXT,
+                driver_id TEXT,
                 at TEXT NOT NULL,
                 change TEXT NOT NULL CHECK(change IN ('link_accepted', 'link_rejected', 'occurred',
-                    'did_not_occur', 'followed', 'did_not_follow', 'status')),
+                    'did_not_occur', 'happened', 'did_not_happen', 'status')),
                 detail TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_claim_history_thesis ON claim_history(thesis_id);
             """
         )
         _add_missing_columns(conn)
+    _rebuild_old_entity_lists(conn)
 
 
 class LegacyClaimRowsError(RuntimeError):
-    """The database holds Phase 1 claim rows that the per-company claim shape can't keep."""
+    """The database holds claim rows in an old shape that predictions with drivers can't keep."""
 
 
-# Tables and columns only the Phase 1 claim graph (theme-catalysts-phase-1) had.
-_PHASE_1_CLAIM_TABLES = ("claim_predictions", "claim_catalysts", "claim_memberships", "claim_theses")
+# Every claim table an old shape had, children first.
+_OLD_CLAIM_TABLES = (
+    "claim_history", "claim_links", "claim_predictions", "claim_catalysts", "claim_memberships", "claim_theses",
+)
+# A column only an old shape's table has. Phase 1 (theme-catalysts-phase-1) hung memberships off
+# shared theses; the one-event shape (catalyst-demo) hung catalysts off per-company theses.
+_OLD_CLAIM_COLUMNS = (
+    ("claim_memberships", "thesis_id"), ("claim_catalysts", "membership_id"), ("claim_catalysts", "thesis_id"),
+    ("claim_predictions", "catalyst_id"), ("claim_links", "catalyst_id"), ("claim_history", "catalyst_id"),
+)
 
 
-def _drop_empty_phase_1_claims(conn: sqlite3.Connection) -> None:
-    """Drop the Phase 1 claim tables so `init_schema` recreates them per company.
+def _drop_empty_old_claims(conn: sqlite3.Connection) -> None:
+    """Drop claim tables of an old shape so `init_schema` creates predictions with drivers.
 
-    Refuses, dropping nothing, when any of them holds a row: those claims can't be reshaped
-    without a human deciding which company each thesis is about."""
+    Refuses, dropping nothing, when any claim table holds a row: an old claim can't be reshaped
+    without a human deciding what it predicts."""
     tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    if "claim_memberships" not in tables and "claim_predictions" not in tables and not (
-        "claim_theses" in tables and "company_id" not in {r[1] for r in conn.execute("PRAGMA table_info(claim_theses)")}
-    ) and not (
-        "claim_catalysts" in tables and "thesis_id" not in {r[1] for r in conn.execute("PRAGMA table_info(claim_catalysts)")}
-    ):
+    columns = {table: {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})")}
+               for table in _OLD_CLAIM_TABLES if table in tables}
+    shared_theses = "claim_theses" in columns and "company_id" not in columns["claim_theses"]
+    if not shared_theses and not any(column in columns.get(table, ()) for table, column in _OLD_CLAIM_COLUMNS):
         return
-    present = [table for table in _PHASE_1_CLAIM_TABLES if table in tables]
-    held = [table for table in present if conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()]  # noqa: S608
+    held = [table for table in columns if conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()]  # noqa: S608
     if held:
         raise LegacyClaimRowsError(
-            f"This database holds Phase 1 claim rows ({', '.join(held)}) that the per-company claim "
-            "shape can't keep. Export and delete them, then reopen it."
+            f"This database holds claim rows of an older shape ({', '.join(held)}) that predictions "
+            "with drivers can't keep. Export and delete them, then reopen it."
         )
     with conn:
-        for table in present:
+        for table in columns:
             conn.execute(f"DROP TABLE {table}")
+
+
+def _rebuild_old_entity_lists(conn: sqlite3.Connection) -> None:
+    """Record the entity list of each note ingested before lists were recorded, from the entity ends
+    of its own non-synthesized edges and its held edges. One transaction, so a failure leaves every
+    such note as it was; a recorded list is never touched."""
+    if conn.execute("SELECT 1 FROM ingestion_log WHERE entities_recorded = 0 LIMIT 1").fetchone() is None:
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    with conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO note_entities (doc_id, entity_id)
+            SELECT l.doc_id, n.id FROM ingestion_log l
+            JOIN (
+                SELECT source_doc_id, from_id, to_id FROM edges
+                WHERE json_extract(facets_json, '$.basis') IS NOT 'synthesized'
+                UNION ALL SELECT source_doc_id, from_id, to_id FROM pending_edges
+            ) e ON e.source_doc_id = l.doc_id
+            JOIN nodes n ON n.id IN (e.from_id, e.to_id) AND n.node_type = 'entity'
+            WHERE l.entities_recorded = 0
+            """
+        )
+        conn.execute("UPDATE ingestion_log SET entities_recorded = 1 WHERE entities_recorded = 0")
 
 
 # Columns added after a table first shipped: (table, column, SQL type).

@@ -381,22 +381,30 @@ class ConsensusSynthesis(BaseModel):
 
 
 class CatalystLinkSuggestion(BaseModel):
-    """One new event offered as evidence for one catalyst; an analyst accepts or rejects it."""
+    """One new event offered as evidence for one driver or one prediction's outcome; an analyst
+    accepts or rejects it. Exactly one of `driver_id` and `prediction_id` is set."""
 
-    catalyst_id: str = Field(description="ID of an offered catalyst. Only cite IDs present in the input.")
-    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
-    role: Literal["occurred", "followed", "did_not_follow"] = Field(
-        description="occurred: the event is the one the catalyst watches for. followed: it shows the expected "
-        "outcome happened. did_not_follow: it shows the expected outcome did not happen."
+    driver_id: str | None = Field(
+        default=None, description="ID of an offered driver the event is evidence for, with role occurred; else null."
     )
-    reason: str = Field(description="One short sentence on why this event bears on the catalyst.")
+    prediction_id: str | None = Field(
+        default=None,
+        description="ID of an offered prediction whose outcome the event is evidence for, with role happened or "
+        "did_not_happen; else null.",
+    )
+    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
+    role: Literal["occurred", "happened", "did_not_happen"] = Field(
+        description="occurred: the event is the one the driver watches for. happened: it shows the prediction's "
+        "outcome happened. did_not_happen: it shows the outcome did not happen."
+    )
+    reason: str = Field(description="One short sentence on why this event bears on the driver or outcome.")
     same_as_event_id: str | None = Field(
         default=None,
-        description="ID of the catalyst's earlier evidence event that this event reports again, or null.",
+        description="ID of an earlier evidence event that this event reports again, or null.",
     )
 
 
 class CatalystLinkSuggestions(BaseModel):
-    """The links a model suggests between a note's new events and open catalysts."""
+    """The links a model suggests between a note's new events and predictions with their drivers."""
 
     links: list[CatalystLinkSuggestion] = Field(default_factory=list)
