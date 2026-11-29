@@ -426,15 +426,28 @@ class NoteExtraction:
     can_add_relationship: bool = False
     # The `static/editor.js` relationship editor model, or None when relationships cannot be corrected.
     relationship_model: dict[str, Any] | None = None
+    # An ingested note is final: `changed` when its file differs from the recorded extraction,
+    # `missing` when its file is gone. Either way the recorded extraction is shown and not editable.
+    disk_state: str = "current"
 
 
 def _note_extraction(
-    db: GraphStore, file: str, raw_text: str, actions_enabled: bool, lang: str, job_state: str = "",
+    db: GraphStore, file: str, raw_text: str | None, actions_enabled: bool, lang: str, job_state: str = "",
 ) -> NoteExtraction:
+    """The note's recorded extraction. `raw_text` is None when the file is gone."""
     entry = db.get_note_state(file)
-    content_hash = note_revision(raw_text)
-    if not entry or not entry["entities_recorded"] or entry["content_hash"] != content_hash:
-        return NoteExtraction("not-processed", actions_enabled, job_state)
+    if not entry or not entry["entities_recorded"]:
+        return NoteExtraction("not-processed", actions_enabled and raw_text is not None, job_state)
+    if raw_text is None:
+        disk_state = "missing"
+    elif entry["content_hash"] != note_revision(raw_text):
+        disk_state = "changed"
+    else:
+        disk_state = "current"
+    if disk_state != "current":
+        # Corrections apply only to a note whose file still matches its extraction.
+        actions_enabled = False
+    content_hash = str(entry["content_hash"])
 
     doc_id = entry["doc_id"]
     entity_nodes = db.list_note_entities(doc_id)
@@ -470,7 +483,7 @@ def _note_extraction(
         "extracted", actions_enabled, job_state, content_hash, entities, relationships,
         can_add_entity=node_counts.get("entity", 0) > len(entities), entity_types=entity_types,
         can_add_relationship=can_edit_relationships and sum(node_counts.values()) > 1,
-        relationship_model=relationship_model,
+        relationship_model=relationship_model, disk_state=disk_state,
     )
 
 
@@ -691,7 +704,7 @@ def build_catalog_context(
 
     for folder_name, folder_notes in dir_buckets.items():
         sorted_notes = sorted(folder_notes, key=lambda n: n["rel_path"], reverse=True)
-        ingested_cnt = sum(1 for n in sorted_notes if n["status"] == "ingested")
+        ingested_cnt = sum(1 for n in sorted_notes if n["status"] in ("ingested", "changed"))
         folder_slug = _slug_key(folder_name)
         matched_company = company_lookup.get(folder_slug)
         matched_person = person_lookup.get(folder_slug) if matched_company is None else None
@@ -932,33 +945,42 @@ def build_catalog_context(
     active_note: NoteDetail | None = None
     if selected_file.strip():
         candidate = resolve_safe_note_path(data_dir, selected_file.strip())
-        if candidate is None:
-            raise FileNotFoundError(f"Raw note not found: {selected_file}")
-
-        canonical_rel = candidate.relative_to(data_dir.resolve()).as_posix()
-        raw_text = candidate.read_text(encoding="utf-8", errors="replace")
+        raw_text: str | None
+        if candidate is not None:
+            canonical_rel = candidate.relative_to(data_dir.resolve()).as_posix()
+            raw_text = candidate.read_text(encoding="utf-8", errors="replace")
+        else:
+            # An ingested note whose file is gone keeps its facts; the reader shows it as missing.
+            canonical_rel = selected_file.strip()
+            entry = db.get_note_state(canonical_rel)
+            if entry is None or not entry["entities_recorded"]:
+                raise FileNotFoundError(f"Raw note not found: {selected_file}")
+            raw_text = None
         note_meta = notes_by_path.get(canonical_rel)
         if note_meta is None:
-            title, excerpt = extract_title_and_excerpt(raw_text, candidate.stem)
-            stat = candidate.stat()
-            rel_parts = candidate.relative_to(data_dir.resolve()).parts
-            fallback_folder = rel_parts[0] if len(rel_parts) > 1 else "(root)"
-            modified_at = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime(
-                "%Y-%m-%d %H:%M UTC"
-            )
+            rel = Path(canonical_rel)
+            text = raw_text or ""
+            title, excerpt = extract_title_and_excerpt(text, rel.stem)
+            fallback_folder = rel.parts[0] if len(rel.parts) > 1 else "(root)"
+            if candidate is not None:
+                stat = candidate.stat()
+                modified_at = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
+                size_label = _format_size(stat.st_size)
+            else:
+                modified_at, size_label = "", ""
             note_meta = {
                 "rel_path": canonical_rel,
                 "folder": fallback_folder,
                 "subject_label": _subject_label_for_folder(fallback_folder),
-                "filename": candidate.name,
+                "filename": rel.name,
                 "title": title,
                 "excerpt": excerpt,
-                "note_date": _extract_note_date(candidate.name, modified_at),
-                "header_authors": _extract_note_authors(raw_text),
-                "size_label": _format_size(stat.st_size),
-                "line_count": len(raw_text.splitlines()),
+                "note_date": _extract_note_date(rel.name, modified_at),
+                "header_authors": _extract_note_authors(text),
+                "size_label": size_label,
+                "line_count": len(text.splitlines()),
                 "modified_at": modified_at,
-                "status": "not_ingested",
+                "status": "not_ingested" if candidate is not None else "missing",
                 "extracted_events": 0,
                 "extracted_views": 0,
                 "extracted_total": 0,
@@ -982,7 +1004,7 @@ def build_catalog_context(
             )
         active_note = _note_detail(
             note_meta,
-            raw_text,
+            raw_text or "",
             fmt=fmt,
             view_mode=view_mode,
             active_group=active_group,
@@ -995,7 +1017,7 @@ def build_catalog_context(
             return_to=safe_return_path(return_to),
         )
 
-    ingested_notes = sum(1 for n in notes if n["status"] == "ingested")
+    ingested_notes = sum(1 for n in notes if n["status"] in ("ingested", "changed"))
     total_dirs = len(company_groups) + len(other_dir_groups)
 
     try:

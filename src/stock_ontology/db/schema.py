@@ -252,6 +252,9 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("ingestion_log", "size", "INTEGER"),
     ("ingestion_log", "mtime_ns", "INTEGER"),
     ("ingestion_log", "entities_recorded", "INTEGER NOT NULL DEFAULT 0"),
+    # An ingested note is final: `changed` when its file's content no longer matches the recorded
+    # extraction, `missing` when its file is gone. The recorded facts stay either way.
+    ("ingestion_log", "disk_state", "TEXT NOT NULL DEFAULT 'current'"),
 )
 
 

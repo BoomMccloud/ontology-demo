@@ -484,11 +484,30 @@ def test_pipeline_ingest_idempotent_edit_delete_and_resolution(tmp_path: Path) -
             1 for e in db.list_nodes(node_type="entity", limit=100) if "nvidia" in e.name.lower()
         ) == 1
 
-        # 4. Edit a file -> old doc artifacts purged, consensus updated and supersedes prior.
-        call_file = data_copy / "NVDA" / "2026-11-10_supply_chain_call.md"
+        # 4. Edit an ingested file -> its facts are final: nothing is re-extracted, the note is
+        #    recorded as changed, and the consensus stays. The change, saved as a new note,
+        #    updates the consensus, which supersedes the prior one (proposal catalyst-resolution).
+        call_rel = "NVDA/2026-11-10_supply_chain_call.md"
+        recorded = db.get_note_state(call_rel)
+        cons_before_edit = db.get_entity_consensus(nvda.id)
+        call_file = data_copy / call_rel
         call_file.write_text("MAJOR DELAY in GB200 rack delivery.", encoding="utf-8")
+        llm.extract_calls.clear()
         r4 = pipeline.run()
-        assert r4.files_processed == 1
+        assert (r4.files_processed, r4.files_changed) == (0, 1)
+        assert llm.extract_calls == []
+        changed = db.get_note_state(call_rel)
+        assert (changed["disk_state"], changed["content_hash"], changed["doc_id"]) == (
+            "changed", recorded["content_hash"], recorded["doc_id"],
+        )
+        assert db.get_entity_consensus(nvda.id).id == cons_before_edit.id
+        assert pipeline.run().files_changed == 0, "a recorded changed note is not counted again"
+
+        (data_copy / "NVDA" / "2026-11-10_supply_chain_call_update.md").write_text(
+            "MAJOR DELAY in GB200 rack delivery.", encoding="utf-8"
+        )
+        r4b = pipeline.run()
+        assert r4b.files_processed == 1
         cons2 = db.get_entity_consensus(nvda.id)
         assert cons2 is not None
         assert cons2.id != cons1.id
@@ -496,15 +515,21 @@ def test_pipeline_ingest_idempotent_edit_delete_and_resolution(tmp_path: Path) -
         old_cons = db.get_node(cons1.id)
         assert old_cons is not None and old_cons.facets["status"] == "superseded"
 
-        # 5. Delete a company's sole note -> cleans artifacts and marks consensus stale.
-        tsmc_note = data_copy / "TSMC" / "2026-11-05_cowos_capacity_note.md"
-        tsmc_note.unlink()
-        r5 = pipeline.run()
-        assert r5.files_deleted == 1
-        assert "TSMC/2026-11-05_cowos_capacity_note.md" not in db.get_ingestion_log()
+        # 5. Delete a company's sole note -> its facts and log entry stay, recorded as missing,
+        #    and the company keeps its consensus.
+        tsmc_rel = "TSMC/2026-11-05_cowos_capacity_note.md"
         tsmc = db.find_by_name_or_alias("TSMC", node_type="entity")
         assert tsmc is not None
-        assert db.get_entity_consensus(tsmc.id) is None
+        tsmc_consensus = db.get_entity_consensus(tsmc.id)
+        assert tsmc_consensus is not None
+        nodes_before = db.count_document_artifacts(db.get_note_state(tsmc_rel)["doc_id"])
+        (data_copy / tsmc_rel).unlink()
+        r5 = pipeline.run()
+        assert (r5.files_deleted, r5.files_missing) == (0, 1)
+        assert db.get_ingestion_log()[tsmc_rel]["disk_state"] == "missing"
+        assert db.count_document_artifacts(db.get_note_state(tsmc_rel)["doc_id"]) == nodes_before
+        assert db.get_entity_consensus(tsmc.id).id == tsmc_consensus.id
+        assert pipeline.run().files_missing == 0, "a recorded missing note is not counted again"
 
 
 class _AnalystFolderFakeLLM(FakePipelineLLM):
@@ -1741,9 +1766,15 @@ def test_pipeline_sets_edge_basis_by_code_not_by_llm(tmp_path: Path) -> None:
     with OntologyDB(tmp_path / "basis.db", embedding_dim=DIM, read_only=False) as db:
         pipeline = IngestionPipeline(db, llm, data_dir)
         assert pipeline.run().files_processed == 1
-        # Editing the note re-synthesizes consensus, so the new view SUPERSEDES the old one.
+        # An ingested note is final, so its edit is recorded as changed and not re-extracted. The
+        # change saved as a new note re-synthesizes consensus, so the new view SUPERSEDES the old one.
         note.write_text("NVIDIA rack ramp slipping a quarter.", encoding="utf-8")
+        edited = pipeline.run()
+        assert (edited.files_processed, edited.files_changed) == (0, 1)
+        update = note.with_name("2026-11-22_basis_update.md")
+        update.write_text("NVIDIA rack ramp slipping a quarter.", encoding="utf-8")
         assert pipeline.run().files_processed == 1
+        first_doc = db.get_note_state("NVDA/2026-11-21_basis_note.md")["doc_id"]
 
         edges = _stored_edges(db)
         synthesized_relations = {e["relation"] for e in edges if e["touches_consensus"]}
@@ -1760,6 +1791,7 @@ def test_pipeline_sets_edge_basis_by_code_not_by_llm(tmp_path: Path) -> None:
         # Non-official edge facets are stored as before.
         about = [
             e["facets"] for e in edges if e["relation"] == "ABOUT" and e["facets"].get("role") == "primary_subject"
+            and e["source_doc_id"] == first_doc
         ]
         assert len(about) == 1
         assert about[0]["confidence"] == "high"
@@ -1991,9 +2023,15 @@ def test_reingesting_one_note_clears_only_its_own_pending_edges(tmp_path: Path) 
             return {str(r[0]): int(r[1]) for r in rows}
 
         assert pending_by_doc() == {log[notes[0]]["doc_id"]: 3, log[notes[1]]["doc_id"]: 3}
+        # An ingested note is final (proposal catalyst-resolution): its edit keeps its doc and
+        # pending edges, and the other note's pending edges stay too.
+        doc_ids = {rel: log[rel]["doc_id"] for rel in notes}
         (data_dir / notes[0]).write_text("Kappa shipped again.", encoding="utf-8")
-        IngestionPipeline(db, _UnmappedEdgesFakeLLM([]), data_dir, registry=reg).run()
+        report = IngestionPipeline(db, _UnmappedEdgesFakeLLM([]), data_dir, registry=reg).run()
         log = db.get_ingestion_log()
+        assert (report.files_processed, report.files_changed) == (0, 1)
+        assert {rel: log[rel]["doc_id"] for rel in notes} == doc_ids
+        assert [log[rel]["disk_state"] for rel in notes] == ["changed", "current"]
         assert pending_by_doc() == {log[notes[0]]["doc_id"]: 3, log[notes[1]]["doc_id"]: 3}
 
 
@@ -2188,9 +2226,12 @@ def test_registry_person_identity_correction_survives_matching_extraction(tmp_pa
     ref = jobs.submit_correction("note.ontology.correction", note.name, payload)
     Worker(settings, llm_factory=lambda _settings: llm).run_once(scan=False)
     assert jobs.get_status(ref.job_id)["state"] == "succeeded"
+    # An ingested note is final (proposal catalyst-resolution): processing its edited file records
+    # it as changed and keeps the corrected person instead of re-extracting the note.
     note.write_text("A revised note about Old Research Name.", encoding="utf-8")
     with OntologyDB(settings.db_path, embedding_dim=DIM, registry=registry) as db:
         IngestionPipeline(db, llm, tmp_path, registry=registry).process_note(note)
+        assert db.get_note_state(note.name)["disk_state"] == "changed"
         node, = db.list_nodes(node_type="entity")
         assert (node.id, node.name) == (old.id, "Corrected Research Name")
         assert "Old Research Name" in node.aliases
@@ -2399,11 +2440,17 @@ def test_reingest_never_sets_or_changes_person_accuracy(tmp_path: Path) -> None:
         assert "accuracy" not in ivy.facets, "extraction must not set a person's accuracy"
 
         _set_person_facets(db, "Ivy Insider", accuracy="low")
+        # The edit is not re-extracted (an ingested note is final, proposal catalyst-resolution); a
+        # new note that claims her accuracy, extracted fresh, must not change it either.
         note.write_text("Ivy says Acme has a bigger order.", encoding="utf-8")
-        assert pipeline.run().errors == []
+        report = pipeline.run()
+        assert (report.errors, report.files_changed) == ([], 1)
+        (data_dir / "2026-11-21_ivy.md").write_text("Ivy says Acme has a bigger order.", encoding="utf-8")
+        report = pipeline.run()
+        assert (report.errors, report.files_processed) == ([], 1)
         ivy = db.find_by_name_or_alias("Ivy Insider", node_type="entity")
         assert ivy is not None and ivy.facets.get("accuracy") == "low", (
-            "re-ingesting a note must not change a person's accuracy"
+            "ingesting a note must not change a person's accuracy"
         )
 
 
@@ -2523,7 +2570,7 @@ def test_apply_note_correction_writes_reviewed_person_and_edges_and_queues_conse
         # The note changed after review: the correction conflicts and writes nothing.
         before = snapshot()
         acme_note.write_text("Ron works at Acme, revised.", encoding="utf-8")
-        with pytest.raises(NoteConflictError):
+        with pytest.raises(NoteConflictError, match="save the change as a new note"):
             pipeline.apply_note_correction(acme_note, reviewed)
         assert snapshot() == before
 
@@ -2548,3 +2595,34 @@ def test_apply_note_correction_writes_reviewed_person_and_edges_and_queues_conse
         for company, target in targets.items():
             assert db.jobs.consensus_target(ids[company]) > target, company
             assert ids[company] in pending, company
+
+
+def test_a_note_whose_extraction_never_completed_still_ingests_when_its_file_changes(tmp_path: Path) -> None:
+    """Only a fully ingested note is final (proposal catalyst-resolution): a log entry whose
+    extraction never completed (`entities_recorded` unset) is re-read and extracted as before,
+    by a scan and by Process."""
+    from stock_ontology.config import note_revision
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    notes = {"scan.md": data_dir / "scan.md", "process.md": data_dir / "process.md"}
+    for rel, path in notes.items():
+        path.write_text(f"First draft of {rel}.", encoding="utf-8")
+    llm = FakePipelineLLM()
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
+        pipeline = IngestionPipeline(db, llm, data_dir)
+        assert pipeline.run().files_processed == 2
+        db.conn.execute("UPDATE ingestion_log SET entities_recorded = 0")
+        db.conn.commit()
+        for rel, path in notes.items():
+            path.write_text(f"Second draft of {rel}.", encoding="utf-8")
+        llm.extract_calls.clear()
+
+        pipeline.process_note(notes["process.md"])
+        report = pipeline.run()
+        assert report.files_processed == 1 and report.files_changed == 0
+        assert sorted(llm.extract_calls) == ["process.md", "scan.md"]
+        for rel, path in notes.items():
+            state = db.get_note_state(rel)
+            assert state["entities_recorded"] and state["disk_state"] == "current", rel
+            assert state["content_hash"] == note_revision(path.read_text(encoding="utf-8")), rel

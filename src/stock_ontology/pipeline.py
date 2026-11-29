@@ -41,6 +41,21 @@ DROP_WITHOUT_RETRY_KINDS = ("enum", "number", "text", "list")
 logger = logging.getLogger(__name__)
 
 
+class NoteChangedError(NoteConflictError):
+    """The note's file changed after it was ingested. Ingested notes are final."""
+
+    def __init__(self) -> None:
+        Exception.__init__(
+            self, "This note changed on disk after it was ingested. Ingested notes are final, so its "
+            "recorded facts stay; save the change as a new note."
+        )
+
+
+def fully_ingested(entry: dict[str, Any] | None) -> bool:
+    """Whether a log entry records a note's complete extraction, which is then final."""
+    return bool(entry and entry.get("entities_recorded"))
+
+
 class StaleConsensusError(Exception):
     """Newer evidence for the company committed while its consensus was being synthesized."""
 
@@ -54,6 +69,9 @@ class IngestReport:
     files_skipped: int = 0
     files_deleted: int = 0
     files_moved: int = 0
+    # Ingested notes whose file changed or vanished this run: their recorded facts stay.
+    files_changed: int = 0
+    files_missing: int = 0
     nodes_created_or_updated: int = 0
     edges_created_or_updated: int = 0
     # Extracted edges held in `pending_edges` because the registry does not map their relation: name -> count.
@@ -833,7 +851,16 @@ class IngestionPipeline:
         stat = path.stat()
         text = path.read_text(encoding="utf-8")
         content_hash = note_revision(text)
-        if previous and previous["entities_recorded"] and previous["content_hash"] == content_hash:
+        if fully_ingested(previous):
+            # An ingested note is final: a changed file is recorded as changed, never re-extracted.
+            assert previous is not None
+            state = "current" if previous["content_hash"] == content_hash else "changed"
+            if previous.get("disk_state") != state:
+                with self.db.transaction():
+                    self._check_note_state(rel_path, previous)
+                    if self.commit_check is not None:
+                        self.commit_check({})
+                    self.db.update_ingestion_stat(rel_path, stat.st_size, stat.st_mtime_ns, disk_state=state)
             return
 
         def check_source() -> None:
@@ -858,8 +885,10 @@ class IngestionPipeline:
         rel_path = path.relative_to(self.data_dir.resolve()).as_posix()
         entry = self.db.get_note_state(rel_path)
         written_hash = note_revision(path.read_text(encoding="utf-8"))
+        if fully_ingested(entry) and entry is not None and entry["content_hash"] != written_hash:
+            raise NoteChangedError
         if (
-            not entry or not entry["entities_recorded"] or entry["content_hash"] != written_hash
+            not entry or not entry["entities_recorded"]
             or (expected_hash is not None and expected_hash != written_hash)
         ):
             raise NoteConflictError
@@ -1030,13 +1059,15 @@ class IngestionPipeline:
         log = self.db.get_ingestion_log()
         affected_company_ids: set[str] = set()
 
-        # 1. Read only files whose size or modification time changed (or everything on --force).
+        # 1. Read only files whose size or modification time changed. `--force` also reads notes
+        #    the log has not fully ingested; a fully ingested note is final and never re-read for it.
         to_check: dict[str, tuple[str, str, int, int]] = {}
         for rel_path, (path, size, mtime_ns) in on_disk.items():
             entry = log.get(rel_path)
             if (
-                not force
+                (not force or fully_ingested(entry))
                 and entry is not None
+                and entry.get("disk_state") != "missing"
                 and entry.get("size") == size
                 and entry.get("mtime_ns") == mtime_ns
             ):
@@ -1071,9 +1102,16 @@ class IngestionPipeline:
             vanished.remove(old_rel)
             report.files_moved += 1
 
-        # 3. Clean up files removed from disk.
+        # 3. A note whose file is gone keeps its facts and log entry, recorded as missing. Only a
+        #    note never fully ingested is cleaned up, as before.
         for deleted_rel in vanished:
-            doc_id = log[deleted_rel]["doc_id"]
+            entry = log[deleted_rel]
+            if fully_ingested(entry):
+                if entry.get("disk_state") != "missing":
+                    self.db.update_ingestion_stat(deleted_rel, None, None, disk_state="missing")
+                    report.files_missing += 1
+                continue
+            doc_id = entry["doc_id"]
             deleted_companies = self.db.get_doc_affected_company_ids(doc_id)
             with self.db.transaction():
                 self.db.delete_document_artifacts(doc_id)
@@ -1086,6 +1124,18 @@ class IngestionPipeline:
         used_doc_ids = {e["doc_id"] for rel, e in self.db.get_ingestion_log().items()}
         for rel_path, (text, content_hash, size, mtime_ns) in to_check.items():
             existing_entry = log.get(rel_path)
+            if fully_ingested(existing_entry):
+                # Final: remember the stat so the next run skips the read, and flag a changed file.
+                assert existing_entry is not None
+                changed = existing_entry["content_hash"] != content_hash
+                self.db.update_ingestion_stat(
+                    rel_path, size, mtime_ns, disk_state="changed" if changed else "current"
+                )
+                if changed and existing_entry.get("disk_state") != "changed":
+                    report.files_changed += 1
+                else:
+                    report.files_skipped += 1
+                continue
             if not force and existing_entry and existing_entry["content_hash"] == content_hash:
                 # Touched but unchanged: remember the new size/mtime so the next run skips the read.
                 self.db.update_ingestion_stat(rel_path, size, mtime_ns)

@@ -506,29 +506,34 @@ def test_note_reader_extraction_workflow(tmp_path: Path) -> None:
     # An invalid correction is rejected at submit by the shared review, so no job is queued or failed.
     assert 'data-job-state="failed"' not in read_note()
 
+    # An ingested note is final (proposal catalyst-resolution): its changed file shows beside the
+    # recorded extraction, corrections refuse, and Process never extracts it again (it would raise).
     focus.write_text("Extraction fails here.\n", encoding="utf-8")
     reader = read_note()
-    assert 'data-note-status="not-processed"' in reader
-    assert re.search(r">\s*Process\s*</button>", reader)
+    assert 'data-note-status="extracted"' in reader and 'data-note-state="changed"' in reader
+    assert not re.search(r">\s*Process\s*</button>", reader)
     assert "Extraction fails here." in reader
-    assert not shows_entity(reader, new_id, "Arbor Systems")
+    assert shows_entity(reader, new_id, "Arbor Systems")
     stale = act("/api/notes/relationship", {
         "file": "focus.md", "edge_id": corrected["edge_id"], "changes": {"relation": "BUY"},
     })
     assert 400 <= stale.status_code < 500, stale.text
-    assert process().status_code >= 400
-    assert 'data-note-status="not-processed"' in read_note()
-    assert relationships() == [corrected]
-
-    focus.write_text("Latest source marker.\n", encoding="utf-8")
-    latest_sources = note_tree(data_dir)
     response = process()
     assert response.status_code == 200, response.text
-    latest, = relationships()
+    assert 'data-note-state="changed"' in read_note()
+    assert relationships() == [corrected]
+
+    # The change saved as a new note extracts, and the original note keeps its facts.
+    (data_dir / "latest.md").write_text("Latest source marker.\n", encoding="utf-8")
+    latest_sources = note_tree(data_dir)
+    response = process("latest.md")
+    assert response.status_code == 200, response.text
+    assert relationships() == [corrected]
+    latest, = relationships("latest.md")
     supplier_id = entity_id("Latest Supplier")
     assert (latest["from_id"], latest["relation"], latest["to_id"]) == (buyer_id, "BUY", supplier_id)
     assert latest["edge_id"] != corrected["edge_id"]
-    reader = read_note()
+    reader = read_note("latest.md")
     assert 'data-note-status="extracted"' in reader and "Latest source marker." in reader
     assert shows_entity(reader, supplier_id, "Latest Supplier")
     assert not shows_entity(reader, new_id, "Arbor Systems")

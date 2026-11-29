@@ -823,6 +823,8 @@
   "note_reader.job_succeeded": "The last job finished.",
   "note_reader.job_failed": "The last job failed. Try again.",
   "note_reader.job_superseded": "The note changed; a newer job replaced the last one.",
+  "note_reader.disk_changed": "This note's file changed after it was ingested. Ingested notes are final, so the facts below are from the original. Save the change as a new note.",
+  "note_reader.disk_missing": "This note's file is no longer on disk. Its ingested facts stay in the ontology.",
   "service_error.alternate_names_list": "Enter alternate names as a list.",
   "service_error.choose_record_fields": "Choose company or theme fields to edit.",
   "service_error.apply_before_publish": "Apply the published registry before publishing another revision.",

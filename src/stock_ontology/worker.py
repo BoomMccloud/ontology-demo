@@ -596,8 +596,8 @@ class Worker:
         """Queue a link-suggestion job for the note's events when a company they are about has a
         catalyst that still takes evidence. A separate job, so its failure never fails this one."""
         entry = db.get_ingestion_log().get(job.target)
-        if entry is None:
-            return
+        if entry is None or entry["content_hash"] != job.revision:
+            return  # a changed note keeps its original extraction, already offered once
         event_ids = db.claims.note_event_ids(str(entry["doc_id"]))
         if not event_ids or not db.claims.company_catalysts({c for _, c in db.claims.about_pairs(event_ids)}):
             return

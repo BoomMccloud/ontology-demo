@@ -983,10 +983,16 @@ def test_moves_handle_root_folder_ambiguity_reused_paths_and_force(tmp_path: Pat
         assert report.files_moved == 0
         assert llm.extract_calls == before + 2
 
-        # --force reads and re-extracts everything.
+        # --force re-reads only notes the log has not fully ingested; an ingested note is final
+        # (proposal catalyst-resolution).
         before = llm.extract_calls
-        assert pipeline.run(force=True).files_processed == 3
-        assert llm.extract_calls == before + 3
+        assert pipeline.run(force=True).files_processed == 0
+        assert llm.extract_calls == before
+        db.conn.execute("UPDATE ingestion_log SET entities_recorded = 0 WHERE file_path = 'copy2.md'")
+        db.conn.commit()
+        assert pipeline.run(force=True).files_processed == 1
+        assert llm.extract_calls == before + 1
+        assert db.get_note_state("copy2.md")["entities_recorded"]
 
 
 def test_cli_repair_builds_llm_only_with_reembed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1790,3 +1796,19 @@ def test_merge_node_into_repoints_links_and_keeps_an_accepted_duplicate(tmp_path
             (True, "evt_q", "occurred", "accepted", None),
         ], "the accepted duplicate survives and a repeat now names the survivor"
         assert db.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_ingest_force_help_says_ingested_notes_are_final() -> None:
+    """`ingest --force` re-reads only notes not fully ingested (proposal catalyst-resolution)."""
+    import re
+
+    from typer.testing import CliRunner
+
+    from stock_ontology.cli import app
+
+    result = CliRunner().invoke(app, ["ingest", "--help"], env={"COLUMNS": "200", "NO_COLOR": "1"})
+    assert result.exit_code == 0, result.output
+    text = " ".join(re.sub(r"\x1b\[[0-9;]*m|[│╭╮╰╯─]", " ", result.output).split())
+    assert "Also re-read notes not yet fully ingested" in text
+    assert "never re-extracted" in text
+    assert "Re-ingest all files" not in text

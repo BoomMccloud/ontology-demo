@@ -52,7 +52,7 @@ class NoteFile:
     content_hash: str
     size: int
     mtime: float
-    status: str  # "ingested", "modified", or "not_ingested"
+    status: str  # "ingested", "changed" (the file differs from its final extraction), or "not_ingested"
     doc_id: str | None
     ingested_at: str | None
 
@@ -132,7 +132,7 @@ def scan_notes(data_dir: Path, log: dict[str, dict[str, Any]]) -> list[NoteFile]
         stat = path.stat()
         entry = log.get(rel_posix)
         if entry is not None:
-            status = "ingested" if entry["content_hash"] == content_hash else "modified"
+            status = "ingested" if entry["content_hash"] == content_hash else "changed"
         else:
             status = "not_ingested"
         notes.append(NoteFile(
@@ -144,7 +144,8 @@ def scan_notes(data_dir: Path, log: dict[str, dict[str, Any]]) -> list[NoteFile]
 
 
 def has_changes(data_dir: Path, log: dict[str, dict[str, Any]]) -> bool:
-    """Whether a scan would find new, modified, moved, or deleted notes (by size and mtime)."""
+    """Whether a scan would find new, modified, moved, or deleted notes (by size and mtime). A note
+    already recorded as changed (its stat is recorded) or missing is not reported again."""
     seen: set[str] = set()
     for rel_posix, path in iter_note_paths(data_dir):
         seen.add(rel_posix)
@@ -155,7 +156,7 @@ def has_changes(data_dir: Path, log: dict[str, dict[str, Any]]) -> bool:
             return True
         if entry is None or entry.get("size") != stat.st_size or entry.get("mtime_ns") != stat.st_mtime_ns:
             return True
-    return bool(set(log) - seen)
+    return any(entry.get("disk_state") != "missing" for rel, entry in log.items() if rel not in seen)
 
 
 class NotesService:

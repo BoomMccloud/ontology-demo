@@ -652,7 +652,12 @@ class OntologyDB:
         """
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(ingestion_log)")}
         has_stat = {"size", "mtime_ns"} <= cols
-        select = "file_path, doc_id, content_hash, ingested_at" + (", size, mtime_ns" if has_stat else "")
+        select = (
+            "file_path, doc_id, content_hash, ingested_at"
+            + (", size, mtime_ns" if has_stat else "")
+            + (", entities_recorded" if "entities_recorded" in cols else ", 0 AS entities_recorded")
+            + (", disk_state" if "disk_state" in cols else ", 'current' AS disk_state")
+        )
         rows = self.conn.execute(f"SELECT {select} FROM ingestion_log").fetchall()  # noqa: S608
         return {
             str(r["file_path"]): {
@@ -662,6 +667,8 @@ class OntologyDB:
                 "ingested_at": str(r["ingested_at"]),
                 "size": r["size"] if has_stat else None,
                 "mtime_ns": r["mtime_ns"] if has_stat else None,
+                "entities_recorded": bool(r["entities_recorded"]),
+                "disk_state": str(r["disk_state"]),
             }
             for r in rows
         }
@@ -670,8 +677,10 @@ class OntologyDB:
         """Look up one extraction, including on older read-only databases."""
         columns = {row[1] for row in self.conn.execute("PRAGMA table_info(ingestion_log)")}
         recorded = "entities_recorded" if "entities_recorded" in columns else "0 AS entities_recorded"
+        disk_state = "disk_state" if "disk_state" in columns else "'current' AS disk_state"
         row = self.conn.execute(
-            f"SELECT doc_id, content_hash, ingested_at, {recorded} FROM ingestion_log WHERE file_path = ?",  # noqa: S608
+            f"SELECT doc_id, content_hash, ingested_at, {recorded}, {disk_state} FROM ingestion_log "  # noqa: S608
+            "WHERE file_path = ?",
             (file_path,),
         ).fetchone()
         return dict(row) if row is not None else None
@@ -731,15 +740,17 @@ class OntologyDB:
         with self.transaction():
             self.conn.execute(
                 """
-                INSERT INTO ingestion_log (file_path, doc_id, content_hash, ingested_at, size, mtime_ns, entities_recorded)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO ingestion_log (file_path, doc_id, content_hash, ingested_at, size, mtime_ns, entities_recorded,
+                    disk_state)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'current')
                 ON CONFLICT(file_path) DO UPDATE SET
                     doc_id = excluded.doc_id,
                     content_hash = excluded.content_hash,
                     ingested_at = excluded.ingested_at,
                     size = excluded.size,
                     mtime_ns = excluded.mtime_ns,
-                    entities_recorded = excluded.entities_recorded
+                    entities_recorded = excluded.entities_recorded,
+                    disk_state = 'current'
                 """,
                 (file_path, doc_id, content_hash, ts, size, mtime_ns, entity_ids is not None),
             )
@@ -747,13 +758,23 @@ class OntologyDB:
             if entity_ids:
                 self.add_note_entities(doc_id, entity_ids)
 
-    def update_ingestion_stat(self, file_path: str, size: int, mtime_ns: int) -> None:
-        """Record a file's size and modification time without touching its content state."""
+    def update_ingestion_stat(
+        self, file_path: str, size: int | None, mtime_ns: int | None, *, disk_state: str = "current"
+    ) -> None:
+        """Record a file's size, modification time and `disk_state` (`current`, `changed`, or
+        `missing`) without touching its recorded extraction. A `missing` note keeps its last stat."""
+        if disk_state not in ("current", "changed", "missing"):
+            raise ValueError(f"Unknown note disk state: {disk_state}")  # noqa: TRY003
         with self.transaction():
-            self.conn.execute(
-                "UPDATE ingestion_log SET size = ?, mtime_ns = ? WHERE file_path = ?",
-                (size, mtime_ns, file_path),
-            )
+            if disk_state == "missing":
+                self.conn.execute(
+                    "UPDATE ingestion_log SET disk_state = 'missing' WHERE file_path = ?", (file_path,)
+                )
+            else:
+                self.conn.execute(
+                    "UPDATE ingestion_log SET size = ?, mtime_ns = ?, disk_state = ? WHERE file_path = ?",
+                    (size, mtime_ns, disk_state, file_path),
+                )
 
     def relink_document(
         self, doc_id: str, old_path: str, new_path: str, *, size: int, mtime_ns: int
@@ -762,7 +783,8 @@ class OntologyDB:
         folder = Path(new_path).parent.as_posix()
         with self.transaction():
             self.conn.execute(
-                "UPDATE ingestion_log SET file_path = ?, size = ?, mtime_ns = ? WHERE file_path = ?",
+                "UPDATE ingestion_log SET file_path = ?, size = ?, mtime_ns = ?, disk_state = 'current' "
+                "WHERE file_path = ?",
                 (new_path, size, mtime_ns, old_path),
             )
             self.conn.execute(

@@ -283,6 +283,10 @@ def test_retired_consensus_view_is_stored_as_superseded(tmp_path: Path) -> None:
         cons = db.get_entity_consensus(acme.id)
         assert cons is not None
 
+        # A deleted ingested note keeps its facts and consensus; only one whose extraction never
+        # completed is removed and retires it (proposal catalyst-resolution).
+        db.conn.execute("UPDATE ingestion_log SET entities_recorded = 0")
+        db.conn.commit()
         note.unlink()
         assert pipeline.run().files_deleted == 1
         retired = db.get_node(cons.id)

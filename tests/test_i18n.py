@@ -408,3 +408,37 @@ def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_pa
                     "thesis.change_link_accepted", "thesis.change_occurred", "thesis.role_followed"):
             assert translate(key, lang=lang) in page.text, (lang, key)
         assert translate("thesis.evidence_count", lang=lang, count=1) in page.text, lang
+
+
+def test_note_reader_changed_and_missing_states_render_in_every_language(tmp_path: Path) -> None:
+    """The note reader's changed and missing notices resolve their locale keys in all six
+    languages (proposal catalyst-resolution)."""
+    import html
+
+    from fastapi.testclient import TestClient
+    from web_support import DIM as WEB_DIM
+    from web_support import FakeWebLLM, seed_web_db
+
+    from stock_ontology.web import create_app
+
+    db_path = tmp_path / "notes_i18n.db"
+    seed_web_db(db_path)
+    data_dir = tmp_path / "notes"
+    data_dir.mkdir()
+    (data_dir / "changed.md").write_text("# Changed\n\nEdited after ingestion.\n", encoding="utf-8")
+    with OntologyDB(db_path, embedding_dim=WEB_DIM) as db:
+        db.upsert_ingestion_log("changed.md", "doc_changed_i18n", "sha256:original", entity_ids=())
+        db.upsert_ingestion_log("missing.md", "doc_missing_i18n", "sha256:gone", entity_ids=())
+        db.update_ingestion_stat("missing.md", None, None, disk_state="missing")
+    settings = Settings(db_path=db_path, embedding_dim=WEB_DIM, data_dir=data_dir, registry_path=tmp_path / "none.json")
+    llm = FakeWebLLM()
+    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
+    key_re = re.compile(r"(?<![.\w])(?:note_reader|catalog|api)\.[a-z_]+\b")
+    for lang in SUPPORTED_LANGUAGE_CODES:
+        for file, state in (("changed.md", "changed"), ("missing.md", "missing")):
+            page = client.get("/catalog", params={"file": file, "lang": lang})
+            assert page.status_code == 200, (lang, file)
+            assert key_re.findall(page.text) == [], (lang, file, key_re.findall(page.text))
+            text = html.unescape(page.text)
+            assert f'data-note-state="{state}"' in text, (lang, file)
+            assert translate(f"note_reader.disk_{state}", lang=lang) in text, (lang, file)

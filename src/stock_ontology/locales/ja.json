@@ -823,6 +823,8 @@
   "note_reader.job_succeeded": "前回のジョブは完了しました。",
   "note_reader.job_failed": "前回のジョブは失敗しました。もう一度お試しください。",
   "note_reader.job_superseded": "ノートが変更され、新しいジョブに置き換わりました。",
+  "note_reader.disk_changed": "このノートのファイルは取り込み後に変更されました。取り込み済みのノートは確定しているため、以下の事実は元の内容に基づきます。変更は新しいノートとして保存してください。",
+  "note_reader.disk_missing": "このノートのファイルはディスク上にありません。取り込まれた事実はオントロジーに残っています。",
   "service_error.alternate_names_list": "別名はリスト形式で入力してください。",
   "service_error.choose_record_fields": "編集する企業またはテーマのフィールドを選択してください。",
   "service_error.apply_before_publish": "別のリビジョンを公開する前に、公開済みのレジストリを適用してください。",

@@ -823,6 +823,8 @@
   "note_reader.job_succeeded": "上一个任务已完成。",
   "note_reader.job_failed": "上一个任务失败，请重试。",
   "note_reader.job_superseded": "笔记已更改，新任务已替换上一个任务。",
+  "note_reader.disk_changed": "此笔记的文件在抽取后已被修改。已抽取的笔记不可更改，下面的事实来自原始版本。请将修改另存为新笔记。",
+  "note_reader.disk_missing": "此笔记的文件已不在磁盘上。其已抽取的事实仍保留在本体中。",
   "service_error.alternate_names_list": "请以列表形式输入别名。",
   "service_error.choose_record_fields": "请选择要编辑的公司或主题字段。",
   "service_error.apply_before_publish": "请先应用已发布的注册表，再发布新的修订版本。",
