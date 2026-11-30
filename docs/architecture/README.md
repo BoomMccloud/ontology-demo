@@ -5,7 +5,7 @@ worker, which are described below.
 
 | Module | Files | Page |
 | --- | --- | --- |
-| Ontology | `models.py`, `registry.py`, `vocab.py`, `dates.py` | [ontology.md](ontology.md) |
+| Ontology | `models.py`, `registry.py`, `vocab.py`, `dates.py`, `observations.py` | [ontology.md](ontology.md) |
 | Storage | `db/schema.py`, `db/storage.py` | [storage.md](storage.md) |
 | Data pipeline | `pipeline.py`, `llm/prompts.py` | [pipeline.md](pipeline.md) |
 | LLM layer | `llm/` | [llm.md](llm.md) |
@@ -33,7 +33,7 @@ Each layer may import from layers above it, never below.
 
 ```text
 1. shared         config, i18n
-2. ontology       models, registry, vocab, dates
+2. ontology       models, registry, vocab, dates, observations
 3. storage, llm   db/, llm/          (independent of each other)
 4. search         search.py          (shared by agent and web app)
 5. pipeline, agent, governance        (independent of each other)

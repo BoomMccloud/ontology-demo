@@ -23,7 +23,7 @@ from web_support import (
 
 from stock_ontology.config import Settings
 from stock_ontology.db import OntologyDB
-from stock_ontology.models import Edge, Node
+from stock_ontology.models import Edge, Node, Observation
 from stock_ontology.web import create_app
 
 
@@ -763,3 +763,42 @@ def test_every_claim_form_sends_what_its_job_takes_and_readers_get_none(tmp_path
     send("thesis.reopen", one("thesis.reopen"))
     send("thesis.remove", one("thesis.remove"))
     assert client.get(url).status_code == 404
+
+
+def test_the_numbers_section_shows_every_stored_value_as_stored(tmp_path: Path) -> None:
+    """Grouped by metric and period, in the order they are listed, with nothing calculated from them."""
+    from stock_ontology.web.research.views import build_entity_context
+
+    db_path = tmp_path / "numbers.db"
+    _seed_presentation_db(db_path)
+    (tmp_path / "a.md").write_text("# Results\n", encoding="utf-8")
+    q3, q4 = ("2026-07-01", "2026-09-30"), ("2026-10-01", "2026-12-31")
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=False) as db:
+        db.upsert_ingestion_log("a.md", "doc_a", "h", "2026-11-01T00:00:00+00:00", entity_ids=())
+        db.upsert_ingestion_log("gone.md", "doc_gone", "h", "2026-11-02T00:00:00+00:00", entity_ids=())
+        for oid, doc, metric, kind, days, low, high, currency, words in (
+            ("old", "doc_a", "Revenue", "actual", q3, 46.72e9, 46.72e9, "USD", "US$46.72B <b>"),
+            ("street", "doc_a", "Revenue", "street_estimate", q4, 1_494_240_000_000, 1_494_240_000_000, "TWD", "NT$1,494.24 billion"),
+            ("guide", "doc_gone", "Revenue", "guidance", q4, 52.3e9, 54.3e9, "USD", "US$52.3B–$54.3B"),
+            ("eps", "doc_a", "EPS", "actual", q3, -0.12, -0.12, "USD", "-US$0.12"),
+            ("margin", "doc_a", "Gross margin", "guidance", q4, 65, 67.5, None, "65%–67.5%"),
+        ):
+            db.insert_observation(Observation(
+                id=oid, company_id="ent_tsmc", source_doc_id=doc, metric=metric, kind=kind, period_start=days[0],
+                period_end=days[1], low=low, high=high, currency=currency, words=words, as_of=None))
+        groups = build_entity_context(db, "ent_tsmc", data_dir=tmp_path)["numbers"]
+    assert raw_facet_paths(groups) == []
+    assert [(g.metric, g.period_start, g.period_end, [(r.id, r.value) for r in g.rows]) for g in groups] == [
+        ("EPS", *q3, [("eps", "USD -0.12")]),
+        ("Gross margin", *q4, [("margin", "65%–67.5%")]),
+        ("Revenue", *q4, [("guide", "USD 52,300,000,000–54,300,000,000"), ("street", "TWD 1,494,240,000,000")]),
+        ("Revenue", *q3, [("old", "USD 46,720,000,000")]),
+    ]
+    settings = Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path)
+    client = TestClient(create_app(settings, llm=FakeWebLLM()))
+    section = client.get("/entity/ent_tsmc").text.split('id="sec-numbers"', 1)[1].split("</section>", 1)[0]
+    assert "US$46.72B &lt;b&gt;" in section and section.count("data-observation-id=") == 5
+    guide = section.split('data-observation-id="guide"', 1)[1].split("</tr>", 1)[0]
+    assert "Gone" in guide and "href" not in guide, "a note whose file is gone is named and not linked"
+    assert 'href="/catalog?file=a.md' in section.split('data-observation-id="street"', 1)[1].split("</tr>", 1)[0]
+    assert "sec-numbers" not in client.get("/entity/ent_asml").text

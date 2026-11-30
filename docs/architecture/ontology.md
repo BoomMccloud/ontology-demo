@@ -12,7 +12,8 @@ layer.
   vocabularies, the built-in registry's base facet schema, the facets code
   depends on, and the shared signal filter rules.
 - `src/stock_ontology/registry.py` and `ontology_registry.json`: the official
-  ontology (relations, companies, themes, aliases, official facet
+  ontology (relations, companies with their fiscal years and reporting currency,
+  themes, metrics, aliases, official facet
   vocabularies, the facet schema, metadata limits, suggestions). The registry
   is the source. `load_registry` fails when `facet_vocabularies` differs from
   `vocab.py`, when `facet_schema` or `metadata_max_length` is missing, or when
@@ -24,6 +25,8 @@ layer.
 - `Node` with `node_type` in `entity | event | view | theme`, plus `name`,
   `summary`, `aliases`, `facets`, and `source_doc_id`.
 - `Edge` with `from_id`, `to_id`, `relation`, and `facets`.
+- `Observation`: one note's number for a listed metric, company and period. It
+  isn't a node or an edge.
 - Official facets are typed: the registry's `facet_schema` gives each one a
   kind and a required flag, and `OntologyDB` enforces it on write (see
   Facet schema below). Facets the registry does not declare stay open.
@@ -32,7 +35,9 @@ layer.
   and `normalize_sentiment` are re-exported from `vocab.py`.
 - LLM structured-output shapes used by ingestion: `ExtractedEntity`,
   `ExtractedEvent`, `ExtractedView`, `ExtractedTheme`, `ExtractedEdge`,
-  `ExtractionResult`, `ConsensusSynthesis`, and `FacetKV`. The one note-level
+  `ExtractedObservation`, `ExtractionResult`, `ConsensusSynthesis`, and `FacetKV`.
+  `ExtractionResult` and `EventStageResult` hold `observations`; a bad value in
+  one reads as None, so it can't fail the answer. The one note-level
   field is `published_text` on `ExtractionResult` and `EventStageResult`, the
   passage that gives the note's own publish date, or null. Their enum fields are
   typed with the vocab `Literal`s behind a before-validator, so an

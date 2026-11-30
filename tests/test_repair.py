@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from stock_ontology.db import OntologyDB
-from stock_ontology.models import Edge, Node
+from stock_ontology.models import Edge, Node, Observation
 from stock_ontology.registry import create_minimal_registry
 from test_db import insert_legacy_edge
 
@@ -584,3 +584,19 @@ def test_repair_keeps_the_facts_of_changed_and_missing_notes(tmp_path: Path) -> 
                                     ("evt_missing", "notes/missing.md", "missing")):
             assert db.get_node(node_id) is not None and _has_vector(db, node_id), node_id
             assert log[rel]["disk_state"] == state
+
+
+def test_repair_counts_orphan_observations_and_merges_keep_both_companies_numbers(tmp_path: Path) -> None:
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM, read_only=False) as db:
+        for node_id in ("ent_one", "ent_two"):  # exact duplicates
+            db.upsert_node(Node(id=node_id, node_type="entity", name="Twin", summary="", facets={
+                "entity_type": "company", "sector": "Tech"}))
+        db.upsert_ingestion_log("a.md", "doc_a", "h", entity_ids=())
+        for oid, company, doc in (("o1", "ent_one", "doc_a"), ("o2", "ent_two", "doc_a"), ("gone", "ent_one", "doc_gone")):
+            db.insert_observation(Observation(
+                id=oid, company_id=company, source_doc_id=doc, metric="Revenue", kind="actual", period_start="2026-10-01",
+                period_end="2026-12-31", low=5e9, high=5e9, currency="USD", words="$5B", as_of=None))
+        report = _load_repair_ontology()(db, create_minimal_registry())
+        assert (report.orphan_observations_deleted, report.nodes_merged, report.total_changes) == (1, 1, 2)
+        (survivor,) = db.list_nodes(node_type="entity")
+        assert [row["id"] for row in db.list_observations(survivor.id)] == ["o1", "o2"]

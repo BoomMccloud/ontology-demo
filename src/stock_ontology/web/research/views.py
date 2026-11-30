@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -257,6 +258,27 @@ class ViewRow:
     impact_note: str | None
     overall_sentiment: str | None
     source: SourceCitation
+
+
+@dataclass(frozen=True)
+class ObservationRow:
+    """One note's number for a metric and period, with the note's words."""
+
+    id: str
+    kind: str
+    value: str
+    words: str
+    source: SourceCitation
+
+
+@dataclass(frozen=True)
+class ObservationGroup:
+    """Every number notes state for one metric and period."""
+
+    metric: str
+    period_start: str
+    period_end: str
+    rows: tuple[ObservationRow, ...]
 
 
 @dataclass(frozen=True)
@@ -547,6 +569,24 @@ def _view_row(item: dict[str, Any], data_dir: Path | None) -> ViewRow:
         overall_sentiment=overall,
         source=_source_citation(facets, data_dir),
     )
+
+
+def _observation_value(item: dict[str, Any]) -> str:
+    """The stored number or range as printed, such as `USD 143,800,000,000` or `45%–46%`."""
+    suffix = "" if item["currency"] else "%"
+    ends = dict.fromkeys(f"{Decimal(str(item[end])).normalize():,f}{suffix}" for end in ("low", "high"))
+    return " ".join(filter(None, (item["currency"], "–".join(ends))))
+
+
+def _observation_groups(items: list[dict[str, Any]], data_dir: Path | None) -> list[ObservationGroup]:
+    groups: dict[tuple[str, str, str], list[ObservationRow]] = {}
+    for item in items:
+        key = (str(item["metric"]), str(item["period_start"]), str(item["period_end"]))
+        groups.setdefault(key, []).append(ObservationRow(
+            id=str(item["id"]), kind=str(item["kind"]), value=_observation_value(item), words=str(item["words"]),
+            source=_source_citation({"source": {"file_path": item["file_path"]}}, data_dir),
+        ))
+    return [ObservationGroup(*key, rows=tuple(rows)) for key, rows in groups.items()]
 
 
 def _entity_header(entity: dict[str, Any], entity_type: str) -> EntityHeader:
@@ -952,6 +992,7 @@ def build_entity_context(
         "extra_facets": extra_facets,
         "consensus": consensus,
         "prior_consensuses": [_prior_consensus_row(c) for c in overview["prior_consensuses"]],
+        "numbers": _observation_groups(db.list_observations(entity_id), data_dir),
         "events": [_event_row(ev, data_dir) for ev in events],
         "views": [_view_row(vw, data_dir) for vw in views],
         "themes": [_theme_link_row(thm) for thm in overview["themes"]],

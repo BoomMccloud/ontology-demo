@@ -22,10 +22,11 @@ The agent's chat models are Pydantic AI's own, built here in `agent_model.py`.
 
 - `extract_stage(stage=...)` runs one ordered extraction (`entities`, `events`
   or `views`) and returns an `ExtractionResult`. The `events` run also names the
-  passage that gives the note's publish date (`published_text`). Providers and the router
+  numbers stated for listed metrics (`observations`) and the passage that gives
+  the note's publish date (`published_text`). Providers and the router
   implement it; a client without it falls back to `extract_document`.
 - `extract_document(...)` returns an `ExtractionResult` from one call, with that
-  passage.
+  passage and those numbers.
 - `synthesize_consensus(...)` returns a `ConsensusSynthesis`.
 - `embed_texts(texts)` returns vectors.
 
