@@ -1,0 +1,1089 @@
+{
+ "about": "Stored output of `stock-ontology ingest` on three simulated Groq notes, run in order on 2026-11-29 in a scratch database. The notes are fictional. Extraction and consensus were mostly by the DashScope fallback, because Gemini reached its spending cap during note 1.",
+ "notes": [
+  {
+   "file": "GROQ/1_2027-01-10_groq_background.md",
+   "doc_id": "doc_df43a3077fcd",
+   "text": "# Groq: broker initiation and latency benchmark (simulated)\n\nDate: 10 January 2027. Simulated research note. Not real data.\n\n- Broker note (analyst report, 10 January 2027): the Street sees Groq as the leader in low-latency inference on 70B models. It expects gross margin above 60% but doubts Groq's 65% long-term gross margin target.\n- Benchmark (9 January 2027): Groq's LPU served a 70B model at lower latency than GPU systems. The benchmark covered one model size.\n"
+  },
+  {
+   "file": "GROQ/2_2027-01-22_packaging_supplier_call.md",
+   "doc_id": "doc_e1b92359a7fc",
+   "text": "# Packaging supplier call on Groq (simulated)\n\nDate: 22 January 2027. Simulated channel check. Not real data.\n\n- A packaging supplier says interposer costs could take Groq's gross margin to about 52% through the next production cycle.\n"
+  },
+  {
+   "file": "GROQ/3_2027-02-01_groq_q4_fy26_earnings_call.md",
+   "doc_id": "doc_cd86d3997cad",
+   "text": "# Groq Q4 FY26 earnings call (simulated)\n\nDate: 1 February 2027. Simulated earnings call. Not real data.\n\nGroq guides gross margin to 54% and withdraws its 65% long-term target. Groq's latency lead on 70B inference is unchanged.\n"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "evt_broker_initiation_on_gro_d8a55a",
+   "node_type": "event",
+   "name": "Broker Initiation on Groq",
+   "summary": "A broker note dated January 10, 2027, identifies Groq as the leader in low-latency inference for 70B models. The analyst expects gross margins above 60% but expresses doubt regarding Groq's stated long-term target of 65%.",
+   "source_doc_id": "doc_df43a3077fcd",
+   "created_at": "2026-11-29T14:22:56.290082+00:00",
+   "facets": {
+    "source_kind": "analyst_report",
+    "source_title": "Groq: broker initiation and latency benchmark (simulated)",
+    "event_type": "news",
+    "event_date": "2027-01-10",
+    "status": "occurred",
+    "sentiment": "mixed",
+    "source": {
+     "doc_id": "doc_df43a3077fcd",
+     "file_path": "GROQ/1_2027-01-10_groq_background.md",
+     "ingested_at": "2026-11-29T14:22:56.290082+00:00",
+     "folder": "GROQ",
+     "kind": "analyst_report",
+     "title": "Groq: broker initiation and latency benchmark (simulated)"
+    }
+   }
+  },
+  {
+   "id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "node_type": "event",
+   "name": "LPU Latency Benchmark Results",
+   "summary": "Benchmark results released on January 9, 2027, show that Groq's LPU served a 70B model at lower latency compared to GPU systems. The test covered only one model size.",
+   "source_doc_id": "doc_df43a3077fcd",
+   "created_at": "2026-11-29T14:22:56.290082+00:00",
+   "facets": {
+    "metric": "latency",
+    "model_size": "70B",
+    "event_type": "fact",
+    "event_date": "2027-01-09",
+    "status": "occurred",
+    "sentiment": "positive",
+    "source": {
+     "doc_id": "doc_df43a3077fcd",
+     "file_path": "GROQ/1_2027-01-10_groq_background.md",
+     "ingested_at": "2026-11-29T14:22:56.290082+00:00",
+     "folder": "GROQ"
+    }
+   }
+  },
+  {
+   "id": "vw_groq_leader_in_low_laten_f48fdc",
+   "node_type": "view",
+   "name": "Groq Leader in Low-Latency Inference with Strong Margins",
+   "summary": "The Street views Groq as the leader in low-latency inference for 70B models, expecting gross margins above 60%, though doubting the company's 65% long-term target.",
+   "source_doc_id": "doc_df43a3077fcd",
+   "created_at": "2026-11-29T14:22:56.290082+00:00",
+   "facets": {
+    "source_kind": "broker_note",
+    "margin_expectation": ">60%",
+    "view_type": "analyst_report",
+    "stance": "bullish",
+    "sentiment": "positive",
+    "support_strength": "moderate",
+    "conviction": "medium",
+    "as_of": "2027-01-10",
+    "source": {
+     "doc_id": "doc_df43a3077fcd",
+     "file_path": "GROQ/1_2027-01-10_groq_background.md",
+     "ingested_at": "2026-11-29T14:22:56.290082+00:00",
+     "folder": "GROQ",
+     "kind": "broker_note"
+    }
+   }
+  },
+  {
+   "id": "ent_groq_c18c0c",
+   "node_type": "entity",
+   "name": "Groq",
+   "summary": "AI chip company specializing in low-latency inference, led by its LPU technology.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:14.997415+00:00",
+   "facets": {
+    "sector": "Semiconductors / AI Hardware",
+    "entity_type": "company"
+   }
+  },
+  {
+   "id": "ent_nvidia_a6563e",
+   "node_type": "entity",
+   "name": "NVIDIA",
+   "summary": "Leading GPU manufacturer and primary competitor to Groq in the AI inference hardware market.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:14.998014+00:00",
+   "facets": {
+    "sector": "Semiconductors / AI Hardware",
+    "entity_type": "company"
+   }
+  },
+  {
+   "id": "thm_low_latency_ai_inference_970a92",
+   "node_type": "theme",
+   "name": "Low-Latency AI Inference Competition",
+   "summary": "The competitive landscape for serving large language models with minimal latency, where specialized architectures (like LPUs) challenge general-purpose GPUs.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:14.998238+00:00",
+   "facets": {
+    "stage": "accelerating"
+   }
+  },
+  {
+   "id": "vw_cons_groq_2015b4",
+   "node_type": "view",
+   "name": "Consensus: Neutral Groq",
+   "summary": "Groq is recognized as a leader in low-latency inference for 70B models, supported by recent benchmark results and broker initiation. However, the evidence base is narrow: benchmarks cover only one model size, and gross margin expectations (>60%) face skepticism regarding the company's 65% long-term target. The competitive landscape in AI hardware is accelerating, but Groq's scalability beyond specific use cases remains unproven. We maintain a neutral stance pending broader validation of performance across diverse model sizes and confirmation of sustainable margin expansion.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:20.142557+00:00",
+   "facets": {
+    "key_risks": [
+     "Limited benchmark scope (single model size)",
+     "Skepticism on 65% long-term margin target",
+     "Rapid iteration by GPU competitors"
+    ],
+    "catalysts_to_watch": [
+     "New benchmark releases covering diverse model sizes",
+     "Quarterly earnings reports detailing actual gross margins",
+     "Competitor announcements from NVIDIA/AMD regarding inference optimizations"
+    ],
+    "view_type": "consensus",
+    "stance": "neutral",
+    "sentiment": "neutral",
+    "support_strength": "moderate",
+    "conviction": "low",
+    "status": "superseded",
+    "as_of": "2026-11-29",
+    "pillars": [
+     "Groq's LPU latency advantage persists across a wider range of model sizes (e.g., >70B and <70B) and architectures, not just the single tested case.",
+     "Gross margins stabilize above 60% without compromising the claimed 65% long-term target, indicating scalable unit economics.",
+     "No major GPU competitor closes the latency gap significantly through software optimization or new hardware releases within the next 12 months."
+    ]
+   }
+  },
+  {
+   "id": "vw_cons_nvidia_6f6f53",
+   "node_type": "view",
+   "name": "Consensus: Neutral NVIDIA",
+   "summary": "NVIDIA's current consensus is neutral due to a lack of recent company-specific data. The only relevant signal is a single benchmark event showing Groq's LPU outperforming NVIDIA GPUs on latency for a 70B model. This isolated fact, combined with the accelerating theme of low-latency AI inference competition, introduces potential competitive risk but lacks sufficient corroboration or broader context (e.g., cost, throughput, ecosystem lock-in) to warrant a bearish stance. Without additional earnings, channel checks, or multi-model benchmarks, the impact on NVIDIA's market position remains uncertain.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:23.821714+00:00",
+   "facets": {
+    "primary_risk": "Specialized inference hardware gaining traction in latency-sensitive applications",
+    "data_gap": "No recent NVIDIA earnings, guidance, or broad competitive analysis available",
+    "view_type": "consensus",
+    "stance": "neutral",
+    "sentiment": "neutral",
+    "support_strength": "weak",
+    "conviction": "low",
+    "status": "superseded",
+    "as_of": "2026-11-29",
+    "pillars": [
+     "The observed latency advantage for Groq LPUs in the 70B model benchmark does not translate to significant market share loss for NVIDIA in high-volume inference deployments.",
+     "NVIDIA's CUDA ecosystem and general-purpose flexibility continue to outweigh specialized hardware advantages for most enterprise customers.",
+     "Future benchmarks covering larger models (e.g., 175B+) or different workloads will show comparable or superior performance for NVIDIA GPUs."
+    ]
+   }
+  },
+  {
+   "id": "evt_packaging_supplier_call__581d2f",
+   "node_type": "event",
+   "name": "Packaging Supplier Call on Groq Interposer Costs",
+   "summary": "A packaging supplier indicated that rising interposer costs could reduce Groq's gross margin to approximately 52% through the next production cycle. This was a simulated channel check.",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "created_at": "2026-11-29T14:23:24.751185+00:00",
+   "facets": {
+    "source_kind": "channel_check",
+    "source_title": "Packaging supplier call on Groq (simulated)",
+    "metric": "gross_margin",
+    "event_type": "meeting",
+    "event_date": "2027-01-22",
+    "status": "occurred",
+    "sentiment": "negative",
+    "source": {
+     "doc_id": "doc_e1b92359a7fc",
+     "file_path": "GROQ/2_2027-01-22_packaging_supplier_call.md",
+     "ingested_at": "2026-11-29T14:23:24.751185+00:00",
+     "folder": "GROQ",
+     "kind": "channel_check",
+     "title": "Packaging supplier call on Groq (simulated)"
+    }
+   }
+  },
+  {
+   "id": "vw_groq_interposer_cost_mar_ada76c",
+   "node_type": "view",
+   "name": "Groq Interposer Cost Margin Pressure",
+   "summary": "A packaging supplier channel check indicates that rising interposer costs could compress Groq's gross margin to approximately 52% through the next production cycle.",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "created_at": "2026-11-29T14:23:24.751185+00:00",
+   "facets": {
+    "source_kind": "channel_check",
+    "margin_expectation": "52%",
+    "view_type": "channel_check",
+    "stance": "bearish",
+    "sentiment": "negative",
+    "support_strength": "moderate",
+    "conviction": "medium",
+    "as_of": "2027-01-22",
+    "source": {
+     "doc_id": "doc_e1b92359a7fc",
+     "file_path": "GROQ/2_2027-01-22_packaging_supplier_call.md",
+     "ingested_at": "2026-11-29T14:23:24.751185+00:00",
+     "folder": "GROQ",
+     "kind": "channel_check"
+    }
+   }
+  },
+  {
+   "id": "ent_packaging_supplier_36dbf9",
+   "node_type": "entity",
+   "name": "Packaging Supplier",
+   "summary": "Unnamed supplier providing packaging services (specifically interposers) to Groq, cited as a source for cost and margin data.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:35.488888+00:00",
+   "facets": {
+    "organization": "Unknown Packaging Supplier",
+    "role": "Supplier",
+    "entity_type": "institution"
+   }
+  },
+  {
+   "id": "thm_advanced_packaging_cost__a89bb8",
+   "node_type": "theme",
+   "name": "Advanced Packaging Cost Pressure on AI Chip Margins",
+   "summary": "The trend where rising costs of advanced packaging components, such as interposers, compress gross margins for AI semiconductor companies despite strong demand.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:35.490065+00:00",
+   "facets": {
+    "stage": "emerging"
+   }
+  },
+  {
+   "id": "vw_cons_groq_7be359",
+   "node_type": "view",
+   "name": "Consensus: Neutral Groq",
+   "summary": "Groq's technical leadership in low-latency inference for 70B models is validated by recent benchmarks and broker initiation, supporting a positive view on product-market fit. However, the investment thesis faces significant headwinds from unit economics: a packaging supplier channel check indicates rising interposer costs could compress gross margins to ~52%, directly contradicting the >60% Street expectation and the company's 65% long-term target. The evidence base remains narrow (single model size tested) and margin risks are materializing via supply chain pressures. We maintain a neutral stance, requiring confirmation that Groq can pass through packaging cost inflation or achieve scale efficiencies before upgrading.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:23:40.923462+00:00",
+   "facets": {
+    "key_risks": [
+     "Interposer cost inflation compressing GMs to ~52%",
+     "Limited benchmark scope (only 70B model)",
+     "Skepticism on 65% long-term margin target"
+    ],
+    "catalysts_to_watch": [
+     "Quarterly earnings detailing actual gross margins vs. 52% risk",
+     "New benchmarks covering <70B and >70B models",
+     "Pricing actions taken to offset packaging costs"
+    ],
+    "view_type": "consensus",
+    "stance": "neutral",
+    "sentiment": "neutral",
+    "support_strength": "moderate",
+    "conviction": "medium",
+    "status": "superseded",
+    "as_of": "2026-11-29",
+    "pillars": [
+     "Gross margins remain above 55% despite rising interposer costs, refuting the bearish channel check of ~52% compression.",
+     "LPU latency advantages extend beyond the single tested 70B model size to diverse architectures and scales, proving scalability.",
+     "Advanced packaging cost inflation does not permanently erode the structural margin advantage over GPU competitors."
+    ]
+   }
+  },
+  {
+   "id": "evt_groq_q4_fy26_earnings_ca_ebb019",
+   "node_type": "event",
+   "name": "Groq Q4 FY26 Earnings Call & Guidance Update",
+   "summary": "During the Q4 FY26 earnings call, Groq guided its gross margin to 54% and withdrew its previous long-term target of 65%. The company noted that its latency lead on 70B inference remains unchanged.",
+   "source_doc_id": "doc_cd86d3997cad",
+   "created_at": "2026-11-29T14:23:41.782248+00:00",
+   "facets": {
+    "source_kind": "earnings_call",
+    "source_title": "Groq Q4 FY26 earnings call (simulated)",
+    "metric": "gross_margin_guidance_54pct",
+    "event_type": "earnings",
+    "event_date": "2027-02-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-12-31",
+    "status": "occurred",
+    "sentiment": "mixed",
+    "source": {
+     "doc_id": "doc_cd86d3997cad",
+     "file_path": "GROQ/3_2027-02-01_groq_q4_fy26_earnings_call.md",
+     "ingested_at": "2026-11-29T14:23:41.782248+00:00",
+     "folder": "GROQ",
+     "kind": "earnings_call",
+     "title": "Groq Q4 FY26 earnings call (simulated)"
+    }
+   }
+  },
+  {
+   "id": "vw_groq_maintains_latency_l_a850f9",
+   "node_type": "view",
+   "name": "Groq maintains latency lead on 70B inference",
+   "summary": "Despite the margin guidance cut, Groq confirmed that its technical advantage in low-latency AI inference for 70B parameter models remains unchanged. This suggests the core product competitiveness is intact despite financial headwinds.",
+   "source_doc_id": "doc_cd86d3997cad",
+   "created_at": "2026-11-29T14:23:41.782248+00:00",
+   "facets": {
+    "source_kind": "earnings_call",
+    "speaker_role": "management",
+    "view_type": "pm_view",
+    "stance": "bullish",
+    "sentiment": "positive",
+    "support_strength": "moderate",
+    "conviction": "medium",
+    "as_of": "2027-02-01",
+    "source": {
+     "doc_id": "doc_cd86d3997cad",
+     "file_path": "GROQ/3_2027-02-01_groq_q4_fy26_earnings_call.md",
+     "ingested_at": "2026-11-29T14:23:41.782248+00:00",
+     "folder": "GROQ",
+     "kind": "earnings_call"
+    }
+   }
+  },
+  {
+   "id": "vw_groq_withdraws_long_term_db8a41",
+   "node_type": "view",
+   "name": "Groq withdraws long-term gross margin target, guides to 54%",
+   "summary": "In the Q4 FY26 earnings call, Groq management withdrew its previous long-term gross margin target of 65% and guided current gross margins to 54%. This signals a structural reset in profitability expectations, likely driven by cost pressures or competitive pricing dynamics.",
+   "source_doc_id": "doc_cd86d3997cad",
+   "created_at": "2026-11-29T14:23:41.782248+00:00",
+   "facets": {
+    "source_kind": "earnings_call",
+    "speaker_role": "management",
+    "view_type": "pm_view",
+    "stance": "bearish",
+    "sentiment": "negative",
+    "support_strength": "strong",
+    "conviction": "high",
+    "as_of": "2027-02-01",
+    "source": {
+     "doc_id": "doc_cd86d3997cad",
+     "file_path": "GROQ/3_2027-02-01_groq_q4_fy26_earnings_call.md",
+     "ingested_at": "2026-11-29T14:23:41.782248+00:00",
+     "folder": "GROQ",
+     "kind": "earnings_call"
+    }
+   }
+  },
+  {
+   "id": "vw_cons_groq_cd327e",
+   "node_type": "view",
+   "name": "Consensus: Bearish Groq",
+   "summary": "Groq's investment thesis has deteriorated significantly following the Q4 FY26 earnings call, where management withdrew its long-term gross margin target of 65% and guided current margins to 54%. This confirms the bearish channel check from a packaging supplier regarding interposer cost inflation (estimating ~52% GMs) and invalidates the Street's prior expectation of >60% margins. While Groq maintains its technical leadership in low-latency inference for 70B models, the structural reset in profitability expectations outweighs product-market fit strengths. The evidence base is now robust, combining primary management guidance with corroborating supply chain data. We downgrade to bearish, as the margin compression appears permanent rather than cyclical, undermining the unit economics required for sustained competitive advantage against GPU incumbents.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:24:03.783703+00:00",
+   "facets": {
+    "key_risks": [
+     "Structural margin compression due to interposer costs",
+     "Loss of credibility on long-term financial targets",
+     "Inability to pass through packaging cost inflation to customers"
+    ],
+    "catalysts_to_watch": [
+     "Q1 FY27 actual gross margin print vs. 54% guide",
+     "New benchmarks covering <70B and >70B models to test scalability",
+     "Pricing actions or new customer contracts indicating ability to offset COGS increases"
+    ],
+    "view_change_reason": "Management explicitly withdrew long-term margin targets and guided to 54%, validating prior channel checks on cost pressures and contradicting Street consensus of >60%.",
+    "view_type": "consensus",
+    "stance": "bearish",
+    "sentiment": "negative",
+    "support_strength": "strong",
+    "conviction": "high",
+    "status": "active",
+    "as_of": "2026-11-29",
+    "pillars": [
+     "Gross margins stabilize at or below 54%, confirming that advanced packaging costs are a structural headwind rather than a temporary fluctuation.",
+     "The withdrawal of the 65% long-term margin target indicates management lacks visibility into achieving scale efficiencies sufficient to offset input cost inflation.",
+     "Latency advantages remain confined to specific model sizes (e.g., 70B) without demonstrating scalable economic benefits across diverse architectures that could justify premium pricing."
+    ]
+   }
+  },
+  {
+   "id": "vw_cons_nvidia_ac6a34",
+   "node_type": "view",
+   "name": "Consensus: Neutral NVIDIA",
+   "summary": "NVIDIA's consensus remains neutral due to a lack of recent company-specific data. The only relevant signal is a single benchmark event showing Groq's LPU outperforming NVIDIA GPUs on latency for a 70B model. This isolated fact, combined with the accelerating theme of low-latency AI inference competition, introduces potential competitive risk but lacks sufficient corroboration or broader context (e.g., cost, throughput, ecosystem lock-in) to warrant a bearish stance. Without additional earnings, channel checks, or multi-model benchmarks, the impact on NVIDIA's market position remains uncertain.",
+   "source_doc_id": null,
+   "created_at": "2026-11-29T14:24:06.792527+00:00",
+   "facets": {
+    "primary_risk": "Specialized inference hardware gaining traction in latency-sensitive applications",
+    "data_gap": "No recent NVIDIA earnings, guidance, or broad competitive analysis available",
+    "view_type": "consensus",
+    "stance": "neutral",
+    "sentiment": "neutral",
+    "support_strength": "weak",
+    "conviction": "low",
+    "status": "active",
+    "as_of": "2026-11-29",
+    "pillars": [
+     "The observed latency advantage for Groq LPUs in the 70B model benchmark does not translate to significant market share loss for NVIDIA in high-volume inference deployments.",
+     "NVIDIA's CUDA ecosystem and general-purpose flexibility continue to outweigh specialized hardware advantages for most enterprise customers.",
+     "Future benchmarks covering larger models (e.g., 175B+) or different workloads will show comparable or superior performance for NVIDIA GPUs."
+    ]
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "edge_0a66ec89db30",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "vw_groq_leader_in_low_laten_f48fdc",
+   "relation": "SUPPORTS",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "rationale": "Benchmark results showing lower latency support the leadership claim.",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_19e74a387474",
+   "from_id": "evt_broker_initiation_on_gro_d8a55a",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "sentiment": "mixed",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_5b290abd12c7",
+   "from_id": "ent_groq_c18c0c",
+   "to_id": "ent_nvidia_a6563e",
+   "relation": "COMPETE",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_6f8555c617c7",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_7493cf009059",
+   "from_id": "vw_groq_leader_in_low_laten_f48fdc",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "sentiment": "positive",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_ad935de53261",
+   "from_id": "evt_broker_initiation_on_gro_d8a55a",
+   "to_id": "vw_groq_leader_in_low_laten_f48fdc",
+   "relation": "SUPPORTS",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "rationale": "Broker initiation note provides the basis for this analyst view.",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_b05a14cd1060",
+   "from_id": "ent_groq_c18c0c",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "EXPOSED_TO",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "sentiment": "positive",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_b4841c3e41c2",
+   "from_id": "evt_broker_initiation_on_gro_d8a55a",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_bd13173dc851",
+   "from_id": "ent_nvidia_a6563e",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "EXPOSED_TO",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "sentiment": "mixed",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_d20f855695c0",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "sentiment": "positive",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_dee6948939df",
+   "from_id": "vw_groq_leader_in_low_laten_f48fdc",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_e3b87346d7bc",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "ent_nvidia_a6563e",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_df43a3077fcd",
+   "facets": {
+    "sentiment": "negative",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_889f71e79b6a",
+   "from_id": "vw_groq_leader_in_low_laten_f48fdc",
+   "to_id": "vw_cons_groq_2015b4",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_a7ee33fe6c2d",
+   "from_id": "evt_broker_initiation_on_gro_d8a55a",
+   "to_id": "vw_cons_groq_2015b4",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_c0ab5494abae",
+   "from_id": "vw_cons_groq_2015b4",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_link": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_ec619ad5f58f",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "vw_cons_groq_2015b4",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_62f1de6b931b",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "vw_cons_nvidia_6f6f53",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_7746b570bc3c",
+   "from_id": "thm_low_latency_ai_inference_970a92",
+   "to_id": "vw_cons_nvidia_6f6f53",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_7cadb31e8611",
+   "from_id": "vw_cons_nvidia_6f6f53",
+   "to_id": "ent_nvidia_a6563e",
+   "relation": "ABOUT",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_link": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_03ea98682c8e",
+   "from_id": "vw_groq_interposer_cost_mar_ada76c",
+   "to_id": "ent_packaging_supplier_36dbf9",
+   "relation": "AUTHORED_BY",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_1c8049a359f3",
+   "from_id": "evt_packaging_supplier_call__581d2f",
+   "to_id": "ent_packaging_supplier_36dbf9",
+   "relation": "AUTHORED_BY",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_3456b7a34241",
+   "from_id": "evt_packaging_supplier_call__581d2f",
+   "to_id": "vw_groq_interposer_cost_mar_ada76c",
+   "relation": "SUPPORTS",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_35873786f67c",
+   "from_id": "vw_groq_interposer_cost_mar_ada76c",
+   "to_id": "thm_advanced_packaging_cost__a89bb8",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_3f79f813b2df",
+   "from_id": "evt_packaging_supplier_call__581d2f",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "sentiment": "negative",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_5686ef086be8",
+   "from_id": "evt_packaging_supplier_call__581d2f",
+   "to_id": "thm_advanced_packaging_cost__a89bb8",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_a553afe6ca51",
+   "from_id": "vw_groq_interposer_cost_mar_ada76c",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "sentiment": "negative",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_a82acdff027e",
+   "from_id": "ent_groq_c18c0c",
+   "to_id": "thm_advanced_packaging_cost__a89bb8",
+   "relation": "EXPOSED_TO",
+   "source_doc_id": "doc_e1b92359a7fc",
+   "facets": {
+    "sentiment": "negative",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_1348c21e01fd",
+   "from_id": "evt_packaging_supplier_call__581d2f",
+   "to_id": "vw_cons_groq_7be359",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_260130a79488",
+   "from_id": "vw_groq_interposer_cost_mar_ada76c",
+   "to_id": "vw_cons_groq_7be359",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_421d38434ce5",
+   "from_id": "vw_cons_groq_7be359",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_link": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_78cf4b0019bb",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "vw_cons_groq_7be359",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_78e8294acd46",
+   "from_id": "vw_cons_groq_7be359",
+   "to_id": "vw_cons_groq_2015b4",
+   "relation": "SUPERSEDES",
+   "source_doc_id": null,
+   "facets": {
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_9c31d2d1c0e0",
+   "from_id": "vw_groq_leader_in_low_laten_f48fdc",
+   "to_id": "vw_cons_groq_7be359",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_fc445a335df1",
+   "from_id": "thm_advanced_packaging_cost__a89bb8",
+   "to_id": "vw_cons_groq_7be359",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_15f6d582c3c7",
+   "from_id": "vw_groq_maintains_latency_l_a850f9",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_1ca5c0d2ad1a",
+   "from_id": "ent_groq_c18c0c",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "EXPOSED_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "sentiment": "positive",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_1df02e97e2ba",
+   "from_id": "evt_groq_q4_fy26_earnings_ca_ebb019",
+   "to_id": "thm_advanced_packaging_cost__a89bb8",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_25f7384f1090",
+   "from_id": "ent_groq_c18c0c",
+   "to_id": "thm_advanced_packaging_cost__a89bb8",
+   "relation": "EXPOSED_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "sentiment": "negative",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_4dc32d500da3",
+   "from_id": "evt_groq_q4_fy26_earnings_ca_ebb019",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_787c72e80a93",
+   "from_id": "vw_groq_withdraws_long_term_db8a41",
+   "to_id": "thm_advanced_packaging_cost__a89bb8",
+   "relation": "RELATES_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_7f6541b260fe",
+   "from_id": "ent_groq_c18c0c",
+   "to_id": "ent_nvidia_a6563e",
+   "relation": "COMPETE",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_94a706256478",
+   "from_id": "ent_nvidia_a6563e",
+   "to_id": "thm_advanced_packaging_cost__a89bb8",
+   "relation": "EXPOSED_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "sentiment": "mixed",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_a298a46798f6",
+   "from_id": "evt_groq_q4_fy26_earnings_ca_ebb019",
+   "to_id": "vw_groq_withdraws_long_term_db8a41",
+   "relation": "SUPPORTS",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_b96ee6c6c2f6",
+   "from_id": "vw_groq_withdraws_long_term_db8a41",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "sentiment": "negative",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_e85d13bdebcc",
+   "from_id": "vw_groq_maintains_latency_l_a850f9",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "sentiment": "positive",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_f2901f8e14e6",
+   "from_id": "evt_groq_q4_fy26_earnings_ca_ebb019",
+   "to_id": "vw_groq_maintains_latency_l_a850f9",
+   "relation": "SUPPORTS",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_f4964dc1792c",
+   "from_id": "ent_nvidia_a6563e",
+   "to_id": "thm_low_latency_ai_inference_970a92",
+   "relation": "EXPOSED_TO",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "sentiment": "neutral",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_ffe60b88f9c4",
+   "from_id": "evt_groq_q4_fy26_earnings_ca_ebb019",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": "doc_cd86d3997cad",
+   "facets": {
+    "sentiment": "negative",
+    "basis": "extracted"
+   }
+  },
+  {
+   "id": "edge_0232f7c35fdd",
+   "from_id": "evt_packaging_supplier_call__581d2f",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_0dca555f77af",
+   "from_id": "evt_broker_initiation_on_gro_d8a55a",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_55d9597885e3",
+   "from_id": "vw_groq_maintains_latency_l_a850f9",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_6c2018c54133",
+   "from_id": "vw_groq_interposer_cost_mar_ada76c",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_70ff8b54c849",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_719e1f056f06",
+   "from_id": "vw_cons_groq_cd327e",
+   "to_id": "vw_cons_groq_7be359",
+   "relation": "SUPERSEDES",
+   "source_doc_id": null,
+   "facets": {
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_7bed231bb17f",
+   "from_id": "evt_groq_q4_fy26_earnings_ca_ebb019",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_8683833d848d",
+   "from_id": "vw_groq_leader_in_low_laten_f48fdc",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "CONTRADICTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_aee57f355105",
+   "from_id": "vw_groq_withdraws_long_term_db8a41",
+   "to_id": "vw_cons_groq_cd327e",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_e926ceb57d96",
+   "from_id": "vw_cons_groq_cd327e",
+   "to_id": "ent_groq_c18c0c",
+   "relation": "ABOUT",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_link": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_026e47852c2a",
+   "from_id": "evt_lpu_latency_benchmark_re_f7bf8d",
+   "to_id": "vw_cons_nvidia_ac6a34",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_50b1bf4658cd",
+   "from_id": "vw_cons_nvidia_ac6a34",
+   "to_id": "vw_cons_nvidia_6f6f53",
+   "relation": "SUPERSEDES",
+   "source_doc_id": null,
+   "facets": {
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_66f3fb12add3",
+   "from_id": "thm_low_latency_ai_inference_970a92",
+   "to_id": "vw_cons_nvidia_ac6a34",
+   "relation": "SUPPORTS",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_evidence": true,
+    "basis": "synthesized"
+   }
+  },
+  {
+   "id": "edge_9adeb1b936de",
+   "from_id": "vw_cons_nvidia_ac6a34",
+   "to_id": "ent_nvidia_a6563e",
+   "relation": "ABOUT",
+   "source_doc_id": null,
+   "facets": {
+    "consensus_link": true,
+    "basis": "synthesized"
+   }
+  }
+ ]
+}

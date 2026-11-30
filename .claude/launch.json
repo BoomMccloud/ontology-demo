@@ -4,8 +4,30 @@
     {
       "name": "web",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "stock-ontology", "serve", "--host", "127.0.0.1", "--port", "8010"],
+      "runtimeArgs": [
+        "run",
+        "stock-ontology",
+        "serve",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8010"
+      ],
       "port": 8010
+    },
+    {
+      "name": "prototypes",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8021",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "docs/prototypes"
+      ],
+      "port": 8021
     }
   ]
 }

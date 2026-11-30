@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OntoLog — Theme</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --paper:#F6F8FC; --sheet:#FFFFFF; --bar-bg:rgba(255,255,255,.82); --soft:#EEF2FA; --soft-2:#E4ECFA;
+  --ink:#0F172A; --ink-2:#475569; --rule:rgba(15,23,42,.08); --rule-2:#CBD5E1;
+  --brand:#2563EB; --brand-soft:#EFF6FF; --on-brand:#FFFFFF;
+  --accent-warm:#F59E0B; --accent-warm-soft:#FFFBEB;
+  --crowd-bg:#F8FAFC; --house-bg:#FFFFFF;
+  --support:#047857; --support-bg:#DCFCE7; --detract:#BE123C; --detract-bg:#FFE4E6; --warn:#B45309; --warn-bg:#FEF3C7;
+  --ui:"Inter",system-ui,-apple-system,sans-serif;
+  --display:"Plus Jakarta Sans","Inter",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+  --radius:14px; --radius-sm:9px;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.04), 0 8px 24px -6px rgba(37,99,235,.06);
+  --shadow-md:0 16px 40px -8px rgba(15,23,42,.14), 0 4px 12px rgba(15,23,42,.06);
+  --ease:140ms cubic-bezier(.2,.8,.2,1);
+  --rail-w:236px; --toc-w:184px; --top-h:56px;
+  color-scheme:light;
+}
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body {
+  margin:0; background-color:var(--paper); color:var(--ink);
+  background-image:
+    radial-gradient(ellipse 85% 42% at 15% -6%, rgba(37,99,235,.08), transparent 65%),
+    radial-gradient(ellipse 65% 35% at 88% -8%, rgba(245,158,11,.07), transparent 60%);
+  background-attachment:fixed;
+  font:14px/1.5 var(--ui); -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+}
+button,input,textarea,select { font:inherit; color:inherit; }
+button {
+  cursor:pointer;
+  transition:background var(--ease), border-color var(--ease), color var(--ease), box-shadow var(--ease), transform var(--ease);
+}
+:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+h1,h2,h3,p,ul { margin:0; }
+h1 { font:700 28px/1.14 var(--display); letter-spacing:-.03em; overflow-wrap:anywhere; }
+h2 { font:600 16.5px/1.25 var(--display); letter-spacing:-.015em; }
+h3 { font:600 13.5px/1.3 var(--ui); }
+.muted { color:var(--ink-2); }
+.small { font-size:12.5px; }
+.mono { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.between { justify-content:space-between; }
+.nowrap { flex-wrap:nowrap; }
+[hidden] { display:none !important; }
+
+/* Buttons & Links */
+.btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  border:1px solid var(--rule-2); background:var(--sheet); border-radius:var(--radius-sm);
+  padding:6px 14px; font-weight:500; white-space:nowrap; text-decoration:none; color:inherit;
+  box-shadow:0 1px 1px rgba(15,23,42,.03);
+}
+.btn:hover { border-color:color-mix(in srgb, var(--brand) 55%, var(--rule-2)); background:var(--soft); transform:translateY(-0.5px); }
+.btn:active { transform:translateY(0); }
+.btn.primary {
+  background:linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
+  border-color:#1D4ED8; color:var(--on-brand); font-weight:600;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 2px 6px rgba(37,99,235,.22);
+}
+.btn.primary:hover { filter:brightness(1.06); }
+.btn.sm { padding:4px 11px; font-size:12.5px; }
+.link {
+  border:0; background:none; padding:0; color:var(--brand);
+  text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--brand) 36%, transparent);
+  text-underline-offset:3px; text-align:left; font-weight:600;
+}
+.link:hover { text-decoration-color:var(--brand); }
+
+/* Chips, Pills & Counters */
+.chip {
+  display:inline-flex; align-items:center; gap:4px; padding:2px 8px;
+  border-radius:var(--radius-sm); background:var(--soft); color:var(--ink-2);
+  border:1px solid color-mix(in srgb, currentColor 16%, transparent);
+  font-size:11.5px; font-weight:600; white-space:nowrap; line-height:1.45;
+}
+.chip.in,.chip.Accept,.chip.support,.chip.supports,.chip.SUPPORTS,.chip.positive,.chip.bullish { background:var(--support-bg); color:var(--support); }
+.chip.detract,.chip.contradicts,.chip.CONTRADICTS,.chip.out,.chip.Reject,.chip.negative,.chip.bearish { background:var(--detract-bg); color:var(--detract); }
+.chip.occurred,.chip.RELATES_TO,.chip.BUY,.chip.accelerating { background:var(--brand-soft); color:var(--brand); }
+.chip.candidate,.chip.Open,.chip.warn,.chip.mixed,.chip.neutral,.chip.COMPETE,.chip.emerging { background:var(--warn-bg); color:var(--warn); }
+.meta-pill {
+  font-family:var(--mono); font-size:11.5px; font-variant-numeric:tabular-nums;
+  padding:2px 8px; border-radius:var(--radius-sm); background:var(--soft); color:var(--ink-2);
+  border:1px solid var(--rule); white-space:nowrap;
+}
+
+/* Header (Topbar) */
+header.topbar {
+  display:flex; align-items:center; gap:16px; padding:0 22px; height:var(--top-h);
+  background:var(--bar-bg); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--rule); position:sticky; top:0; z-index:20;
+}
+.topbar-desk { display:flex; align-items:center; gap:16px; width:100%; min-width:0; }
+.topbar-mob { display:none; align-items:center; justify-content:space-between; gap:10px; width:100%; min-width:0; }
+.brand-lockup { display:inline-flex; align-items:center; gap:9px; width:calc(var(--rail-w) - 22px); flex:0 0 auto; text-decoration:none; color:inherit; }
+.brand-badge {
+  width:28px; height:28px; border-radius:8px; display:grid; place-items:center; flex:0 0 auto;
+  background:var(--brand-soft); color:var(--brand); border:1px solid color-mix(in srgb, var(--brand) 20%, transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65);
+}
+.brand-mark { width:18px; height:18px; flex:0 0 auto; color:currentColor; }
+.logo { font:700 17.5px/1 var(--display); color:var(--ink); letter-spacing:-.025em; }
+.cmd-trigger {
+  flex:1; max-width:440px; min-width:180px; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:7px 12px; border:1px solid var(--rule-2); border-radius:var(--radius-sm);
+  background:color-mix(in srgb, var(--paper) 75%, var(--sheet)); color:var(--ink-2); text-align:left;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7), 0 1px 2px rgba(15,23,42,.03);
+}
+.cmd-trigger:hover { border-color:var(--brand); color:var(--ink); background:var(--sheet); }
+.cmd-trigger-left { display:flex; align-items:center; gap:8px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.kbd {
+  padding:1px 6px; border:1px solid var(--rule-2); border-radius:5px; background:var(--sheet);
+  font-family:var(--mono); font-size:11px; font-weight:500; color:var(--ink-2); flex:0 0 auto;
+  box-shadow:0 1px 0 var(--rule);
+}
+.push { margin-left:auto; }
+.mob-title-wrap { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+.mob-title { font:700 17px/1.2 var(--display); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* App Shell */
+.shell { display:grid; grid-template-columns:var(--rail-w) minmax(0,1fr); min-height:calc(100vh - var(--top-h)); }
+aside.left {
+  position:sticky; top:var(--top-h); align-self:start; height:calc(100vh - var(--top-h)); overflow-y:auto;
+  padding:16px 12px 24px; border-right:1px solid var(--rule); background:var(--sheet);
+  display:flex; flex-direction:column;
+}
+aside.left h2 {
+  font:600 10.5px/1.2 var(--ui); text-transform:uppercase; letter-spacing:.08em;
+  color:var(--ink-2); margin:18px 10px 6px; opacity:.85;
+}
+aside.left > h2:first-child { margin-top:2px; }
+.nav-item {
+  display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%;
+  border:0; background:none; border-radius:var(--radius-sm); padding:7px 10px; text-align:left; font-size:13.5px;
+}
+.nav-item:hover { background:var(--soft); }
+.nav-item[aria-current="page"] { background:#DCEBFF; color:#1D4ED8; font-weight:600; }
+.nav-label { display:flex; align-items:center; gap:8px; min-width:0; overflow:hidden; }
+.nav-label > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nav-ico { width:15px; height:15px; flex:0 0 auto; opacity:.8; }
+.nav-num { font-family:var(--mono); font-variant-numeric:tabular-nums; color:var(--ink-2); font-size:11.5px; flex:0 0 auto; }
+.reset { margin-top:auto; padding:14px 10px 0; border-top:1px solid var(--rule); }
+
+main { padding:28px 34px 96px; min-width:0; }
+.detail-grid { display:grid; grid-template-columns:minmax(0,1fr) var(--toc-w); gap:28px; align-items:start; max-width:1280px; }
+.detail-main { min-width:0; }
+.detail-main > section { margin-top:24px; }
+.sheet {
+  background:var(--sheet); border:1px solid var(--rule); border-radius:var(--radius);
+  box-shadow:var(--shadow-sm);
+}
+.pad { padding:18px 20px; } .pad > * + * { margin-top:10px; }
+section > h2 { margin-bottom:10px; }
+section > .row > h2 { margin:0; }
+section > .row { margin-bottom:10px; }
+section[id] { scroll-margin-top:78px; }
+
+/* Filter bars */
+.filter-bar {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  margin-top:14px; margin-bottom:12px; padding:10px 12px; background:var(--sheet); border:1px solid var(--rule);
+  border-radius:var(--radius); box-shadow:var(--shadow-sm);
+}
+.pills { display:flex; align-items:center; gap:6px; overflow-x:auto; max-width:100%; scrollbar-width:none; padding-bottom:1px; }
+.pills::-webkit-scrollbar { display:none; }
+.pill {
+  display:inline-flex; align-items:center; gap:6px; border:1px solid var(--rule); background:var(--paper);
+  border-radius:var(--radius-sm); padding:4px 12px; font-size:13px; font-weight:500; white-space:nowrap; flex:0 0 auto;
+}
+.pill:hover { border-color:var(--brand); background:var(--soft); }
+.pill[aria-pressed="true"] { background:var(--brand); border-color:var(--brand); color:var(--on-brand); font-weight:600; }
+.pill[aria-pressed="true"] .pill-n { opacity:.92; color:var(--on-brand); }
+.pill-n { font-family:var(--mono); font-size:11px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+.filter-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.search { padding:5px 11px; width:230px; border:1px solid var(--rule-2); border-radius:var(--radius-sm); background:var(--paper); font-size:13px; }
+.inline-select { padding:2px 6px; border:1px solid var(--rule-2); border-radius:6px; background:var(--paper); font-size:12px; }
+
+/* Tables */
+table { width:100%; border-collapse:collapse; }
+th,td { text-align:left; vertical-align:top; padding:12px 16px; border-top:1px solid var(--rule); font-weight:400; }
+thead th { border-top:0; color:var(--ink-2); font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; background:var(--soft); }
+tbody tr { transition:background var(--ease); }
+tbody tr:hover { background:color-mix(in srgb, var(--soft) 50%, transparent); }
+.wrap { overflow-x:auto; }
+.td-lbl { display:none; font-size:11px; color:var(--ink-2); font-weight:600; text-transform:uppercase; letter-spacing:.04em; margin-bottom:2px; }
+
+/* Right TOC & Mobile Jump Strip */
+aside.toc { position:sticky; top:calc(var(--top-h) + 20px); align-self:start; border-left:1px solid var(--rule); padding:2px 0 6px 14px; }
+.toc-title { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--ink-2); margin-bottom:8px; }
+.toc a, .jump-strip a {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+  text-decoration:none; color:var(--ink-2); font-size:13px; padding:5px 8px; border-radius:var(--radius-sm);
+  transition:background var(--ease), color var(--ease);
+}
+.toc a:hover, .jump-strip a:hover { color:var(--ink); background:var(--soft); }
+.toc a.active { color:var(--brand); background:var(--brand-soft); font-weight:600; }
+.toc-n { font-family:var(--mono); font-size:11px; font-variant-numeric:tabular-nums; opacity:.85; }
+nav.jump-strip {
+  display:none; position:sticky; top:var(--top-h); z-index:12;
+  margin:-28px -34px 18px; padding:8px 34px;
+  background:var(--bar-bg); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--rule); gap:6px; overflow-x:auto; scrollbar-width:none;
+}
+nav.jump-strip::-webkit-scrollbar { display:none; }
+nav.jump-strip a { flex:0 0 auto; white-space:nowrap; border:1px solid var(--rule); padding:4px 11px; border-radius:var(--radius-sm); background:var(--sheet); }
+nav.jump-strip a.active { background:var(--brand); color:var(--on-brand); border-color:var(--brand); font-weight:600; }
+
+.crumbs { justify-content:space-between; margin-bottom:12px; }
+
+/* Market Consensus vs House View signature split */
+.views { display:grid; grid-template-columns:1fr 1fr; overflow:hidden; }
+.views > div:first-child { background:var(--crowd-bg); }
+.views > div:last-child {
+  border-left:1px solid var(--rule); border-top:0; position:relative;
+  background:radial-gradient(circle at 100% 0%, rgba(245,158,11,.06), transparent 55%), #FFFFFF;
+}
+.views > div:last-child::before {
+  content:""; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg, var(--brand), var(--accent-warm));
+}
+.view-kicker { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-2); }
+.views > div:last-child .view-kicker { color:var(--brand); }
+.hv-item + .hv-item { margin-top:10px; padding-top:10px; border-top:1px solid var(--rule); }
+
+.cat {
+  border:1px solid var(--rule); border-left:4px solid var(--support); border-radius:var(--radius-sm);
+  padding:11px 13px; margin-top:8px; background:color-mix(in srgb, var(--support-bg) 35%, var(--sheet));
+}
+.cat.detract { border-left-color:var(--detract); background:color-mix(in srgb, var(--detract-bg) 35%, var(--sheet)); }
+.cat > * + * { margin-top:5px; }
+.ev-item { padding:9px 11px; border-radius:var(--radius-sm); background:var(--sheet); border:1px solid var(--rule); font-size:12.5px; }
+.ev-item + .ev-item { margin-top:6px; }
+.ev-item > * + * { margin-top:4px; }
+.onto-edge { display:inline-flex; align-items:center; gap:4px; font-size:11.5px; color:var(--ink-2); padding:2px 7px; border-radius:6px; background:var(--soft); border:1px solid var(--rule); }
+.onto-edge-btn { border:1px solid var(--rule); background:var(--sheet); border-radius:6px; padding:2px 8px; font-size:12px; color:var(--ink); display:inline-flex; align-items:center; gap:5px; }
+.onto-edge-btn:hover { border-color:var(--brand); background:var(--brand-soft); color:var(--brand); }
+.change { display:grid; grid-template-columns:108px 140px 1fr auto; gap:12px; padding:13px 18px; border-top:1px solid var(--rule); align-items:baseline; transition:background var(--ease); }
+.change:hover { background:color-mix(in srgb, var(--soft) 55%, transparent); }
+.change:first-child { border-top:0; }
+.change .mono-date { font-family:var(--mono); font-size:12px; color:var(--ink-2); }
+.cand-sheet { border-left:4px solid var(--accent-warm); }
+.inline-expand { background:var(--paper); padding:14px 18px !important; }
+.inline-expand > * + * { margin-top:12px; }
+.clamp-2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.pickth { display:none; margin-bottom:12px; }
+.pickth select { width:100%; padding:8px 12px; border:1px solid var(--rule-2); border-radius:var(--radius-sm); background:var(--sheet); }
+code { font-family:var(--mono); font-size:12px; background:var(--soft); padding:2px 6px; border-radius:6px; }
+
+@media (max-width:1239px) {
+  .detail-grid { grid-template-columns:minmax(0,1fr); }
+  aside.toc { display:none; }
+  nav.jump-strip { display:flex; }
+}
+@media (max-width:1024px) {
+  :root { --rail-w:216px; }
+  .views { grid-template-columns:1fr; }
+  .views > div:last-child { border-left:0; border-top:1px solid var(--rule); }
+}
+@media (max-width:767px) {
+  :root { --top-h:50px; }
+  header.topbar { padding:0 14px; }
+  .topbar-desk { display:none; }
+  .topbar-mob { display:flex; }
+  .shell { grid-template-columns:1fr; }
+  aside.left { display:none; }
+  .pickth { display:block; }
+  main { padding:16px 14px 72px; }
+  nav.jump-strip { margin:-16px -14px 14px; padding:8px 14px; }
+  section[id] { scroll-margin-top:96px; }
+  .crumbs { margin-bottom:10px; }
+  .crumbs-back { display:none; }
+  .change { grid-template-columns:1fr; gap:4px; padding:11px 14px; }
+  .search { width:100%; flex:1; }
+  .filter-controls { width:100%; }
+  .data-list thead { display:none; }
+  .data-list, .data-list tbody { display:block; width:100%; }
+  .data-list tr { display:grid; grid-template-columns:1fr; gap:6px; padding:12px 14px; border-top:1px solid var(--rule); }
+  .data-list tbody tr:first-child { border-top:0; }
+  .data-list td { display:block; padding:0; border-top:0; }
+  .data-list .td-lbl { display:inline-block; margin-right:6px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar" id="topbar"></header>
+<div class="shell">
+  <aside class="left" id="left" aria-label="Primary navigation"></aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+
+<script>
+const MOCK = new URLSearchParams(location.search).get("db") === "mock";
+document.write(`<script src="theme-data${MOCK ? "-mock" : ""}.js"><\/script>`);
+</script>
+<script>
+// Everything shown comes from window.THEME_DATA (read-only export of ontology.db / ontology-mock.db).
+// Forward-looking theme page matching gemini-demo.html's visual language and component grammar.
+const DATA = window.THEME_DATA;
+const PAGE = 10;
+const APP = "http://127.0.0.1:8010";
+const TYPES = {
+  news:"News", fact:"Fact", earnings:"Earnings", meeting:"Meeting", catalyst:"Catalyst",
+  rumor:"Rumor", analyst_report:"Analyst report", channel_check:"Channel check", pm_view:"PM view"
+};
+const THESIS_ORDER = ["Open", "Accept", "Reject"];
+const STAGE_OPTS = ["emerging", "accelerating", "consensus", "fading"];
+const HORIZONS = [["30", "30d"], ["90", "90d"], ["all", "All time"]];
+
+const BRAND_MARK = `<span class="brand-badge"><svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.6" opacity=".35"/>
+  <path d="M12 3.5L15.2 12L12 20.5L8.8 12L12 3.5Z" fill="currentColor" opacity=".18"/>
+  <path d="M12 4.5L14.8 12H9.2L12 4.5Z" fill="currentColor"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent-warm)"/>
+</svg></span>`;
+const ICO = {
+  themes:`<svg class="nav-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3.5" width="6" height="6" rx="1.2"/><rect x="11" y="3.5" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><rect x="11" y="11" width="6" height="6" rx="1.2"/></svg>`,
+  find:`<svg class="nav-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.8" cy="8.8" r="5.3"/><path d="m13 13 4 4" stroke-linecap="round"/></svg>`
+};
+
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+const plural = (n, a, b = a + "s") => `${n} ${n === 1 ? a : b}`;
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : "";
+const chip = (t, c = "") => `<span class="chip ${esc(c)}">${esc(t)}</span>`;
+const fmtDate = v => /^\d{4}-\d{2}-\d{2}/.test(v)
+  ? new Date(v.slice(0, 10) + "T12:00:00").toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" })
+  : esc(v);
+
+const REF_ISO = (DATA?.read || new Date().toISOString()).slice(0, 10);
+const ALL_CO_MAP = Object.fromEntries((DATA?.all_companies || []).map(c => [c.id, c]));
+
+let T = null;
+let S = null;
+const stageOverride = {};
+
+function currentStage(th) { return stageOverride[th.id] ?? (th.stage || "accelerating"); }
+function coInfo(id) { return T.companies[id] || ALL_CO_MAP[id] || { id, name:id, ticker:"", sector:"", consensus:null, themes:[] }; }
+function coName(id) { return coInfo(id).name || id; }
+function otherThemesFor(coId, themeId = T.id) { return (ALL_CO_MAP[coId]?.themes || []).filter(x => x.id !== themeId); }
+function newest(list) {
+  return [...list].sort((a, b) =>
+    (b.date || "").localeCompare(a.date || "") ||
+    (b.added || "").slice(0, 10).localeCompare((a.added || "").slice(0, 10)) ||
+    a.name.localeCompare(b.name)
+  );
+}
+function inHorizon(r, horizon = S.horizon) {
+  if (horizon === "all") return true;
+  if (!r.date) return false;
+  const diff = (Date.parse(REF_ISO) - Date.parse(r.date.slice(0, 10))) / 864e5;
+  return diff >= 0 && diff <= Number(horizon);
+}
+function horizonLabel(h = S.horizon) { return h === "all" ? "All time" : `Last ${h} days`; }
+function coRecs(id, horizon = "all") { return newest(T.records.filter(r => r.companies.includes(id) && inHorizon(r, horizon))); }
+function coveredCompanyIds() { return new Set(T.theses.map(t => t.company)); }
+function openCatalystsForTheme(th = T) {
+  return th.theses
+    .filter(t => t.status === "Open")
+    .flatMap(t => t.catalysts
+      .filter(c => c.occurred === "open")
+      .map(c => ({ t, c, overdue: !!(c.by_date && c.by_date < REF_ISO) }))
+    )
+    .sort((a, b) => (a.c.by_date || "9999").localeCompare(b.c.by_date || "9999"));
+}
+function forwardOntologyRecords(th = T) {
+  return newest(th.records.filter(r => r.type === "catalyst" || r.status === "upcoming" || r.status === "rumored"));
+}
+
+function buildCandidates(th = T) {
+  const covered = new Set(th.theses.map(t => t.company));
+  const exposed = Object.values(th.companies)
+    .filter(c => c.exposed && !covered.has(c.id))
+    .map(c => ({ id:c.id, tier:"exposed", company:coInfo(c.id), exposure:c.exposure || "", recs:newest(th.records.filter(r => r.companies.includes(c.id))), via:[] }))
+    .sort((a, b) => (b.recs[0]?.date || "").localeCompare(a.recs[0]?.date || "") || a.company.name.localeCompare(b.company.name));
+  const mentioned = Object.values(th.companies)
+    .filter(c => !c.exposed && !covered.has(c.id))
+    .map(c => ({ id:c.id, tier:"mentioned", company:coInfo(c.id), exposure:"", recs:newest(th.records.filter(r => r.companies.includes(c.id))), via:[] }))
+    .sort((a, b) => b.recs.length - a.recs.length || a.company.name.localeCompare(b.company.name));
+  const adjacent = (th.adjacent_candidates || [])
+    .filter(x => !covered.has(x.id))
+    .map(x => ({ id:x.id, tier:"adjacent", company:coInfo(x.id), exposure:"", recs:[], via:x.via || [] }));
+  const catalog = (DATA.all_companies || [])
+    .filter(c => !covered.has(c.id))
+    .map(c => exposed.find(x => x.id === c.id) || mentioned.find(x => x.id === c.id) || adjacent.find(x => x.id === c.id) || { id:c.id, tier:"catalog", company:c, exposure:"", recs:[], via:[] });
+  return { exposed, mentioned, adjacent, catalog };
+}
+
+function matchesSearch(c, q) {
+  const s = (q || "").trim().toLowerCase();
+  if (!s) return true;
+  return [c.name, c.ticker, c.sector].some(v => (v || "").toLowerCase().includes(s));
+}
+
+function themeOverlaps() {
+  const myIds = new Set(Object.keys(T.companies));
+  const counts = {};
+  (DATA.all_companies || []).forEach(c => {
+    if (!myIds.has(c.id) && !c.themes.some(x => x.id === T.id)) return;
+    c.themes.forEach(x => {
+      if (x.id !== T.id) (counts[x.id] ||= { id:x.id, name:x.name, shared:[] }).shared.push(c.name);
+    });
+  });
+  return Object.values(counts).sort((a, b) => b.shared.length - a.shared.length || a.name.localeCompare(b.name));
+}
+
+function viaText(v) {
+  const a = coName(v.anchor);
+  if (v.relation === "COMPETE") return `${a} ↔ COMPETE`;
+  if (v.relation === "BUY") return v.direction === "cand_to_anchor" ? `Buys from ${a}` : `Supplies ${a}`;
+  if (v.relation === "OWNS") return v.direction === "cand_to_anchor" ? `Owns ${a}` : `Owned by ${a}`;
+  return `${v.relation} ${a}`;
+}
+
+function candidateReasonHtml(cand) {
+  if (cand.tier === "exposed") {
+    return `${chip(`EXPOSED_TO · ${cand.exposure || "yes"}`, cand.exposure)} <span class="small muted">${cand.recs.length ? plural(cand.recs.length, "signal") : "No signals yet"}</span>`;
+  }
+  if (cand.tier === "adjacent") {
+    return cand.via.slice(0, 3).map(v => `<span class="onto-edge" data-id="${esc(v.id)}">${esc(viaText(v))}${v.detail ? ` (${esc(v.detail)})` : ""}</span>`).join(" ");
+  }
+  if (cand.tier === "mentioned") {
+    return `<span class="onto-edge">Mentioned in ${plural(cand.recs.length, "theme signal")}</span>`;
+  }
+  const oth = otherThemesFor(cand.id);
+  return oth.length ? `<span class="small muted">Active in ${plural(oth.length, "other theme")}</span>` : `<span class="small muted">Ontology catalog</span>`;
+}
+
+function otherThemesChips(coId, limit = 2) {
+  const oth = otherThemesFor(coId);
+  if (!oth.length) return `<span class="small muted">None</span>`;
+  const shown = oth.slice(0, limit).map(x => `<button class="link small" data-theme="${esc(x.id)}">${esc(x.name)}</button>`).join(", ");
+  return oth.length > limit ? `${shown} <span class="small muted">+${oth.length - limit}</span>` : shown;
+}
+
+function list(key, items, rowFn, emptyText, first = PAGE) {
+  const n = first + (S.shown[key] || 0);
+  const left = items.length - n;
+  return items.length
+    ? items.slice(0, n).map(rowFn).join("") +
+      (left > 0 ? `<div style="padding:12px 16px;border-top:1px solid var(--rule)"><button class="btn sm" data-more="${esc(key)}">Show ${Math.min(left, PAGE)} more of ${items.length}</button></div>` : "")
+    : `<p class="muted small" style="padding:14px 16px">${esc(emptyText)}</p>`;
+}
+
+function pills(group, opts, cur) {
+  return `<div class="pills">${opts
+    .filter(o => o[0] === "" || o[0] === "all" || o[2] > 0 || o[0] === cur)
+    .map(([v, label, n]) => `<button class="pill" data-f="${esc(group)}" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(label)}${n !== undefined ? `<span class="pill-n">${n}</span>` : ""}</button>`)
+    .join("")}</div>`;
+}
+
+function typeLabel(r) {
+  const base = TYPES[r.type] || r.type || r.kind;
+  return r.kind === "event" && r.status && r.status !== "occurred" ? `${base} · ${r.status}` : base;
+}
+
+function renderOntologySignalCard(r) {
+  const isRumor = r.type === "rumor";
+  const isForward = r.type === "catalyst" || r.status === "upcoming" || r.status === "rumored";
+  const relBadges = (r.theme_relations || [])
+    .filter(rel => rel === "SUPPORTS" || rel === "CONTRADICTS")
+    .map(rel => chip(rel === "SUPPORTS" ? "Supports theme" : "Contradicts theme", rel))
+    .join(" ");
+  const dateText = r.date ? fmtDate(r.date) : (r.added ? `Undated (added ${fmtDate(r.added)})` : "Undated");
+  return `<div class="ev-item" data-id="${esc(r.id)}">
+    <div class="row between">
+      <span class="row">
+        ${chip(typeLabel(r), isRumor ? "warn" : isForward ? "occurred" : "")}
+        ${relBadges}
+        ${r.stance ? chip(cap(r.stance), r.stance) : ""}
+        <span class="small muted mono">${esc(dateText)}</span>
+      </span>
+      ${r.companies.length ? `<span class="small muted">${r.companies.map(coName).map(esc).join(", ")}</span>` : ""}
+    </div>
+    <div><b>${esc(r.name)}</b>${r.summary ? ` — ${esc(r.summary)}` : ""}</div>
+    ${r.theme_rationale ? `<div class="small muted"><b>Theme link:</b> ${esc(r.theme_rationale)}</div>` : ""}
+    ${(r.authors || []).map(a => `<div class="small muted">Author: ${esc(a.name)}${a.organization ? ` (${esc(a.organization)})` : ""}${a.accuracy ? ` · accuracy: ${esc(a.accuracy)}` : ""}</div>`).join("")}
+    ${(r.corroboration || []).length ? `<div class="row">${r.corroboration.map(x => `<span class="onto-edge" data-id="${esc(x.id)}"><b>${esc(x.relation)}</b> (${esc(x.from_name)})</span>`).join(" ")}</div>` : ""}
+    ${r.source ? `<div class="small muted mono">Source: ${esc(r.source)}</div>` : ""}
+  </div>`;
+}
+
+function renderCatalystCard(t, c) {
+  const overdue = t.status === "Open" && c.occurred === "open" && c.by_date && c.by_date < REF_ISO;
+  return `<div class="cat ${c.polarity === "detract" ? "detract" : ""}" data-id="${esc(c.id)}">
+    <div class="row between">
+      <b>${esc(c.event)}</b>
+      <span class="row">${chip(c.polarity === "support" ? "Supports" : "Detracts", c.polarity)}${overdue ? chip("Past due", "warn") : chip("Waiting")}</span>
+    </div>
+    <p class="small muted">Watch by <span class="mono">${fmtDate(c.by_date)}</span>${c.settle_by ? ` · Settle by <span class="mono">${fmtDate(c.settle_by)}</span>` : ""}</p>
+    ${c.outcome ? `<p class="small muted">Expected outcome: ${esc(c.outcome)}</p>` : ""}
+    ${c.reason ? `<p class="small muted">Why: ${esc(c.reason)}</p>` : ""}
+  </div>`;
+}
+
+function pageOutline(sections) {
+  const links = sections.map(([id, label, count], idx) =>
+    `<a href="#${id}" data-spy="${id}" class="${idx === 0 ? "active" : ""}"><span>${esc(label)}</span>${count !== null && count !== undefined ? `<span class="toc-n">${count}</span>` : ""}</a>`
+  ).join("");
+  return {
+    strip:`<nav class="jump-strip" aria-label="On this page">${links}</nav>`,
+    rail:`<aside class="toc" aria-label="On this page"><div class="toc-title">On this page</div>${links}</aside>`
+  };
+}
+
+function renderTopbar() {
+  const dbToggle = `<div class="pills" role="group" aria-label="Database source">
+    <button class="pill" data-db="" aria-pressed="${!MOCK}">ontology.db</button>
+    <button class="pill" data-db="mock" aria-pressed="${MOCK}">ontology-mock.db</button>
+  </div>`;
+  const desk = `<div class="topbar-desk">
+    <a class="brand-lockup" href="gemini-demo.html#/home/all">${BRAND_MARK}<span class="logo">OntoLog</span></a>
+    <button class="cmd-trigger" data-a="cmd-focus" aria-label="Search companies to add to theme">
+      <span class="cmd-trigger-left">${ICO.find}<span>Search ${(DATA.all_companies || []).length} companies to add...</span></span>
+      <span class="kbd">⌘K</span>
+    </button>
+    <span class="row push">
+      <span class="small muted mono">${fmtDate(REF_ISO)}</span>
+      ${dbToggle}
+      <a class="btn sm" href="gemini-demo.html#/themes/thm_edge">Base demo</a>
+    </span>
+  </div>`;
+  const mob = `<div class="topbar-mob">
+    <div class="mob-title-wrap">${BRAND_MARK}<span class="mob-title">${esc(T.name)}</span></div>
+    <div class="row nowrap">
+      <button class="btn sm" data-db="${MOCK ? "" : "mock"}">${MOCK ? "ontology.db" : "mock.db"}</button>
+      <a class="btn sm" href="gemini-demo.html#/themes/thm_edge">Demo</a>
+    </div>
+  </div>`;
+  document.querySelector("#topbar").innerHTML = `${desk}${mob}`;
+}
+
+function renderHeader() {
+  const stage = currentStage(T);
+  const isPreview = stageOverride[T.id] && stageOverride[T.id] !== T.stage;
+  const covered = coveredCompanyIds();
+  const cands = buildCandidates(T);
+  const openCats = openCatalystsForTheme(T);
+  const overlaps = themeOverlaps();
+  const thIdx = DATA.themes.findIndex(x => x.id === T.id);
+
+  return `
+    <label class="pickth"><span class="small muted">Theme</span>
+      <select id="th-mob">${DATA.themes.map(x => `<option value="${esc(x.id)}" ${x.id === T.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+    </label>
+    <div class="row crumbs">
+      <span class="row">
+        <span class="muted small">Themes</span>
+        <span class="muted small mono">${thIdx + 1} / ${DATA.themes.length}</span>
+      </span>
+      <span class="row">
+        ${thIdx > 0 ? `<button class="btn sm" data-theme="${esc(DATA.themes[thIdx - 1].id)}">Previous</button>` : ""}
+        ${thIdx < DATA.themes.length - 1 ? `<button class="btn sm" data-theme="${esc(DATA.themes[thIdx + 1].id)}">Next</button>` : ""}
+      </span>
+    </div>
+    <div class="row between" id="s-top" data-id="${esc(T.id)}">
+      <div class="row">
+        <h1>${esc(T.name)}</h1>
+        <label class="row small muted"><span>stage:</span>
+          <select class="inline-select" id="stage-pick" aria-label="Theme stage">
+            ${STAGE_OPTS.map(st => `<option value="${st}" ${st === stage ? "selected" : ""}>${st}</option>`).join("")}
+          </select>
+          ${isPreview ? `<span class="small">(preview)</span>` : ""}
+        </label>
+      </div>
+      <a class="btn primary" href="${APP}/theme/${encodeURIComponent(T.id)}#add-thesis">Add thesis to companies</a>
+    </div>
+    ${T.summary ? `<p class="muted" style="margin-top:8px;max-width:72ch">${esc(T.summary)}</p>` : ""}
+    <div class="row" style="margin-top:10px">
+      <span class="meta-pill">${plural(covered.size, "covered company", "covered companies")}</span>
+      <span class="meta-pill">${cands.exposed.length} exposed uncovered · ${cands.adjacent.length} value-chain neighbors</span>
+      <span class="meta-pill">${plural(openCats.length, "open catalyst")} waiting</span>
+      <span class="meta-pill">${plural(T.records.length, "signal")}</span>
+    </div>
+    ${overlaps.length ? `<div class="row" style="margin-top:10px">
+      <span class="small muted">Shared companies across themes:</span>
+      ${overlaps.slice(0, 6).map(o => `<button class="onto-edge-btn" data-theme="${esc(o.id)}" title="${esc(o.shared.join(", "))}"><span>${esc(o.name)}</span><span class="mono">${o.shared.length}</span></button>`).join("")}
+    </div>` : ""}`;
+}
+
+function renderPage() {
+  const covered = coveredCompanyIds();
+  const cands = buildCandidates(T);
+  const openCats = openCatalystsForTheme(T);
+  const fwdRecs = forwardOntologyRecords(T);
+
+  // 1. Existing companies
+  const statusFiltered = T.theses.filter(t =>
+    (!S.status || t.status === S.status) &&
+    matchesSearch(coInfo(t.company), S.exQ)
+  ).sort((a, b) => THESIS_ORDER.indexOf(a.status) - THESIS_ORDER.indexOf(b.status) || coName(a.company).localeCompare(coName(b.company)));
+
+  const existingSection = `<section id="s-existing">
+    <div class="row between">
+      <h2>Existing companies (${covered.size})</h2>
+      <span class="small muted">${plural(T.theses.length, "thesis", "theses")}</span>
+    </div>
+    ${T.theses.length ? `<div class="filter-bar">
+      ${pills("status", [["", "All", T.theses.length], ...THESIS_ORDER.map(st => [st, st, T.theses.filter(t => t.status === st).length])], S.status)}
+      <div class="filter-controls">
+        <input class="search" id="ex-q" type="search" value="${esc(S.exQ)}" placeholder="Filter covered companies..." aria-label="Filter covered companies">
+      </div>
+    </div>` : ""}
+    <div class="sheet wrap">
+      ${!T.theses.length ? `<div class="pad">
+        <p><b>No existing companies have a thesis under ${esc(T.name)} yet.</b></p>
+        <p class="small muted">Pick from ${cands.exposed.length} exposed companies or ${cands.adjacent.length} value-chain neighbors below, or switch to <code>ontology-mock.db</code> in the top bar.</p>
+        <div class="row">
+          <button class="btn sm primary" data-spy="s-candidates">Browse candidates</button>
+          ${!MOCK ? `<button class="btn sm" data-db="mock">Switch to ontology-mock.db</button>` : ""}
+        </div>
+      </div>` : `<table class="data-list">
+        <thead><tr><th>Company</th><th>Market consensus</th><th>Our thesis</th><th>Next waiting catalyst</th></tr></thead>
+        <tbody>
+          ${list("ex", statusFiltered, t => {
+            const c = coInfo(t.company);
+            const openForT = t.catalysts.filter(x => x.occurred === "open").sort((a, b) => (a.by_date || "").localeCompare(b.by_date || ""));
+            const next = openForT[0];
+            const overdue = next && t.status === "Open" && next.by_date && next.by_date < REF_ISO;
+            const isExpanded = S.open.has("ex:" + t.id);
+            const recs = coRecs(c.id, S.horizon);
+            const allCoTheses = T.theses.filter(x => x.company === c.id);
+            return `<tr data-id="${esc(t.id)}">
+              <td>
+                <span class="td-lbl">Company</span>
+                <div class="row">
+                  <a class="link" href="${APP}/entity/${encodeURIComponent(c.id)}">${esc(c.name)}</a>
+                  ${c.ticker ? `<span class="meta-pill">${esc(c.ticker)}</span>` : ""}
+                  ${c.exposed && c.exposure ? chip(c.exposure, c.exposure) : ""}
+                </div>
+                <div class="small muted" style="margin-top:4px">Also in: ${otherThemesChips(c.id, 2)}</div>
+              </td>
+              <td>
+                <span class="td-lbl">Market consensus</span>
+                ${c.consensus
+                  ? `<div data-id="${esc(c.consensus.id)}">${chip(cap(c.consensus.stance || "neutral"), c.consensus.stance)}${c.consensus.summary ? `<p class="small muted clamp-2" style="margin-top:4px">${esc(c.consensus.summary)}</p>` : ""}</div>`
+                  : `<span class="small muted">No active consensus</span>`}
+              </td>
+              <td>
+                <span class="td-lbl">Our thesis</span>
+                <div class="row">${chip(t.status, t.status)}<button class="link" data-exp="ex:${esc(t.id)}">${esc(t.statement)}</button></div>
+                ${t.reason ? `<p class="small muted" style="margin-top:4px">${esc(t.reason)}</p>` : ""}
+              </td>
+              <td>
+                <span class="td-lbl">Next waiting</span>
+                ${next ? `<div>${overdue ? chip("Past due", "warn") + " " : ""}<span>${esc(next.event)}</span><p class="small muted mono" style="margin-top:2px">By ${fmtDate(next.by_date)}</p></div>` : `<span class="muted small">None waiting</span>`}
+              </td>
+            </tr>${isExpanded ? `<tr><td colspan="4" class="inline-expand">
+              <div class="row between">
+                <h3>${esc(c.name)} — Thesis detail</h3>
+                <button class="btn sm" data-exp="ex:${esc(t.id)}">Close</button>
+              </div>
+              <div class="sheet views">
+                <div class="pad">
+                  <span class="view-kicker">External signals only</span>
+                  <h3>Market consensus</h3>
+                  ${c.consensus
+                    ? `<p>${chip(cap(c.consensus.stance || "neutral"), c.consensus.stance)}</p><p class="small">${esc(c.consensus.summary)}</p>`
+                    : `<p class="small muted">No active consensus.</p>`}
+                </div>
+                <div class="pad">
+                  <span class="view-kicker">Our verdicts</span>
+                  <h3>House view</h3>
+                  ${allCoTheses.map(x => `<div class="hv-item"><div class="row between"><span><b>${esc(x.statement)}</b></span>${chip(x.status, x.status)}</div>${x.reason ? `<p class="small muted" style="margin-top:4px">${esc(x.reason)}</p>` : ""}</div>`).join("")}
+                </div>
+              </div>
+              <div>
+                <h3>Open catalysts on this thesis (${openForT.length})</h3>
+                ${openForT.length ? openForT.map(x => renderCatalystCard(t, x)).join("") : `<p class="small muted">No waiting catalysts on this thesis.</p>`}
+              </div>
+              <div>
+                <h3>Theme signals on ${esc(c.name)} (${recs.length} in ${horizonLabel()})</h3>
+                ${recs.length ? recs.slice(0, 4).map(renderOntologySignalCard).join("") : `<p class="small muted">No signals in ${esc(horizonLabel())}.</p>`}
+              </div>
+            </td></tr>` : ""}`;
+          }, "No covered companies match this filter.")}
+        </tbody>
+      </table>`}
+    </div>
+  </section>`;
+
+  // 2. Candidates to add
+  const candTier = S.candTier || (cands.exposed.length ? "exposed" : cands.adjacent.length ? "adjacent" : "catalog");
+  const baseCandList = S.candQ.trim()
+    ? cands.catalog.filter(x => matchesSearch(x.company, S.candQ))
+    : cands[candTier].filter(x => matchesSearch(x.company, S.candQ));
+
+  const candSection = `<section id="s-candidates">
+    <div class="row between">
+      <h2>Candidates to add</h2>
+      <span class="small muted">Search all ${(DATA.all_companies || []).length} companies or browse exposed &amp; value-chain neighbors</span>
+    </div>
+    <div class="filter-bar">
+      ${pills("candTier", [
+        ["exposed", "Exposed (no thesis)", cands.exposed.length],
+        ["adjacent", "Value-chain neighbors", cands.adjacent.length],
+        ["mentioned", "Mentioned in notes", cands.mentioned.length],
+        ["catalog", "All ontology companies", cands.catalog.length]
+      ], S.candQ.trim() ? "catalog" : candTier)}
+      <div class="filter-controls">
+        <input class="search" id="cand-q" type="search" value="${esc(S.candQ)}" placeholder="Search all ${(DATA.all_companies || []).length} companies..." aria-label="Search candidate companies">
+      </div>
+    </div>
+    <div class="sheet wrap cand-sheet">
+      <table class="data-list">
+        <thead><tr><th>Candidate</th><th>Why suggested</th><th>Other themes</th><th>Market consensus</th><th>Action</th></tr></thead>
+        <tbody>
+          ${list("cand", baseCandList, x => `<tr data-id="${esc(x.id)}">
+            <td>
+              <span class="td-lbl">Candidate</span>
+              <div class="row">
+                <a class="link" href="${APP}/entity/${encodeURIComponent(x.id)}">${esc(x.company.name)}</a>
+                ${x.company.ticker ? `<span class="meta-pill">${esc(x.company.ticker)}</span>` : ""}
+              </div>
+              ${x.company.sector ? `<p class="small muted" style="margin-top:2px">${esc(x.company.sector)}</p>` : ""}
+            </td>
+            <td><span class="td-lbl">Why suggested</span>${candidateReasonHtml(x)}</td>
+            <td><span class="td-lbl">Other themes</span>${otherThemesChips(x.id, 3)}</td>
+            <td><span class="td-lbl">Market consensus</span>${x.company.consensus ? chip(cap(x.company.consensus.stance || "neutral"), x.company.consensus.stance) : `<span class="small muted">None</span>`}</td>
+            <td><span class="td-lbl">Action</span><a class="btn sm primary" href="${APP}/theme/${encodeURIComponent(T.id)}?company=${encodeURIComponent(x.id)}#add-thesis">Add thesis</a></td>
+          </tr>`, S.candQ.trim() ? "No uncovered companies match that search." : "No candidates in this bucket.")}
+        </tbody>
+      </table>
+    </div>
+  </section>`;
+
+  // 3. Forward watch calendar
+  const watchSection = `<section id="s-watch">
+    <div class="row between">
+      <h2>Forward watch calendar</h2>
+      <span class="small muted">${openCats.length} open catalysts · ${fwdRecs.length} upcoming/rumored signals</span>
+    </div>
+    <div class="sheet">
+      ${list("watch", openCats, ({ t, c, overdue }) => `<div class="change" data-id="${esc(c.id)}">
+        <span class="mono-date">${fmtDate(c.by_date)}</span>
+        <span><b>${esc(coName(t.company))}</b></span>
+        <span>${esc(c.event)}<br><span class="small muted">Expected outcome: ${esc(c.outcome)} · Thesis: ${esc(t.statement)}</span></span>
+        <span class="row">${overdue ? chip("Past due", "warn") : chip("Waiting")}${chip(c.polarity === "support" ? "Supports" : "Detracts", c.polarity)}</span>
+      </div>`, "No open catalysts waiting under this theme yet.")}
+      ${fwdRecs.length ? `<div class="pad" style="border-top:1px solid var(--rule)">
+        <h3>Forward ontology signals (upcoming / rumored / catalyst)</h3>
+        ${fwdRecs.slice(0, 4).map(renderOntologySignalCard).join("")}
+      </div>` : ""}
+    </div>
+  </section>`;
+
+  // 4. Theme ontology signals
+  const inWin = newest(T.records.filter(r => inHorizon(r, S.horizon)));
+  const sigFiltered = inWin.filter(r =>
+    (!S.rel || (r.theme_relations || []).includes(S.rel)) &&
+    (!S.kind || r.kind === S.kind)
+  );
+  const sigSection = `<section id="s-signals">
+    <div class="row between">
+      <h2>Theme ontology signals (${sigFiltered.length})</h2>
+      <span class="small muted">${horizonLabel()}</span>
+    </div>
+    <div class="filter-bar">
+      ${pills("horizon", HORIZONS.map(([v, label]) => [v, label, v === "all" ? T.records.length : T.records.filter(r => inHorizon(r, v)).length]), S.horizon)}
+      ${pills("rel", [["", "All links", inWin.length], ["SUPPORTS", "Supports", inWin.filter(r => r.theme_relations?.includes("SUPPORTS")).length], ["CONTRADICTS", "Contradicts", inWin.filter(r => r.theme_relations?.includes("CONTRADICTS")).length]], S.rel)}
+      ${pills("kind", [["", "All types", inWin.length], ["event", "Events", inWin.filter(r => r.kind === "event").length], ["view", "Views", inWin.filter(r => r.kind === "view").length]], S.kind)}
+    </div>
+    <div class="sheet pad">${list("sig", sigFiltered, renderOntologySignalCard, `No signals in ${horizonLabel()}.`)}</div>
+  </section>`;
+
+  return {
+    html: existingSection + candSection + watchSection + sigSection,
+    toc: [
+      ["s-top", "Overview", null],
+      ["s-existing", "Existing", covered.size],
+      ["s-candidates", "Candidates", cands.exposed.length + cands.adjacent.length],
+      ["s-watch", "Forward watch", openCats.length],
+      ["s-signals", "Signals", sigFiltered.length]
+    ]
+  };
+}
+
+function draw() {
+  const y = scrollY;
+  document.title = `${T.name} — OntoLog`;
+  renderTopbar();
+
+  document.querySelector("#left").innerHTML = `<h2>All themes (${DATA.themes.length})</h2>
+    ${DATA.themes.map(th => {
+      const covN = new Set(th.theses.map(t => t.company)).size;
+      const expUncov = Object.values(th.companies).filter(c => c.exposed && !th.theses.some(t => t.company === c.id)).length;
+      return `<button class="nav-item" data-theme="${esc(th.id)}" ${th.id === T.id ? `aria-current="page"` : ""}>
+        <span class="nav-label">${ICO.themes}<span>${esc(th.name)}</span></span>
+        <span class="nav-num">${covN}/${expUncov}</span>
+      </button>`;
+    }).join("")}
+    <div class="reset small muted">
+      <div>Counts: covered / exposed uncovered</div>
+      <div>DB: <code>${esc(DATA.db)}</code></div>
+    </div>`;
+
+  const body = renderPage();
+  const nav = pageOutline(body.toc);
+  document.querySelector("#main").innerHTML = `
+    ${nav.strip}
+    <div class="detail-grid">
+      <div class="detail-main">
+        ${renderHeader()}
+        ${body.html}
+        <p class="small muted" style="margin-top:24px">Read from <code>${esc(DATA.db)}</code> on ${new Date(DATA.read).toLocaleString("en-GB", { dateStyle:"medium", timeStyle:"short" })}</p>
+      </div>
+      ${nav.rail}
+    </div>`;
+
+  scrollTo(0, y);
+}
+
+function defaultThemeId() {
+  if (MOCK) {
+    return [...DATA.themes].sort((a, b) => b.theses.length - a.theses.length || b.records.length - a.records.length)[0]?.id;
+  }
+  return DATA.themes.find(t => /edge/i.test(t.name))?.id ||
+    [...DATA.themes].sort((a, b) => b.records.length - a.records.length)[0]?.id;
+}
+
+function parseHash() {
+  const parts = location.hash.slice(1).split("/").filter(Boolean);
+  if (parts.length >= 2) return parts[1];
+  if (parts.length === 1 && !["a", "b", "c"].includes(parts[0])) return parts[0];
+  return "";
+}
+
+function pick(tid) {
+  T = DATA.themes.find(t => t.id === tid) || DATA.themes.find(t => t.id === defaultThemeId()) || DATA.themes[0];
+  S = { shown:{}, open:new Set(), horizon:"all", status:"", rel:"", kind:"", exQ:"", candQ:"", candTier:"" };
+  draw();
+  scrollTo(0, 0);
+}
+
+function keepFocus(id, pos) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.focus({ preventScroll:true });
+    if (typeof pos === "number" && el.setSelectionRange) el.setSelectionRange(pos, pos);
+  }
+}
+
+function focusCandidateSearch() {
+  document.getElementById("s-candidates")?.scrollIntoView({ behavior:"smooth" });
+  setTimeout(() => document.getElementById("cand-q")?.focus({ preventScroll:true }), 160);
+}
+
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    focusCandidateSearch();
+  }
+});
+
+document.addEventListener("click", e => {
+  const spy = e.target.closest("[data-spy]");
+  if (spy) {
+    e.preventDefault();
+    const id = spy.dataset.spy;
+    id === "s-top" ? scrollTo(0, 0) : document.getElementById(id)?.scrollIntoView({ behavior:"smooth" });
+    document.querySelectorAll("[data-spy]").forEach(a => a.classList.toggle("active", a.dataset.spy === id));
+    return;
+  }
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.a === "cmd-focus") { focusCandidateSearch(); return; }
+  if ("db" in d) { location.href = location.pathname + (d.db ? "?db=" + d.db : "") + location.hash; return; }
+  if (d.theme) { location.hash = d.theme; return; }
+  if (d.more) {
+    S.shown[d.more] = (S.shown[d.more] || 0) + PAGE;
+    draw();
+    document.querySelector(`[data-more="${CSS.escape(d.more)}"]`)?.focus({ preventScroll:true });
+    return;
+  }
+  if (d.f) {
+    S[d.f] = d.v;
+    S.shown = {};
+    draw();
+    document.querySelector(`[data-f="${CSS.escape(d.f)}"][data-v="${CSS.escape(d.v)}"]`)?.focus({ preventScroll:true });
+    return;
+  }
+  if (d.exp) {
+    S.open.has(d.exp) ? S.open.delete(d.exp) : S.open.add(d.exp);
+    draw();
+  }
+});
+
+document.addEventListener("input", e => {
+  const id = e.target.id;
+  const pos = e.target.selectionStart;
+  if (id === "ex-q") { S.exQ = e.target.value; S.shown = {}; draw(); keepFocus(id, pos); }
+  if (id === "cand-q") { S.candQ = e.target.value; S.shown = {}; draw(); keepFocus(id, pos); }
+});
+
+document.addEventListener("change", e => {
+  if (e.target.id === "th-mob") location.hash = e.target.value;
+  if (e.target.id === "stage-pick") {
+    stageOverride[T.id] = e.target.value;
+    draw();
+    document.querySelector("#stage-pick")?.focus({ preventScroll:true });
+  }
+});
+
+addEventListener("hashchange", () => pick(parseHash()));
+
+if (DATA?.themes?.length) {
+  pick(parseHash());
+} else {
+  document.querySelector("#main").innerHTML = `<h1>${DATA ? "No themes yet" : "No data loaded"}</h1>
+    <p style="margin-top:12px">Run the exporter from the repository root, then reload:</p>
+    <p style="margin-top:8px"><code>uv run python docs/prototypes/theme_data.py</code></p>`;
+}
+</script>
+</body>
+</html>
