@@ -1,8 +1,8 @@
 ---
 proposal_id: "publish-date"
-state: PROPOSAL
-witness: builder
-candidate: "unassigned"
+state: FRAMED
+witness: independent
+candidate: "cf5a6ec @ .claude/worktrees/publish-date"
 ---
 
 # Proposal: Store Each Note's Publish Date
@@ -120,7 +120,69 @@ Claim-history changes none of the other lines above. Decision 6 is left alone be
 
 ## Frame
 
-Not started.
+Candidate: `cf5a6ec @ .claude/worktrees/publish-date (branch proposal/publish-date)`. Contract: `docs/prototypes/demo-data-model.md` blob `1b757118b906a7d505646aa4dc9aa59e68c8d857`.
+
+### Verified reality
+- Baseline, run by the orchestrator on the content committed as cf5a6ec: `uv run pytest -q` 919 passed, `uv run ruff check` clean, `uv run python docs/prototypes/validate_claim_connections.py` 0 failed. Proves the judging suites were green before the change; limit: offline, and not rerun in Frame.
+- `src/stock_ontology/db/schema.py:67-72, 278-294`: `ingestion_log` has one row per note and no publish date, and `_ADDED_COLUMNS` adds columns by additive ALTER on a writable open. Proves one nullable column carries the date and earlier rows read NULL; limit: read.
+- `src/stock_ontology/db/storage.py:127-138, 676-686`: a read-only open runs no schema step, and `get_note_state` substitutes columns an older database lacks. Proves the new column needs the same guard; limit: read. Its callers are `pipeline.py:865, 873, 905`, `services/corrections.py:116` and `web/notes/views.py:440, 956`, and all but the note page ignore extra keys.
+- `src/stock_ontology/db/storage.py:732-764, 784-800`: `upsert_ingestion_log` overwrites an existing row by path, and `relink_document` changes only the path and stat. Proves a moved note keeps its row; limit: the overwrite must not become a way to change a logged date.
+- `src/stock_ontology/pipeline.py:404-414, 416-465, 870-901, 1068-1161`: `process`, worker scan and `ingest` all reach `_process_document`, which logs through `_log_note` in the note's own transaction. A blank note is logged without a model call. A logged note is never passed to it, under `force` too, and `_check_note_state(rel_path, None)` refuses a concurrent one. Proves one write point covers every path; limit: read.
+- `src/stock_ontology/pipeline.py:489-514, 516-545, 1201-1209`, `llm/base.py:256-298`, `models.py:353-382`: both the staged and the single-call path return `ExtractionResult`, which has no note-level field. `_namespace_temp_ids` and `_merge_stages` rebuild it from five named lists. Proves a new field is lost on the staged path unless both carry it.
+- `src/stock_ontology/pipeline.py:393-399`, `llm/prompts.py:167-173`: the model is sent the note's path and `ingested_at`. Proves it can echo a day the text doesn't give, so code must check the text.
+- `src/stock_ontology/dates.py:25-46`: `states_day` tests one given day. Over a whole note it accepts a day with a year from elsewhere, and either reading of `11/12/2026`. Ran `python3 -I` over `dates.py`, trying every day of each year named in a short string: "Published: 30 January 2027", "updated February 2, 2027", "发布日期：2026年11月20日", "le 1er novembre 2026" and "2027년 1월 30일" give one day each; "Dated 11/12/2026", "November 11–12, 2026" and "Published January 30, 2027, updated February 2, 2027" give two; "Published November 20" and "January 2027" give none. Proves `states_day` can read one exact day out of a quoted passage. Limit: it doesn't know "30-Jan-2027", and "Released Nov. 2, 2026 (FY2027)" gives two, so both would store nothing.
+- `src/stock_ontology/web/notes/views.py:61-124` (`_extract_note_authors`): parses note headers by label, in English, in the web layer. Proves a header parse has a precedent; limit: it finds names, and the pipeline can't import it.
+- `src/stock_ontology/pipeline.py:1286-1366`, `db/claims.py:21-26`, `search.py:66-71`: nodes take `facets.source` from `source_meta` and their own facets, claim eligibility reads `event_date` and `as_of`, and search falls back to the free-form `source.date`. Proves a date kept off `source_meta` and nodes reaches none of them; limit: choice 8A leaves the `source.date` fallback as it is.
+- `src/stock_ontology/repair.py:114-121`, `db/storage.py:497-518, 564`, `services/corrections.py:108-225`, `pipeline.py:903-931`: orphan repair, `delete_document_artifacts`, merge and corrections never write or delete a log row, and no `DELETE FROM ingestion_log` exists in `src`. Proves a date lives as long as its note's log row; limit: read and grep.
+- `src/stock_ontology/db/storage.py:242-248`, `worker.py:215, 226, 874, 886`: rollout digests include every `ingestion_log` column. Proves a `registry.apply` preview made before the upgrade is refused and must be previewed again; it's refused safely.
+- `src/stock_ontology/web/notes/views.py:417-489, 501-607`, `templates/partials/note_reader.html:40-52`: the reader shows no date today. `NoteExtraction` is built from `get_note_state` for current, changed and missing notes, and a note with no log entry gets none. `tests/test_i18n.py:47` requires every key in all six locales.
+
+### Final primary claim
+- A note ingested after this, on any path, whose text gives in one passage exactly one day that the model names as the note's own publish date, stores that day once for the note. Its page shows it as Published beside when it was ingested. Every other note has no publish date and shows none.
+
+### Routing
+- Witness: `independent`
+- Why: it adds a stored field to the ingestion record, written once and not correctable, and changes the extraction schema and prompts of the core lifecycle.
+- Human-owned irreversible action: merging into or pushing `main`, deploying, and opening the real or server database writable or ingesting into it.
+
+### Decisive witness
+- Layer: worker-backed integration with a fake LLM, staged and single-call, read back through `get_note_state`, a raw read of the row, and `GET /catalog?file=`.
+- Permanent owner: `tests/test_publish_date.py`, authored by Proof.
+- Witness: the fake names a passage and the note page shows that day, for `process`, worker scan and `ingest`, staged and single-call, including a retried run. Empty when the passage isn't in the text (a day only in the path, or the ingestion day), has no year, a month only, two days, an ambiguous `11/12/2026`, or is or directly follows "as of", and when the model names none or the note is blank. A day after ingestion is kept. An updated-date passage stores that day. A moved, changed, missing, reprocessed, force-ingested or corrected note keeps its date, as does one with a merged entity, after repair, or after its artifacts are removed. All of it holds through a second open.
+- Limit: a fake LLM can't prove that a live model picks the right passage, prefers the updated date (2A), or names none for an internal or private note (3A) or for a quoted source's date (1A). Those rules live in the prompt, and tests can check only that each is stated. Code enforces that the passage is verbatim, that it gives one exact day, the "as of" refusal, and empty otherwise. A live check needs the human's word.
+
+### Guardrail claims
+- The publish date exists only on the note. No node, edge, facet or `facets.source` carries it, and with or without it a note's records get the same `event_date`, `as_of`, match and evidence eligibility, suggestions, consensus input and search results. The free-form `source_date` behaves as before.
+- A logged note's publish date never changes, whatever happens to its file, entities or extraction, and no route, job or command can set it. Notes logged before this stay empty.
+- An older database opened writable gains the column with every earlier row unchanged and empty, and opening again changes nothing. Opened read-only, it still serves the note page and everything else without the column.
+
+### Supporting obligations
+- `models.py`: one `published_text: str | None` on `EventStageResult` and `ExtractionResult`, sent as required with null allowed through `_sent_as_required(nullable=...)`, defaulting to None so an answer without it still validates. The event run owns it because that run already asks for dates. Unit test beside `tests/test_llm_router.py:382`.
+- `llm/prompts.py`: the single-call and event prompts ask for the shortest verbatim passage, with its label, giving the note's own publish date, and state 1A, 2A and 3A, with null when none or unsure. The `source_date` lines (39, 112) stay. Unit test that both prompts state each rule.
+- `dates.py`: one function taking the note's text and the passage and returning the single day or None. The passage must occur in the text after collapsing whitespace, must not contain or directly follow "as of", and must state exactly one day by `states_day` over the years it names. Unit tests beside `tests/test_dates.py`.
+- `pipeline.py`: `_namespace_temp_ids` and `_merge_stages` carry the field. `_process_document` reads the day from the text and passes it to `_log_note`, in the note's transaction. `source_meta` is unchanged. A named passage that yields no day is counted in `invalid_facets_dropped` as `publish_date` and doesn't regenerate the extraction. Unit test for a retried later run and a repeated event run.
+- `db/schema.py`, `db/storage.py`: `("ingestion_log", "publish_date", "TEXT")` in `_ADDED_COLUMNS`, a keyword on `upsert_ingestion_log` written only on insert so its conflict update never touches it, and a guarded read in `get_note_state`. `get_ingestion_log`, note lists and `note list --json` don't gain it (6A). Unit tests beside `tests/test_db.py:889`.
+- `web/notes/views.py`, `note_reader.html`: `NoteExtraction` carries the publish date and the ingestion time, shown in the extraction section below its changed or missing notice, so a changed file's text isn't presented as published then. Ingested shows for every logged note in the app's existing UTC format, and Published only when stored. Two new `note_reader` keys in six locales, checked in every language beside `tests/test_i18n.py:414`.
+
+### Allowed scope
+- Reuse: `_ADDED_COLUMNS`, `_log_note`, `get_note_state`, `dates.states_day`, `_sent_as_required`, the event extraction run, `NoteExtraction` and the `note_reader` locale group. No new table, job, model call or route.
+- Cheaper alternative: a labeled-header parse with no model, which is fully provable offline. Rejected because 1A, 2A and 3A are about meaning. It can't tell the note's own date from a pasted source's, why two dates are given, or whether the note says it's internal, outside a fixed word list in each language, so it would store dates 3A forbids and miss stated ones. Also rejected, and smaller still: a model-supplied ISO date checked by `states_day` over the whole note, because that accepts a borrowed year and guesses `11/12/2026`.
+- Include: the obligations above, their tests, the README and architecture lines under Invariants changed, and the contract's Part 5 row moved from "Not built" to built, in the same commit as Build.
+- Exclude/protect: backfill, correction, lists and other screens, the free-form source date and its search fallback, `event_date`/`as_of` checks, claim tables and jobs, the registry file, existing retry rules, the plan and accepted ledgers, `proposal/claim-history`, live LLM calls, and the real and `.demo` databases.
+
+### Invariants changed
+- `README.md:188`: today: an event's or view's date is stored only when the note states that day, and both fields are required with null allowed; after: the same, plus a note's publish date is stored only from a passage of its text giving exactly one day, once, on its log row and never on a node or edge, with `published_text` required and nullable and a refused passage counted.
+- `tests/test_staged_extraction.py:132`: today: `EventStageResult` has exactly `events` and `edges`; after: also `published_text`. Entity and view runs stay exact.
+- `docs/prototypes/demo-data-model.md:364`: today: "Not built"; after: built in `ingestion_log`.
+- `docs/architecture/pipeline.md:20-22, 57, 60-61`: today: the log entry is written with the note's rows, the event run returns events and their edges, and each run's schema allows only its own node types; after: the entry also holds the publish date, set once, and the event run also names its passage.
+- `docs/architecture/storage.md:21`: today: names `ingestion_log` with no publish date; after: says it holds the date, empty for earlier notes.
+- `docs/architecture/ontology.md:33-40`: today: describes the extraction shapes by node, edge and facet; after: names the one note-level field. `docs/architecture/README.md:8` lists `dates.py` and needs no change.
+- `docs/architecture/llm.md:23-26`: today: a run returns an `ExtractionResult` for `entities`, `events` or `views`; after: the event run and the single call also name the passage.
+- `docs/architecture/web.md:58-62`: today: the reader shows the extraction above the source and marks changed and missing notes; after: also Published and Ingested for a logged note.
+- Searched and unchanged: `README.md:155, 158, 182, 185, 245, 248` (one transaction, final notes, kept `doc_id`, sent schema, presentation models, one extraction) are kept as guardrails. The rest of the README's Ingestion, Query Agent and Web UI constraints, the other `docs/architecture` files and `docs/proposals/README.md` hold no rule this overrides. `find` and grep found no other directory README and no cassette, snapshot or prompt golden. `tests/test_agent.py:595-615` and `tests/test_relation_facets.py:261-262` pin prompt phrases that stay.
+
+### Decisions required
+- None.
 
 ## Proof
 
