@@ -34,6 +34,7 @@ Extract structured knowledge strictly using the 4 ontology node types and direct
 2. event: Any objective observation, fact, news item, earnings release, meeting, or upcoming catalyst.
    - `event_type`: {format_choices(EVENT_TYPE.members)}.
    - `status`: {format_choices(EVENT_STATUS.members)}.
+   - Set `event_date` to the exact ISO date (YYYY-MM-DD) the event happened, was released, or is expected, or null when no exact day is given. Never guess a day.
    - `sentiment`: {_SENTIMENTS} reflecting directional impact on the primary subject (use `mixed` for offsetting effects or opposing multi-company impacts).
    - Put any document-specific source details you observe (e.g., `author`, `source_kind`, `source_title`, `source_date`) in `facets`.
 3. view: Any subjective claim, rumor, analyst take, channel check, or PM note.
@@ -41,7 +42,7 @@ Extract structured knowledge strictly using the 4 ontology node types and direct
    - NEVER emit `consensus` or `house_consensus` views from an individual document; fund consensus is synthesized separately.
    - Set `stance` ({format_choices(STANCE.members, sep="|")}), `sentiment` ({_SENTIMENTS_TIGHT}, consistent with `stance`: `bullish` (including buy ratings) -> `positive`, `bearish` (including sell ratings; use `conviction: low` for a merely cautious view) -> `negative`, `neutral` (including hold ratings) -> `neutral`, or `mixed` when nuanced), `support_strength` ({format_choices(SUPPORT_STRENGTH.members, sep="|")}), and `conviction` ({format_choices(CONVICTION.members, sep="|")}).
    - Put an analyst price target in the `target_price` facet as a 3-letter currency code and amount, such as `USD 650` or `TWD 4000`, with a trailing `+` for "at least" (`TWD 3100+`). Use the currency the document states. Never write a bare number or a plain `$`.
-   - Set `as_of` to an exact ISO date (YYYY-MM-DD), never a period like `Q3 2026`. Omit it if no exact date is known.
+   - Set `as_of` to an exact ISO date (YYYY-MM-DD), never a period like `Q3 2026`. Use the date the document gives for that view, which may be the date of the source it cites. Use null when no exact day is given. Never guess a day from a month or a quarter.
 4. theme: A meta-narrative, secular trend, or investment thesis (e.g., "AI Data Center Power Bottleneck").
 
 Resolution & linking rules:
@@ -105,7 +106,7 @@ event: Any objective observation, fact, news item, earnings release, meeting, or
 - `event_type`: {format_choices(EVENT_TYPE.members)}.
 - `status`: {format_choices(EVENT_STATUS.members)}.
 - `sentiment`: {_SENTIMENTS} reflecting directional impact on the primary subject (use `mixed` for offsetting effects or opposing multi-company impacts).
-- Set `event_date` to an exact ISO date (YYYY-MM-DD) when known. Omit it otherwise.
+- Set `event_date` to the exact ISO date (YYYY-MM-DD) the event happened, was released, or is expected. Use the date the document gives for that event, which may be the date of the source it cites. Use null when no exact day is given. Never guess a day from a month or a quarter.
 - For an `earnings` event, `event_date` is the release date. Also set `period_start` and `period_end` to the first and last ISO dates of the fiscal period the results cover, when known. Omit them otherwise.
 - Keep products, technologies and platforms in the event's text.
 - Put any document-specific source details you observe (e.g., `author`, `source_kind`, `source_title`, `source_date`) in `facets`.
@@ -126,7 +127,7 @@ view: Any subjective claim, rumor, analyst take, channel check, or PM note. Extr
 - NEVER emit `consensus` or `house_consensus` views from an individual document; fund consensus is synthesized separately.
 - Set `stance` ({format_choices(STANCE.members, sep="|")}), `sentiment` ({_SENTIMENTS_TIGHT}, consistent with `stance`: `bullish` (including buy ratings) -> `positive`, `bearish` (including sell ratings; use `conviction: low` for a merely cautious view) -> `negative`, `neutral` (including hold ratings) -> `neutral`, or `mixed` when nuanced), `support_strength` ({format_choices(SUPPORT_STRENGTH.members, sep="|")}), and `conviction` ({format_choices(CONVICTION.members, sep="|")}).
 - Put an analyst price target in the `target_price` facet as a 3-letter currency code and amount, such as `USD 650` or `TWD 4000`, with a trailing `+` for "at least" (`TWD 3100+`). Use the currency the document states. Never write a bare number or a plain `$`.
-- Set `as_of` to an exact ISO date (YYYY-MM-DD), never a period like `Q3 2026`. Omit it if no exact date is known.
+- Set `as_of` to an exact ISO date (YYYY-MM-DD), never a period like `Q3 2026`. Use the date the document gives for that view, which may be the date of the source it cites. Use null when no exact day is given. Never guess a day from a month or a quarter.
 
 Edges (use only these relations in this run):
 - `view --ABOUT--> entity|theme` for each subject, with a `sentiment` facet ({_SENTIMENTS}) on each company's edge when the view affects companies differently.
@@ -244,6 +245,34 @@ def build_consensus_prompt(
         f"Linked Events (facts, earnings, news, catalysts):\n{_fmt(events)}\n\n"
         f"Linked Views (analyst reports, channel checks, rumors, PM views):\n{_fmt(views)}\n\n"
         f"Linked Themes:\n{_fmt(themes)}"
+    )
+
+
+
+EVIDENCE_SYSTEM_PROMPT = """You are a research analyst reading new records against an equity fund's theses.
+Each thesis is a statement about one company. Its catalysts are events that already occurred, each with the
+outcome we predicted would follow. Given the theses and a note's new records, suggest which records are
+evidence on which statements and outcomes. A portfolio manager weighs every suggestion, so suggest only links
+a careful reader would accept.
+
+Guidelines:
+- Put a link in `thesis_links` when the record bears on the thesis's statement: `supports` when it is evidence
+  the statement holds, `contradicts` when it is evidence it does not.
+- Put a link in `outcome_links` only when the record shows something about that outcome, for the period the
+  outcome is about: `supports` when it is evidence the outcome came true, `contradicts` when it is evidence it
+  did not. Judge the outcome itself, not whether it is good for the thesis or the company.
+- Link only a record listed in that thesis's or catalyst's `record_ids`.
+- One record may bear on several statements and outcomes; give each its own link.
+- Cite only thesis, catalyst and record IDs present in the input.
+- Return no links when no record bears on any statement or outcome.
+"""
+
+
+def build_evidence_prompt(*, theses: list[dict[str, Any]], records: list[dict[str, Any]]) -> str:
+    """Build the user prompt for suggesting a note's records as evidence on theses and outcomes."""
+    return (
+        f"Theses (with their catalysts, and the records each can take):\n{json.dumps(theses, indent=2)}\n\n"
+        f"New records from the note:\n{json.dumps(records, indent=2)}"
     )
 
 

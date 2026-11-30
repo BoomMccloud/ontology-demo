@@ -13,14 +13,22 @@ from pydantic import BaseModel, ValidationError
 
 from stock_ontology.llm.prompts import (
     CONSENSUS_SYSTEM_PROMPT,
+    EVIDENCE_SYSTEM_PROMPT,
     EXTRACTION_SYSTEM_PROMPT,
     build_consensus_prompt,
+    build_evidence_prompt,
     STAGE_SCHEMAS,
     STAGE_SYSTEM_PROMPTS,
     build_extraction_prompt,
     build_stage_prompt,
 )
-from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import (
+    ConsensusSynthesis,
+    EvidenceAnswer,
+    EvidenceSuggestions,
+    ExtractionResult,
+    Node,
+)
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -211,6 +219,10 @@ class LLMClient(Protocol):
         prior_consensus: Node | None,
     ) -> ConsensusSynthesis: ...
 
+    def suggest_evidence(
+        self, *, theses: list[dict[str, Any]], records: list[dict[str, Any]]
+    ) -> EvidenceSuggestions: ...
+
     def embed_texts(self, texts: list[str]) -> list[list[float]]: ...
 
 
@@ -306,6 +318,17 @@ class BaseLLMProvider(ABC):
             ),
             schema=ConsensusSynthesis,
         )
+
+    def suggest_evidence(
+        self, *, theses: list[dict[str, Any]], records: list[dict[str, Any]]
+    ) -> EvidenceSuggestions:
+        """Suggest which of a note's new records are evidence on which theses and outcomes."""
+        answer = self.generate_structured(
+            system_instruction=EVIDENCE_SYSTEM_PROMPT,
+            prompt=build_evidence_prompt(theses=theses, records=records),
+            schema=EvidenceAnswer,
+        )
+        return answer.suggestions(theses)
 
     def describe(self) -> dict[str, Any]:
         """Return safe diagnostic metadata (never includes API keys)."""

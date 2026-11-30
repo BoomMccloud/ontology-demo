@@ -899,9 +899,18 @@ def test_guardrail_event_view_dedup_and_single_note_deletion_retention(tmp_path:
         assert [t["id"] for t in ov1["themes"]] == [pwr_id]
         assert ov1["themes"][0]["relation"] == "EXPOSED_TO"
 
+        # A deleted ingested note keeps its facts (proposal catalyst-resolution).
         note_a.unlink()
         rep2 = pipeline.run()
-        assert rep2.files_deleted == 1
+        assert (rep2.files_deleted, rep2.files_missing) == (0, 1)
+        assert db.get_note_state("note_a.md")["disk_state"] == "missing"
+        ov_missing = db.get_entity_overview(vrt_id)
+        assert sorted(ev["name"] for ev in ov_missing["events"]) == sorted(ev["name"] for ev in ov1["events"])
+        assert len(ov_missing["events"]) == 2
+        assert [p["id"] for p in ov_missing["related_entities"]] == [tsmc_id]
+
+        # Deleting one note's artifacts drops only its own rows.
+        db.delete_document_artifacts(db.get_note_state("note_a.md")["doc_id"])
 
         ov2 = db.get_entity_overview(vrt_id)
         assert [ev["name"] for ev in ov2["events"]] == ["Note B Event"]

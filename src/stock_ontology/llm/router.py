@@ -17,7 +17,7 @@ from stock_ontology.llm.base import (
     classify_error,
 )
 from stock_ontology.llm.providers import build_provider
-from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import ConsensusSynthesis, EvidenceSuggestions, ExtractionResult, Node
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +233,16 @@ class LLMRouter:
                 themes=themes,
                 prior_consensus=prior_consensus,
             ),
+        )
+        return result
+
+    def suggest_evidence(
+        self, *, theses: list[dict[str, Any]], records: list[dict[str, Any]]
+    ) -> EvidenceSuggestions:
+        result, _, _ = self._execute(
+            self.chat_providers,
+            "suggest_evidence",
+            lambda p: p.suggest_evidence(theses=theses, records=records),
         )
         return result
 

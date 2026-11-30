@@ -681,14 +681,20 @@ def test_pending_edges_are_cleared_with_their_note(tmp_path: Path) -> None:
     reg = _shipped_registry()
     with db:
         assert _pending_count(db) == 1
-        # Re-ingesting the changed note replaces its pending rows instead of adding to them.
+        pending = [tuple(r) for r in db.conn.execute("SELECT * FROM pending_edges")]
+        # A changed ingested note is final: it keeps its pending rows (proposal catalyst-resolution).
         (data / rel).write_text("Omega may slip two quarters.", encoding="utf-8")
         IngestionPipeline(db, _ScriptedFakeLLM(_FROBNICATES_PAYLOAD), data, registry=reg).run()
         assert _pending_count(db) == 1
-        # Deleting the note removes its pending rows.
+        assert db.get_note_state(rel)["disk_state"] == "changed"
+        # So does a deleted one.
         (data / rel).unlink()
         report = IngestionPipeline(db, _ScriptedFakeLLM(_FROBNICATES_PAYLOAD), data, registry=reg).run()
-        assert report.files_deleted == 1
+        assert (report.files_deleted, report.files_missing) == (0, 1)
+        assert db.get_note_state(rel)["disk_state"] == "missing"
+        assert [tuple(r) for r in db.conn.execute("SELECT * FROM pending_edges")] == pending
+        # Deleting the note's artifacts takes its pending rows with them.
+        db.delete_document_artifacts(db.get_note_state(rel)["doc_id"])
         assert _pending_count(db) == 0
 
 

@@ -16,6 +16,7 @@ import stock_ontology.cli as cli_module
 from stock_ontology.config import Settings
 from stock_ontology.models import (
     ConsensusSynthesis,
+    Edge,
     ExtractedEdge,
     ExtractedEntity,
     ExtractedEvent,
@@ -419,10 +420,12 @@ _DECLARED_KINDS = {
         "ingest", "reembed", "repair", "registry.publish", "registry.apply", "registry.apply.preview",
     )},
     **{kind: (0, "claim") for kind in (
-        "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
-        "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
+        "claim.thesis.add", "claim.thesis.reword", "claim.thesis.settle", "claim.thesis.reopen", "claim.thesis.remove",
+        "claim.catalyst.add", "claim.catalyst.remove", "claim.event.match", "claim.event.did_not_occur",
+        "claim.prediction.grade", "claim.evidence.link", "claim.evidence.confirm", "claim.evidence.remove",
     )},
     "process": (20, "process"),
+    "catalyst.suggest": (20, "worker"),
 }
 
 
@@ -1155,7 +1158,7 @@ def test_corrupt_spool_submission_is_moved_aside_so_the_idle_loop_stays_idle(
 
 
 # ---------------------------------------------------------------------------
-# Claim jobs (proposal theme-catalysts-phase-1): refusals for missing references
+# Claim jobs (proposals theme-catalysts-phase-1, claim-contract)
 # ---------------------------------------------------------------------------
 
 
@@ -1177,11 +1180,16 @@ def _claim_job(settings: Settings, kind: str, params: dict[str, Any]) -> dict[st
     return ProcessingService(settings).get_status(ref.job_id)
 
 
-def test_claim_jobs_refuse_a_missing_theme_company_thesis_or_catalyst(tmp_path: Path) -> None:
+_CATALYST = {"event": "E", "by_date": "2027-03-31", "polarity": "support", "outcome": "O", "settle_by": "2027-06-30",
+             "reason": "R"}
+_LINK = {"thesis_id": "ths_missing", "catalyst_id": None, "node_id": "evt_q3"}
+
+
+def test_claim_jobs_refuse_a_missing_theme_company_thesis_catalyst_or_link(tmp_path: Path) -> None:
     from stock_ontology.services import job_priority
 
     settings = _claim_settings(tmp_path)
-    assert job_priority("claim.catalyst.add") == job_priority("note.relink") == 0
+    assert job_priority("claim.catalyst.add") == job_priority("claim.event.match") == job_priority("note.relink") == 0
 
     def refused(kind: str, params: dict[str, Any]) -> str:
         status = _claim_job(settings, kind, params)
@@ -1196,30 +1204,691 @@ def test_claim_jobs_refuse_a_missing_theme_company_thesis_or_catalyst(tmp_path: 
     assert refused("claim.thesis.add", thesis(company_ids=["ent_missing"])) == "invalid"
     assert refused("claim.thesis.add", thesis(company_ids=["ent_kenji"])) == "invalid", "a person is not a company"
     (thesis_id,) = _claim_job(settings, "claim.thesis.add", thesis())["result"]["thesis_ids"]
-    catalyst = {"event": "E", "by_date": "2027-06-30", "polarity": "support", "outcome": "O", "reason": "R"}
-    assert refused("claim.catalyst.add", {"thesis_id": "ths_missing", **catalyst}) == "invalid"
-    assert refused("claim.thesis.edit", {"thesis_id": "ths_missing", "statement": "S"}) == "not_found"
-    assert refused("claim.thesis.remove", {"thesis_id": "ths_missing"}) == "not_found"
-    assert refused("claim.catalyst.edit", {"catalyst_id": "cat_missing", "reason": "R"}) == "not_found"
-    assert refused("claim.catalyst.remove", {"catalyst_id": "cat_missing"}) == "not_found"
-    assert _claim_job(settings, "claim.catalyst.add", {"thesis_id": thesis_id, **catalyst})["state"] == "succeeded"
+    for kind, params in (
+        ("claim.thesis.reword", {"thesis_id": "ths_missing", "statement": "S"}),
+        ("claim.thesis.settle", {"thesis_id": "ths_missing", "status": "accept", "reason": "R"}),
+        ("claim.thesis.reopen", {"thesis_id": "ths_missing", "reason": "R"}),
+        ("claim.thesis.remove", {"thesis_id": "ths_missing"}),
+        ("claim.catalyst.add", {"thesis_id": "ths_missing", **_CATALYST}),
+        ("claim.catalyst.remove", {"catalyst_id": "cat_missing"}),
+        ("claim.event.match", {"catalyst_id": "cat_missing", "event_id": "evt_q3"}),
+        ("claim.event.did_not_occur", {"catalyst_id": "cat_missing"}),
+        ("claim.prediction.grade", {"catalyst_id": "cat_missing", "followed": "followed", "node_ids": []}),
+        ("claim.evidence.link", {**_LINK, "polarity": "supports"}),
+        ("claim.evidence.link", {**_LINK, "thesis_id": thesis_id, "catalyst_id": "cat_missing", "polarity": "supports"}),
+        ("claim.evidence.confirm", {**_LINK, "thesis_id": thesis_id}),
+        ("claim.evidence.remove", {**_LINK, "thesis_id": thesis_id}),
+    ):
+        assert refused(kind, params) == "not_found", (kind, params)
+    added = _claim_job(settings, "claim.catalyst.add", {"thesis_id": thesis_id, **_CATALYST})
+    assert added["state"] == "succeeded"
+    assert refused("claim.event.match", {"catalyst_id": added["result"]["catalyst_id"], "event_id": "evt_missing"}) == "invalid"
 
 
-def test_claim_thesis_edit_rechecks_the_whole_thesis(tmp_path: Path) -> None:
-    settings = _claim_settings(tmp_path)
-    (thesis_id,) = _claim_job(settings, "claim.thesis.add", {
-        "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S",
-    })["result"]["thesis_ids"]
-    # Moving a candidate in needs a written reason.
-    status = _claim_job(settings, "claim.thesis.edit", {"thesis_id": thesis_id, "status": "in"})
-    assert (status["state"], status["error_code"]) == ("failed", "invalid")
-    status = _claim_job(settings, "claim.thesis.edit", {
-        "thesis_id": thesis_id, "status": "in", "reason": "Qualified in March.",
-    })
-    assert status["state"] == "succeeded", status
-    # An edit that only changes the status keeps the stored reason.
-    status = _claim_job(settings, "claim.thesis.edit", {"thesis_id": thesis_id, "status": "out"})
-    assert status["state"] == "succeeded", status
+_SHAPES = [
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": [], "statement": "S"}, "one or more companies"),
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a", "a"], "statement": "S"}, "twice"),
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a"], "statement": "S", "status": "accept"}, "starts Open"),
+    ("claim.thesis.reword", {"thesis_id": "t", "statement": " "}, "statement is required"),
+    ("claim.thesis.settle", {"thesis_id": "t", "status": "accept", "reason": " "}, "reason is required"),
+    ("claim.thesis.settle", {"thesis_id": "t", "status": "reject"}, "reason is required"),
+    ("claim.thesis.settle", {"thesis_id": "t", "status": "open", "reason": "R"}, "accept or reject"),
+    ("claim.thesis.settle", {"thesis_id": "t", "status": "in", "reason": "R"}, "accept or reject"),
+    ("claim.thesis.reopen", {"thesis_id": "t", "reason": ""}, "reason is required"),
+    ("claim.catalyst.add", {"thesis_id": "", **_CATALYST}, "thesis_id is required"),
+    ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "event": "  "}, "event is required"),
+    ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "outcome": ""}, "outcome is required"),
+    ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "reason": ""}, "reason is required"),
+    ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "polarity": "supports"}, "support or detract"),
+    ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "by_date": "2027-02-30"}, "by_date must be a real date"),
+    ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "settle_by": "soon"}, "settle_by must be a date"),
+    ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "settle_by": "2027-03-30"}, "before by_date"),
+    ("claim.event.match", {"catalyst_id": "c"}, "event_id is required"),
+    ("claim.prediction.grade", {"catalyst_id": "c", "followed": "occurred"}, "followed, did_not_follow or open"),
+    ("claim.prediction.grade", {"catalyst_id": "c", "followed": "followed", "node_ids": "evt"}, "node_ids must be a list"),
+    ("claim.prediction.grade", {"catalyst_id": "c", "followed": "followed", "node_ids": ["a", "a"]}, "twice"),
+    ("claim.prediction.grade", {"catalyst_id": "c", "followed": "followed", "node_ids": [""]}, "required"),
+    ("claim.evidence.link", {**_LINK, "polarity": "support"}, "supports or contradicts"),
+    ("claim.evidence.link", {**_LINK, "node_id": "", "polarity": "supports"}, "node_id is required"),
+    ("claim.evidence.confirm", {"thesis_id": "t", "catalyst_id": 3, "node_id": "n"}, "catalyst_id must be text"),
+]
+
+
+@pytest.mark.parametrize(("kind", "params", "because"), [
+    *_SHAPES,
+    *((kind, {"thesis_id": "t", "catalyst_id": "c"}, "Unknown claim write") for kind in (
+        "claim.thesis.edit", "claim.catalyst.edit", "claim.prediction.add", "claim.driver.add", "claim.link.accept",
+        "claim.outcome.decide")),
+])
+def test_claim_writes_are_checked_at_submission(tmp_path: Path, kind: str, params: dict[str, Any], because: str) -> None:
+    from stock_ontology.services import ProcessingService, ServiceError
+
+    with pytest.raises(ServiceError, match=because) as refused:
+        ProcessingService(_claim_settings(tmp_path)).submit_claim(kind, params)
+    assert refused.value.code == "invalid"
+
+
+class _Desk:
+    """A thesis on NVIDIA with one Waiting catalyst, a fixed-clock worker, and a scripted LLM.
+
+    `thm_power`, `ent_nvda` and the fact `evt_q3` (ABOUT `ent_nvda`, 2026-10-15) come from `seed_web_db`."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        from stock_ontology.services import ProcessingService
+
+        self.settings = _claim_settings(tmp_path)
+        self.jobs = ProcessingService(self.settings)
+        self.clock = _Clock()
+        self.links: list[dict[str, Any]] = []
+        self.during: Callable[[], None] = lambda: None  # runs while the suggestion call is out
+        self.calls: list[tuple[list[Any], list[Any]]] = []
+        self.thesis = self.add_thesis()
+        self.catalyst = self.add_catalyst(self.thesis)
+
+    def suggest_evidence(self, *, theses: list[Any], records: list[Any], **_: Any) -> Any:
+        from stock_ontology.models import EvidenceSuggestions
+
+        self.calls.append((theses, records))
+        self.during()
+        return EvidenceSuggestions.model_validate({"links": self.links})
+
+    def worker(self) -> Any:
+        from stock_ontology.worker import Worker
+
+        return Worker(self.settings, llm_factory=lambda _s: self, clock=self.clock)
+
+    def status(self, kind: str, **params: Any) -> dict[str, Any]:
+        ref = self.jobs.submit_claim(f"claim.{kind}", params)
+        self.worker().run_once(scan=False)
+        return self.jobs.get_status(ref.job_id)
+
+    def claim(self, kind: str, **params: Any) -> dict[str, Any]:
+        status = self.status(kind, **params)
+        assert status["state"] == "succeeded", status
+        return status["result"]
+
+    def refused(self, kind: str, because: str, **params: Any) -> None:
+        before = self.rows()
+        status = self.status(kind, **params)
+        assert (status["state"], status["error_code"]) == ("failed", "invalid"), status
+        assert because in status["error"], status["error"]
+        assert self.rows() == before
+
+    def add_thesis(self, company: str = "ent_nvda") -> str:
+        return str(self.claim("thesis.add", theme_id="thm_power", company_ids=[company], statement="S")["thesis_ids"][0])
+
+    def add_catalyst(self, thesis_id: str, **changes: str) -> str:
+        return str(self.claim("catalyst.add", thesis_id=thesis_id, **{**_CATALYST, **changes})["catalyst_id"])
+
+    def record(self, node_id: str, day: str | None = "2026-12-05", about: str = "ent_nvda", view: str = "") -> str:
+        dated = ({"as_of": day} if view else {"event_date": day}) if day else {}
+        facets = {"view_type": view} if view else {"event_type": "news", "status": "occurred"}
+        with self.write() as db:
+            db.upsert_node(Node(id=node_id, node_type="view" if view else "event", name=node_id, summary="s",
+                                facets={**facets, **dated}))
+            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=about, relation="ABOUT",
+                                facets={"basis": "extracted"}, source_doc_id=None, created_at=self.clock()))
+        return node_id
+
+    def occurred(self, day: str = "2026-12-05") -> str:
+        """Match the desk's catalyst to a news event."""
+        self.claim("event.match", catalyst_id=self.catalyst, event_id=self.record("evt_match", day))
+        return self.catalyst
+
+    def write(self) -> OntologyDB:
+        return OntologyDB(self.settings.db_path, embedding_dim=self.settings.embedding_dim)
+
+    def read(self) -> OntologyDB:
+        return OntologyDB(self.settings.db_path, embedding_dim=self.settings.embedding_dim, read_only=True)
+
+    def rows(self) -> dict[str, list[tuple[Any, ...]]]:
+        with self.read() as db:
+            return {table: sorted((tuple(r) for r in db.conn.execute(f"SELECT * FROM {table}")), key=repr)  # noqa: S608
+                    for table in ("claim_theses", "claim_catalysts", "claim_evidence")}
+
+    def evidence(self) -> set[tuple[Any, ...]]:
+        return {(catalyst, node, polarity, basis) for _t, catalyst, node, polarity, basis in self.rows()["claim_evidence"]}
+
+    def suggest(self, *records: str) -> str:
+        """Run one suggestion job over these records; returns its state."""
+        from stock_ontology.services.processing import job_priority
+
+        now = self.clock()
+        with self.write() as db:
+            job_id = f"job_suggest_{db.conn.execute('SELECT COUNT(*) FROM jobs').fetchone()[0]}"
+            db.jobs.insert(job_id=job_id, kind="catalyst.suggest", target="", revision="",
+                           priority=job_priority("catalyst.suggest"), payload={"node_ids": list(records)},
+                           created_at=now.isoformat(), now=now)
+        self.worker().run_once(scan=False)
+        with self.read() as db:
+            job = db.jobs.get(job_id)
+            assert job is not None
+            return job.state
+
+
+@pytest.mark.parametrize(("kind", "params", "because"), [
+    *_SHAPES,
+    ("claim.thesis.settle", {"thesis_id": "{thesis}", "status": "accept", "reason": " "}, "reason is required"),
+    ("claim.thesis.settle", {"thesis_id": "{thesis}", "status": "out", "reason": "R"}, "accept or reject"),
+    ("claim.catalyst.add", {"thesis_id": "{thesis}", **_CATALYST, "settle_by": "2027-01-01"}, "before by_date"),
+    ("claim.prediction.grade", {"catalyst_id": "{catalyst}", "followed": "yes", "node_ids": []}, "open"),
+    ("claim.evidence.link", {"thesis_id": "{thesis}", "node_id": "evt_q3", "polarity": "support"}, "supports or contradicts"),
+])
+def test_a_spooled_claim_that_skipped_the_submission_checks_is_refused_by_its_job(
+    tmp_path: Path, kind: str, params: dict[str, Any], because: str
+) -> None:
+    desk = _Desk(tmp_path)
+    ids = {"{thesis}": desk.thesis, "{catalyst}": desk.catalyst}
+    payload = {key: ids.get(value, value) if isinstance(value, str) else value for key, value in params.items()}
+    before = desk.rows()
+    ref = desk.jobs._submit("job_spooled", kind, "", "", payload)
+    desk.worker().run_once(scan=False)
+    status = desk.jobs.get_status(ref.job_id)
+    assert (status["state"], status["error_code"]) == ("failed", "invalid"), status
+    assert because in status["error"]
+    assert desk.rows() == before
+
+
+def test_claim_rows_take_their_dates_from_the_worker_clock(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    added = desk.clock().isoformat()
+    assert {row[-2:] for table in ("claim_theses", "claim_catalysts") for row in desk.rows()[table]} == {(added, added)}
+    desk.record("evt_before", "2026-11-23")
+    desk.record("evt_added", "2026-11-24")
+    desk.refused("event.match", "dated from 2026-11-24 to 2027-03-31", catalyst_id=desk.catalyst, event_id="evt_before")
+    desk.clock.advance(86400)
+    desk.claim("event.match", catalyst_id=desk.catalyst, event_id="evt_added")
+    (row,) = desk.rows()["claim_catalysts"]
+    assert row[-2:] == (added, desk.clock().isoformat())
+    desk.claim("thesis.settle", thesis_id=desk.thesis, status="reject", reason="R")
+    (thesis,) = desk.rows()["claim_theses"]
+    assert thesis[-2:] == (added, desk.clock().isoformat())
+
+
+def test_the_by_date_itself_has_not_passed(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    desk.clock.now = datetime(2027, 3, 31, 23, 59, tzinfo=UTC)
+    desk.refused("event.did_not_occur", "2027-03-31 hasn't passed", catalyst_id=desk.catalyst)
+    desk.clock.now = datetime(2027, 4, 1, 0, 1, tzinfo=UTC)
+    desk.claim("event.did_not_occur", catalyst_id=desk.catalyst)
+    desk.refused("catalyst.remove", "Waiting", catalyst_id=desk.catalyst)
+
+
+def test_a_matched_event_that_lost_its_date_takes_no_evidence(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    catalyst = desk.occurred()
+    desk.record("evt_later", "2027-01-05")
+    with desk.write() as db:
+        db.conn.execute("UPDATE nodes SET facets_json = json_remove(facets_json, '$.event_date') WHERE id = 'evt_match'")
+        db.conn.commit()
+    desk.refused("evidence.link", "can't be evidence", thesis_id=desk.thesis, catalyst_id=catalyst,
+                 node_id="evt_later", polarity="supports")
+    desk.refused("prediction.grade", "can't be evidence", catalyst_id=catalyst, followed="followed", node_ids=["evt_later"])
+
+
+def test_a_grade_is_written_whole_or_not_at_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from stock_ontology.db.claims import ClaimStore
+
+    desk = _Desk(tmp_path)
+    catalyst = desk.occurred()
+    desk.record("evt_later", "2027-01-05")
+    before = desk.rows()
+
+    def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("disk trouble")
+
+    monkeypatch.setattr(ClaimStore, "set_followed", broken)
+    status = desk.status("prediction.grade", catalyst_id=catalyst, followed="followed", node_ids=["evt_later"])
+    assert status["state"] == "queued" and "disk trouble" in status["error"]
+    assert desk.rows() == before
+
+
+def test_a_grade_back_to_waiting_can_be_graded_the_other_way_with_a_considered_record(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    catalyst = desk.occurred()
+    desk.record("evt_a", "2027-01-05")
+    desk.record("evt_b", "2027-01-06")
+    desk.claim("prediction.grade", catalyst_id=catalyst, followed="followed", node_ids=["evt_a"])
+    desk.refused("prediction.grade", "new event against", catalyst_id=catalyst, followed="open", node_ids=[])
+    desk.claim("evidence.link", thesis_id=desk.thesis, catalyst_id=catalyst, node_id="evt_b", polarity="contradicts")
+    desk.refused("prediction.grade", "names no records", catalyst_id=catalyst, followed="open", node_ids=["evt_b"])
+    desk.claim("prediction.grade", catalyst_id=catalyst, followed="open", node_ids=[])
+    desk.claim("prediction.grade", catalyst_id=catalyst, followed="did_not_follow", node_ids=["evt_a"])
+    assert desk.evidence() == {(catalyst, "evt_a", "contradicts", "confirmed"), (catalyst, "evt_b", "contradicts", "confirmed")}
+
+
+def test_evidence_and_catalysts_can_change_on_a_settled_thesis_and_its_answers_cannot(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    catalyst = desk.occurred()
+    for node_id in ("evt_a", "evt_b", "evt_c"):
+        desk.record(node_id, "2027-01-05")
+    desk.claim("prediction.grade", catalyst_id=catalyst, followed="followed", node_ids=["evt_a"])
+    waiting = desk.add_catalyst(desk.thesis)
+    desk.claim("thesis.settle", thesis_id=desk.thesis, status="accept", reason="R")
+    for target in (None, catalyst):
+        for node_id in ("evt_b", "evt_c"):
+            desk.claim("evidence.link", thesis_id=desk.thesis, catalyst_id=target, node_id=node_id, polarity="supports")
+        desk.claim("evidence.remove", thesis_id=desk.thesis, catalyst_id=target, node_id="evt_c")
+    desk.claim("evidence.confirm", thesis_id=desk.thesis, catalyst_id=catalyst, node_id="evt_b")
+    desk.claim("catalyst.remove", catalyst_id=waiting)
+    desk.refused("event.match", "settled", catalyst_id=desk.add_catalyst(desk.thesis), event_id="evt_a")
+    assert desk.evidence() == {(catalyst, "evt_a", "supports", "confirmed"), (catalyst, "evt_b", "supports", "confirmed"),
+                               (None, "evt_b", "supports", "suggested")}
+    # Reopening takes nothing in.
+    desk.claim("thesis.reopen", thesis_id=desk.thesis, reason="Again.")
+    assert (None, "evt_b", "supports", "suggested") in desk.evidence()
+
+
+def test_the_model_is_offered_only_what_each_target_can_take_and_other_links_are_dropped(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    desk = _Desk(tmp_path)
+    catalyst, waiting = desk.occurred(), desk.add_catalyst(desk.thesis)
+    second, foundry = desk.add_thesis(), desk.add_thesis("ent_tsmc")
+    settled = desk.add_thesis()
+    desk.claim("thesis.settle", thesis_id=settled, status="reject", reason="R")
+    desk.record("evt_new", "2026-12-05")  # dated the day of the match
+    desk.record("vw_early", "2026-12-04", view="rumor")
+    desk.record("vw_tsmc", "2026-12-06", about="ent_tsmc", view="channel_check")
+    desk.record("vw_own", "2026-12-06", view="pm_view")
+    desk.record("vw_undated", None, view="rumor")
+    desk.record("evt_kenji", "2026-12-06", about="ent_kenji")  # about no company
+    offered = ("evt_new", "vw_early", "vw_tsmc", "vw_own", "vw_undated", "evt_kenji")
+
+    def link(thesis_id: str, catalyst_id: str | None, node_id: str, polarity: str = "supports") -> dict[str, Any]:
+        return {"thesis_id": thesis_id, "catalyst_id": catalyst_id, "node_id": node_id, "polarity": polarity}
+
+    good = [link(desk.thesis, catalyst, "evt_new"), link(desk.thesis, None, "vw_early", "contradicts"),
+            link(second, None, "evt_new", "contradicts"), link(foundry, None, "vw_tsmc")]
+    desk.links = [
+        link(desk.thesis, catalyst, "vw_early"), link(desk.thesis, waiting, "evt_new"), link(second, catalyst, "evt_new"),
+        link(settled, None, "evt_new"), link(foundry, None, "evt_new"), link(desk.thesis, None, "vw_own"),
+        link(desk.thesis, None, "vw_undated"), link(desk.thesis, None, "evt_match"), link(desk.thesis, None, "evt_kenji"),
+        link("ths_made_up", None, "evt_new"), link(desk.thesis, "cat_made_up", "evt_new"),
+        *good, link(desk.thesis, catalyst, "evt_new", "contradicts"),  # the first answer for a target is kept
+    ]
+    with caplog.at_level("WARNING"):
+        assert desk.suggest(*offered) == "succeeded"
+    assert {row for row in desk.rows()["claim_evidence"]} == {
+        (g["thesis_id"], g["catalyst_id"], g["node_id"], g["polarity"], "suggested") for g in good}
+    assert "can't take" in caplog.text
+    ((theses, records),) = desk.calls
+    assert {r["id"]: r["date"] for r in records} == {
+        "evt_new": "2026-12-05", "vw_early": "2026-12-04", "vw_tsmc": "2026-12-06"}
+    assert {t["id"]: sorted(t["record_ids"]) for t in theses} == {
+        desk.thesis: ["evt_new", "vw_early"], second: ["evt_new", "vw_early"], foundry: ["vw_tsmc"]}
+    assert [(c["id"], c["record_ids"]) for t in theses for c in t["catalysts"]] == [(catalyst, ["evt_new"])]
+
+    # A linked record is not stored again for its target, and keeps what it says.
+    desk.links = [link(desk.thesis, catalyst, "evt_new", "contradicts")]
+    stored = desk.rows()
+    assert desk.suggest("evt_new") == "succeeded"
+    assert desk.rows() == stored
+
+
+def test_a_suggestion_is_dropped_when_its_target_changed_during_the_call(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    catalyst, second = desk.occurred(), desk.add_thesis()
+    desk.record("evt_new", "2026-12-06")
+    desk.links = [{"thesis_id": thesis, "catalyst_id": target, "node_id": "evt_new", "polarity": "supports"}
+                  for thesis, target in ((desk.thesis, None), (desk.thesis, catalyst), (second, None))]
+
+    def settle() -> None:
+        with desk.write() as db, db.transaction():
+            db.claims.set_thesis_status(desk.thesis, "accept", "R", desk.clock().isoformat())
+
+    desk.during = settle
+    assert desk.suggest("evt_new") == "succeeded"
+    assert [row[:3] for row in desk.rows()["claim_evidence"]] == [(second, None, "evt_new")]
+
+
+def test_a_suggestion_job_with_nothing_left_to_ask_makes_no_call(tmp_path: Path) -> None:
+    desk = _Desk(tmp_path)
+    desk.record("evt_new", "2026-12-06")
+    desk.claim("thesis.settle", thesis_id=desk.thesis, status="accept", reason="R")
+    assert desk.suggest("evt_new") == "succeeded"
+    assert desk.suggest("evt_gone") == "failed"
+    assert desk.calls == []
+
+
+# --- suggestions on every ingestion path (proposals catalyst-resolution, claim-contract)
+
+
+class _OfferLLM(_ScriptLLM):
+    """Records each offered record; suggests nothing, or fails."""
+
+    def __init__(self, *, failing: bool = False, **hooks: Any) -> None:
+        super().__init__(**hooks)
+        self.failing = failing
+        self.offers: list[list[str]] = []
+
+    def suggest_evidence(self, *, theses: list[Any], records: list[Any], **_: Any) -> Any:
+        from stock_ontology.models import EvidenceSuggestions
+
+        self.offers.append([r["name"] for r in records])
+        if self.failing:
+            raise RuntimeError("suggestion provider down")
+        return EvidenceSuggestions(links=[])
+
+
+def _watched(tmp_path: Path, llm: Any, *, status: str = "open") -> tuple[Settings, _Clock]:
+    """A workspace whose one company, from `seed.md`, has a thesis, Open by default."""
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    _note(settings, "seed.md", "Seed event\n")
+    ProcessingService(settings).request_processing("seed.md")
+    _worker(settings, llm, clock).run_once(scan=False)
+    with OntologyDB(settings.db_path, embedding_dim=DIM) as db:
+        db.upsert_node(Node(id="thm", node_type="theme", name="Theme", summary="s", facets={"stage": "emerging"}))
+        company = db.find_by_name_or_alias(COMPANY, node_type="entity")
+        assert company is not None
+        (thesis,) = db.claims.add_theses("thm", [company.id], "S", clock().isoformat())
+        with db.transaction():
+            db.claims.set_thesis_status(thesis, status, "R", clock().isoformat())
+    llm.offers.clear()
+    return settings, clock
+
+
+def _ingest_by(settings: Settings, path: str, *, force: bool = False) -> None:
+    """Spool the path's job, unless it is the worker's own scan."""
+    jobs = ProcessingService(settings)
+    if path == "ingest":
+        jobs.submit_operator("ingest", {"force": force, "data_dir": str(settings.data_dir)})
+    elif path == "process":
+        for name in ("a.md", "b.md"):
+            jobs.request_processing(name)
+
+
+def _suggest_jobs(settings: Settings) -> list[Any]:
+    with _read(settings) as db:
+        return [job for job in db.jobs.list() if job.kind == "catalyst.suggest"]
+
+
+PATHS = pytest.mark.parametrize("path", ["process", "scan", "ingest"])
+
+
+@PATHS
+def test_each_new_note_gets_one_suggestion_job_of_its_own_and_is_never_offered_again(tmp_path: Path, path: str) -> None:
+    llm = _OfferLLM()
+    settings, clock = _watched(tmp_path, llm)
+    _note(settings, "a.md", "Alpha event\n2026-11-20\n")
+    _note(settings, "b.md", "Beta event\n2026-11-20\n")
+    _note(settings, "empty.md", "\n")
+    _ingest_by(settings, path)
+    _worker(settings, llm, clock).run_once(scan=path == "scan")
+    assert sorted(llm.offers) == [["Alpha event"], ["Beta event"]]
+    with _read(settings) as db:
+        log = db.get_ingestion_log()
+    jobs = {job.target: job for job in _suggest_jobs(settings)}
+    assert set(jobs) == {"a.md", "b.md"} and len(_suggest_jobs(settings)) == 2, "none for the seed or an empty note"
+    for name, job in jobs.items():
+        assert (job.job_id, job.revision, job.state) == (
+            f"job_suggest_{log[name]['doc_id']}", log[name]["content_hash"], "succeeded")
+
+    # A later scan, forced ingest, or Process of the same notes, changed or moved, offers nothing more.
+    _note(settings, "b.md", "Beta event, rewritten\n")
+    (settings.data_dir / "a.md").rename(settings.data_dir / "moved.md")
+    for later in ("scan", "ingest"):
+        clock.advance(60)
+        _ingest_by(settings, later, force=True)
+        _worker(settings, llm, clock).run_once(scan=later == "scan")
+    for name in ("moved.md", "b.md"):
+        clock.advance(60)
+        ref = ProcessingService(settings).request_processing(name)
+        _worker(settings, llm, clock).run_once(scan=False)
+        assert ProcessingService(settings).get_status(ref.job_id)["state"] == "succeeded"
+    assert len(llm.offers) == 2 and len(_suggest_jobs(settings)) == 2
+
+
+@PATHS
+def test_a_failing_suggestion_never_fails_the_job_that_ingests_the_note(tmp_path: Path, path: str) -> None:
+    llm = _OfferLLM(failing=True)
+    settings, clock = _watched(tmp_path, llm)
+    _note(settings, "a.md", "Alpha event\n2026-11-20\n")
+    _note(settings, "b.md", "Beta event\n2026-11-20\n")
+    consensus = len(llm.consensus_calls)
+    _ingest_by(settings, path)
+    _worker(settings, llm, clock).run_once(scan=path == "scan")
+    for _ in range(3):
+        clock.advance(600)
+        _worker(settings, llm, clock).run_once(scan=False)
+    with _read(settings) as db:
+        states = {(job.kind, job.state, job.attempts) for job in db.jobs.list() if job.target != "seed.md"}
+        assert {"a.md", "b.md"} <= set(db.get_ingestion_log())
+        assert db.jobs.pending_consensus() == []
+    ingesting = "process" if path == "process" else "ingest"
+    assert states == {(ingesting, "succeeded", 1), ("catalyst.suggest", "failed", 3)}
+    assert len(llm.consensus_calls) > consensus, "consensus ran as usual"
+
+
+@PATHS
+def test_no_suggestion_job_is_queued_for_a_company_with_no_open_thesis(tmp_path: Path, path: str) -> None:
+    llm = _OfferLLM()
+    settings, clock = _watched(tmp_path, llm, status="accept")
+    _note(settings, "a.md", "Alpha event\n2026-11-20\n")
+    _note(settings, "b.md", "Beta event\n2026-11-20\n")
+    _ingest_by(settings, path)
+    _worker(settings, llm, clock).run_once(scan=path == "scan")
+    assert (llm.offers, _suggest_jobs(settings)) == ([], [])
+
+
+@PATHS
+def test_an_attempt_whose_note_never_commits_queues_no_suggestion(tmp_path: Path, path: str) -> None:
+    """The job is queued in the note's own transaction: a lost lease rolls both back, and the attempt
+    that commits the note queues it once."""
+    lapses = [False]
+    clock_ref: list[_Clock] = []
+
+    def lapse(_call: int) -> None:
+        if lapses[0]:
+            lapses[0] = False
+            clock_ref[0].advance(31)
+
+    llm = _OfferLLM(on_extract=lapse)
+    settings, clock = _watched(tmp_path, llm)
+    clock_ref.append(clock)
+    _note(settings, "a.md", "Alpha event\n2026-11-20\n")
+    _note(settings, "b.md", "Beta event\n2026-11-20\n")
+    _ingest_by(settings, path)
+    lapses[0] = True
+    worker = _worker(settings, llm, clock)
+    seen: list[int] = []
+    original = worker._execute
+
+    def execute(job: Any) -> None:
+        original(job)
+        if not lapses[0] and not seen:
+            with _read(settings) as db:
+                logged = {n for n in ("a.md", "b.md") if db.get_note_state(n)}
+            seen.append(len(_suggest_jobs(settings)))
+            assert logged == set() and seen == [0], "nothing is left of the attempt that lost its lease"
+
+    worker._execute = execute  # type: ignore[method-assign]
+    worker.run_once(scan=path == "scan")
+    assert seen == [0]
+    clock.advance(600)
+    _worker(settings, llm, clock).run_once(scan=True)
+    assert sorted(llm.offers) == [["Alpha event"], ["Beta event"]]
+    assert sorted(job.target for job in _suggest_jobs(settings)) == ["a.md", "b.md"]
+
+
+def _raise_down(**_kwargs: Any) -> Any:
+    raise RuntimeError("The provider is down.")
+
+
+def test_a_notes_latest_job_is_never_its_suggestion_job(tmp_path: Path) -> None:
+    """The reader shows this job. The suggestion job is created while the ingesting job still runs, so
+    it must neither hide that job's failure nor stand in for a scanned note's missing one."""
+    llm = _OfferLLM()
+    settings, clock = _watched(tmp_path, llm)
+    service = ProcessingService(settings)
+    _note(settings, "a.md", "Alpha event\n2026-11-20\n")
+    _note(settings, "b.md", "Beta event\n2026-11-20\n")
+    consensus = llm.synthesize_consensus
+    llm.synthesize_consensus = _raise_down  # type: ignore[method-assign]
+    ref = service.request_processing("a.md")
+    clock.now = datetime.now(UTC)  # a submission is stamped with the real time, so the suggestion job is newer
+    for _ in range(4):
+        clock.advance(600)
+        _worker(settings, llm, clock).run_once(scan=False)
+    assert [(job.target, job.state) for job in _suggest_jobs(settings)] == [("a.md", "succeeded")]
+    failed = service.get_status(ref.job_id)
+    assert failed["state"] == "failed"
+    assert service.latest_for_note("a.md") == failed
+
+    llm.synthesize_consensus = consensus  # type: ignore[method-assign]
+    clock.advance(600)
+    _worker(settings, llm, clock).run_once(scan=True)
+    assert sorted(job.target for job in _suggest_jobs(settings)) == ["a.md", "b.md"]
+    assert service.latest_for_note("b.md") is None, "a scanned note has no job of its own"
+
+
+@pytest.mark.parametrize("path", ["ingest", "scan"])
+def test_a_batch_that_lost_its_lease_after_one_note_still_ingests_the_rest_and_reports_failures(
+    tmp_path: Path, path: str
+) -> None:
+    """The first logged note used to move the whole job past its write, so the retry skipped every
+    other note, dropped their errors, and reported success (live test, 2026-11-29)."""
+    clock_ref: list[_Clock] = []
+    lapses = [True]
+
+    class _Llm(_ScriptLLM):
+        def extract_document(self, *, source_meta: dict[str, Any], text: str, **kw: Any) -> ExtractionResult:
+            name = str(source_meta["file_path"])
+            if name == "c.md" and lapses[0]:
+                lapses[0] = False
+                clock_ref[0].advance(31)
+            if name == "b.md":
+                raise RuntimeError("bad answer")
+            return super().extract_document(source_meta=source_meta, text=text, **kw)
+
+    llm = _Llm()
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    clock_ref.append(clock)
+    for name in ("a.md", "b.md", "c.md", "d.md"):
+        _note(settings, name, f"{name} event\n")
+    _ingest_by(settings, path)
+    for _ in range(4):
+        _worker(settings, llm, clock).run_once(scan=path == "scan")
+        clock.advance(60)
+    with _read(settings) as db:
+        assert set(db.get_ingestion_log()) == {"a.md", "c.md", "d.md"}
+        (job, *_) = [job for job in db.jobs.list() if job.kind == "ingest" and job.attempts > 1]
+        assert job.state == "succeeded" and job.result is not None
+        assert [error[0] for error in job.result["errors"]] == ["b.md"]
+    assert llm.extract_calls.count("a.md") == 1, "a logged note is not read again"
+
+
+def test_a_long_batch_keeps_its_lease_while_notes_fail(tmp_path: Path) -> None:
+    """A failed note saves nothing, so it used to renew nothing: a run of them outlived the lease."""
+    clock_ref: list[_Clock] = []
+
+    class _Llm(_ScriptLLM):
+        def extract_document(self, *, source_meta: dict[str, Any], text: str, **kw: Any) -> ExtractionResult:
+            clock_ref[0].advance(20)  # the test worker's lease is 30 seconds
+            if source_meta["file_path"] != "e.md":
+                raise RuntimeError("bad answer")
+            return super().extract_document(source_meta=source_meta, text=text, **kw)
+
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    clock_ref.append(clock)
+    for name in ("a.md", "b.md", "c.md", "d.md", "e.md"):
+        _note(settings, name, f"{name} event\n")
+    _ingest_by(settings, "ingest")
+    _worker(settings, _Llm(), clock).run_once(scan=False)
+    with _read(settings) as db:
+        (job,) = [job for job in db.jobs.list() if job.kind == "ingest"]
+        assert (job.state, job.attempts) == ("succeeded", 1)
+        assert set(db.get_ingestion_log()) == {"e.md"}
+
+
+def test_one_notes_many_model_calls_keep_the_lease(tmp_path: Path) -> None:
+    """A note is three staged calls, and each regeneration repeats some of them."""
+    clock_ref: list[_Clock] = []
+    stages: list[str] = []
+
+    class _Staged(_ScriptLLM):
+        def extract_stage(self, *, stage: str, source_meta: dict[str, Any], text: str, **kw: Any) -> ExtractionResult:
+            stages.append(stage)
+            clock_ref[0].advance(20)
+            return ExtractionResult() if stage != "entities" else ExtractionResult(entities=[ExtractedEntity(
+                temp_id="e_acme", name=COMPANY, summary="Robots.", entity_type="company")])
+
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    clock_ref.append(clock)
+    _note(settings, "a.md", "Alpha\n")
+    ref = ProcessingService(settings).request_processing("a.md")
+    _worker(settings, _Staged(), clock).run_once(scan=False)
+    status = ProcessingService(settings).get_status(ref.job_id)
+    assert (status["state"], status["attempts"], stages) == ("succeeded", 1, ["entities", "events", "views"])
+
+
+def _companies(tmp_path: Path, letters: str) -> tuple[Settings, _Clock]:
+    """A workspace holding the seed note's company, then one company per letter."""
+    settings = _workspace(tmp_path)
+    clock = _Clock()
+    _note(settings, "seed.md", "Seed event\n")
+    ProcessingService(settings).request_processing("seed.md")
+    _worker(settings, _ScriptLLM(), clock).run_once(scan=False)
+    with OntologyDB(settings.db_path, embedding_dim=DIM) as db:
+        for n in letters:
+            db.upsert_node(Node(id=f"ent_{n}", node_type="entity", name=f"Company {n}", summary="s",
+                                facets={"entity_type": "company", "sector": "Tech"}))
+            db.upsert_node(Node(id=f"evt_{n}", node_type="event", name=f"Event {n}", summary="s",
+                                facets={"event_type": "fact"}))
+            db.upsert_edge(Edge(id=f"edg_{n}", from_id=f"evt_{n}", to_id=f"ent_{n}", relation="ABOUT",
+                                facets={"basis": "extracted"}))
+    return settings, clock
+
+
+def test_a_batch_interrupted_in_consensus_resumes_there_and_keeps_its_note_errors(tmp_path: Path) -> None:
+    """A retry refreshes only the companies still pending, even for `--rebuild-consensus`, and the
+    report still names the note that failed before the interruption."""
+    settings, clock = _companies(tmp_path, "BCD")
+    lapses = [True]
+
+    def consensus(call: int, _company: Node) -> None:
+        if call == 3 and lapses[0]:
+            lapses[0] = False
+            clock.advance(31)
+
+    def extract(_call: int) -> None:
+        raise RuntimeError("bad answer")
+
+    llm = _ScriptLLM(on_extract=extract, on_consensus=consensus)
+    _note(settings, "a.md", "Alpha\n")
+    ProcessingService(settings).submit_operator(
+        "ingest", {"force": False, "rebuild_consensus": True, "data_dir": str(settings.data_dir)})
+    for _ in range(2):
+        _worker(settings, llm, clock).run_once(scan=False)
+        clock.advance(60)
+    with _read(settings) as db:
+        (job,) = [job for job in db.jobs.list() if job.kind == "ingest"]
+    assert (job.state, job.attempts) == ("succeeded", 2)
+    assert job.result is not None and [error[0] for error in job.result["errors"]] == ["a.md"]
+    assert job.result["files_scanned"] == 2
+    assert sorted(llm.consensus_calls) == sorted([llm.consensus_calls[2], *{*llm.consensus_calls}]), "one call twice"
+    assert len({*llm.consensus_calls}) == 4
+
+
+def test_failing_consensus_calls_keep_the_lease(tmp_path: Path) -> None:
+    settings, clock = _companies(tmp_path, "BC")
+
+    def consensus(_call: int, _company: Node) -> None:
+        clock.advance(20)
+        raise RuntimeError("down")
+
+    ProcessingService(settings).submit_operator(
+        "ingest", {"force": False, "rebuild_consensus": True, "data_dir": str(settings.data_dir)})
+    llm = _ScriptLLM(on_consensus=consensus)
+    _worker(settings, llm, clock).run_once(scan=False)
+    assert len(llm.consensus_calls) >= 3
+    with _read(settings) as db:
+        (job,) = [job for job in db.jobs.list() if job.kind == "ingest"]
+    assert (job.state, job.attempts) == ("succeeded", 1)
 
 
 def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> None:
@@ -1236,8 +1905,8 @@ def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> No
     assert 'data-claim-kind="claim.thesis.add"' in client.get("/theme/thm_power").text
     queued = client.post("/api/claims", json=body)
     assert queued.status_code == 202 and queued.json()["state"] == "queued"
-    bad = client.post("/api/claims", json={"kind": "claim.catalyst.add", "params": {
-        "thesis_id": "t", "event": "E", "by_date": "end of Q2", "polarity": "support", "outcome": "X", "reason": "R",
+    bad = client.post("/api/claims", json={"kind": "claim.prediction.add", "params": {
+        "thesis_id": "t", "by_date": "end of Q2", "polarity": "support", "outcome": "X", "reason": "R",
     }})
     assert bad.status_code == 422
     assert client.post("/api/claims", json={"kind": "note.relink", "params": {}}).status_code == 422

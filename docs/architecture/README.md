@@ -5,7 +5,7 @@ worker, which are described below.
 
 | Module | Files | Page |
 | --- | --- | --- |
-| Ontology | `models.py`, `registry.py`, `vocab.py` | [ontology.md](ontology.md) |
+| Ontology | `models.py`, `registry.py`, `vocab.py`, `dates.py` | [ontology.md](ontology.md) |
 | Storage | `db/schema.py`, `db/storage.py` | [storage.md](storage.md) |
 | Data pipeline | `pipeline.py`, `llm/prompts.py` | [pipeline.md](pipeline.md) |
 | LLM layer | `llm/` | [llm.md](llm.md) |
@@ -33,7 +33,7 @@ Each layer may import from layers above it, never below.
 
 ```text
 1. shared         config, i18n
-2. ontology       models, registry, vocab
+2. ontology       models, registry, vocab, dates
 3. storage, llm   db/, llm/          (independent of each other)
 4. search         search.py          (shared by agent and web app)
 5. pipeline, agent, governance        (independent of each other)
@@ -71,11 +71,13 @@ resolves, and lists notes and derives each note's status from the extraction
 log. `ProcessingService` submits jobs as JSON files in the command spool next
 to the database (`<db>.commands/`), reports job status, and reopens a failed
 job. `submit_claim(kind, params)` queues a claim graph write
-(`claim.thesis.add|edit|remove`, `claim.catalyst.add|edit|remove`). It checks
-the write's shape first and refuses (`invalid`) a thesis with no companies, an
-*in* or *out* status without a reason, and a catalyst without its event, a
-`YYYY-MM-DD` by-date, a `support` or `detract` polarity, an outcome, and a
-reason, or one that sets `occurred` or `followed` to anything but `open`. A note's processing job ID comes from its path and content revision, so
+(`claim.thesis.add|reword|settle|reopen|remove`, `claim.catalyst.add|remove`,
+`claim.event.match|did_not_occur`, `claim.prediction.grade`,
+`claim.evidence.link|confirm|remove`). `check_claim` checks the write's shape
+and refuses (`invalid`) a missing or blank field, a value outside its closed
+set, a date that isn't `YYYY-MM-DD`, and a `settle_by` before its `by_date`.
+The job calls it again, since a spooled payload can skip the submission.
+A note's processing job ID comes from its path and content revision, so
 duplicate requests share a job. `RegistryService.get_applied(db)` is the one
 registry read for graph writes. `GraphQueries` delegates to the `OntologyDB`
 overview methods and adds the consensus status (`current`, `pending`,
@@ -84,9 +86,36 @@ overview methods and adds the consensus status (`current`, `pending`,
 
 `worker.py` moves spooled submissions into the `jobs` table, claims the most
 urgent due job under a lease (corrections and claim writes, then operator
-jobs, then note extraction), and runs it. A claim job checks that its theme,
-companies, thesis, or catalyst exists, writes only the `claim_*` tables, and
-finishes in the same transaction. Every graph commit for a job calls
+jobs, then note extraction), and runs it. A claim job checks the rules no table
+can, writes only the `claim_*` tables, and finishes in the same transaction:
+
+- `event.match` takes a Waiting catalyst on an Open thesis and an event that
+  `ClaimStore.match_events` lists: news, earnings or a meeting that occurred,
+  about the thesis's company, dated from the day the catalyst was added to its
+  by date. `event.did_not_occur` needs the by date to have passed.
+- `evidence.link` takes a record `ClaimStore.target_records` lists: a dated
+  event that occurred or a dated outside view, about the company, and on a
+  catalyst dated on or after its event. `evidence.confirm` needs the link to
+  agree with its catalyst's grade, and `evidence.remove` needs it to be New.
+  A settled thesis still takes these.
+- `prediction.grade` needs an Open thesis and an event that occurred. A Waiting
+  prediction is graded with records or, with none linked, by hand. A graded one
+  is answered again only while a New event is against it. Either takes in the
+  catalyst's New evidence and moves no thesis.
+- `thesis.settle` and `thesis.reopen` need a reason. Settling takes in the
+  thesis's own New evidence; reopening takes in none.
+
+Nothing else matches, grades or settles anything. A passed date is only shown.
+
+When a `process` job, the worker's scan or an `ingest` job first logs a note with
+a record that can be evidence on an Open thesis, the worker queues the note's one
+`catalyst.suggest` job (`job_suggest_<doc_id>`) in the transaction that logs it
+(`IngestionPipeline.note_logged`), so a run that dies later still gets the note
+offered, and no later scan, `--force` or `process` offers it again. A note logged
+earlier is never offered. The job asks the LLM (`suggest_evidence`) which records
+are evidence on which of those theses and their occurred catalysts, offering each
+target only the records it can take, and stores the answers as New evidence, so a
+failed call never fails the note. Every graph commit for a job calls
 `IngestionPipeline.commit_check`, which refuses a lost or expired claim and
 records the consensus revisions the commit queued. A job that committed its
 write and then died resumes at the consensus stage without re-extracting. A
@@ -112,7 +141,8 @@ disposable copy.
   **Why:** claim records are user data nothing can rebuild from notes, and a
   merge that moved only edges would strand a thesis on a deleted company
   (proposal `theme-catalysts-phase-1`, 2026-11-26; reshaped per company by
-  `catalyst-demo`, 2026-11-28).
+  `catalyst-demo`, 2026-11-28, and to the data contract's catalysts and evidence
+  by `claim-contract`, 2026-11-30).
   **Guarded by:** `tests/test_claims.py::test_merging_companies_or_themes_moves_their_theses_and_catalysts_to_the_survivor`
   and `tests/test_db.py::test_merge_node_into_moves_theses_and_catalysts_to_the_survivor`.
 

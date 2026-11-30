@@ -283,8 +283,10 @@ def test_retired_consensus_view_is_stored_as_superseded(tmp_path: Path) -> None:
         cons = db.get_entity_consensus(acme.id)
         assert cons is not None
 
-        note.unlink()
-        assert pipeline.run().files_deleted == 1
+        # An ingested note keeps its facts, so its evidence goes only when its artifacts are deleted
+        # outright (proposal catalyst-resolution).
+        db.delete_document_artifacts(db.get_note_state(note.name)["doc_id"])
+        assert pipeline.run(rebuild_consensus=True).errors == []
         retired = db.get_node(cons.id)
         assert retired is not None
         assert retired.facets["status"] == "superseded"

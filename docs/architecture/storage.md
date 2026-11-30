@@ -30,21 +30,29 @@ Pure definitions. Nothing here opens a connection.
   deleted; `merge_node_into` repoints them to the survivor and drops self-loops). It then adds columns that shipped
   later, listed in `_ADDED_COLUMNS`. It also creates the claim tables, which
   sit outside the ontology: `claim_theses` (a thesis statement for one company
-  node under one theme node, with that company's `status` `candidate`, `in`,
-  or `out` and a reason; no uniqueness rule on theme and company) and
-  `claim_catalysts` (one or more per thesis: the event to watch, its by-date,
-  `polarity` `support` or `detract`, the expected `outcome` and a `reason`,
-  and two verdicts, `occurred` (`open`, `occurred`, `did_not_occur`) and
-  `followed` (`open`, `followed`, `did_not_follow`), both defaulting `open`;
-  CHECKs keep `event_id` set exactly when the event occurred and `followed`
-  open until it has). Claim rows point at `nodes` by ID and no ontology table
-  refers to them. A database holding the Phase 1 claim tables
-  (`claim_memberships`, `claim_predictions`, or theses without a company) has
-  them dropped and recreated on a writable open when they are empty; when any
-  holds a row, the open raises `LegacyClaimRowsError` and drops nothing. Only the worker's claim jobs write
-  them; ingestion and repair never read them, except that `merge_node_into`
-  repoints them. A node a claim points at can't be deleted. `ingestion_log.entities_recorded`
-  distinguishes a complete but empty membership from an older unknown one. It
+  node under one theme node, with its `status` `open`, `accept` or `reject` and a
+  `reason`, required by CHECK once settled; no uniqueness rule on theme and
+  company), `claim_catalysts` (any number per thesis: the `event` to watch and its
+  `by_date`, the `outcome` we predict and its `settle_by`, not before `by_date`,
+  `polarity` `support` or `detract`, a `reason`, and two verdicts, `occurred` and
+  `followed`; CHECKs keep `event_id` set exactly when it occurred and `followed`
+  `open` until then), and `claim_evidence` (a record linked to a thesis or to one
+  of its own catalysts, with a `polarity` and a `basis`; below). Claim rows point
+  at `nodes` by ID and no ontology table refers to them. A database holding an old
+  claim shape, recognized by a column only that shape has or lacks (Phase 1's
+  memberships and shared theses, the one-event catalysts without `settle_by`, or
+  predictions with drivers), has
+  its claim tables dropped and recreated on a writable open when they are all
+  empty; when any holds a row, the open raises `LegacyClaimRowsError` and drops
+  nothing. Only the worker's claim and suggestion
+  jobs write them; ingestion and repair never read them, except that `merge_node_into`
+  repoints them. A node a claim points at can't be deleted. Last, it rebuilds the
+  entity list of each note logged before lists were recorded
+  (`ingestion_log.entities_recorded = 0`) from the entity ends of the note's own
+  non-synthesized edges and its `pending_edges`, then sets the flag, all in one
+  transaction that rolls back on failure. An entity such a note named without an
+  edge is not recovered; someone adds it in the reader. A recorded list, even an
+  empty one, is never touched. `init_schema`
   is idempotent, so old databases upgrade on open.
 - `row_to_node`, `row_to_edge`, `node_to_dict` map between SQLite rows and the
   `Node` / `Edge` models.
@@ -69,17 +77,29 @@ table, a new facet merge rule. A column added to an existing table goes in
   connection opened before the applied registry changed raises
   `RegistryChangedError` (a `FacetSchemaError`); reopen and retry.
 - Claims: `OntologyDB.claims` is a `ClaimStore` (`db/claims.py`) on the same
-  connection. Writes (`add_theses`, `edit_thesis`, `remove_thesis`,
-  `add_catalyst`, `edit_catalyst`, `remove_catalyst`) run only in the
-  worker's claim jobs. `add_theses` writes one thesis per company in one
-  transaction. No write sets a verdict; Phase 2 resolution will. Removing a
-  thesis cascades to its catalysts. Reads (`get_thesis`, `list_theses`,
-  `company_theses`, each with its `catalysts`, `get_catalyst`, and
-  `covered_company_ids`) work on read-only and older databases.
+  connection. Writes (`add_theses`, `reword_thesis`, `set_thesis_status`,
+  `remove_thesis`, `add_catalyst`, `remove_catalyst`, `set_occurred`,
+  `set_followed`, `add_evidence`, `record_evidence`, `confirm_evidence` and
+  `remove_evidence`) run only in the worker's claim and suggestion jobs and take
+  its clock's timestamp. `add_theses` writes one thesis per company in one
+  transaction. `claim_evidence` (thesis_id, catalyst_id or NULL for the thesis
+  itself, node_id, `polarity` `supports` or `contradicts`, `basis` `suggested` or
+  `confirmed`) has no ID: a unique index on the thesis, `COALESCE(catalyst_id,
+  '')` and the node keeps one row per target and node, and a composite foreign
+  key keeps a catalyst's evidence under that catalyst's thesis. Removing a thesis
+  or a catalyst cascades to its evidence. `trigger_events` and `evidence_records`
+  hold the two rules for which records can be chosen; `match_events` and
+  `target_records` apply them to one catalyst or target, for the job that checks
+  an answer and the thesis page that offers it. Reads (`get_thesis`, `list_theses`,
+  `company_theses` and `open_theses`, each thesis with its `catalysts` and
+  `evidence`, `get_catalyst`, `get_evidence`, `covered_company_ids`,
+  `note_record_ids` and `about_pairs`) work on read-only and older databases.
   `merge_node_into` calls `repoint_node`, which moves every thesis on a merged
-  theme or company, with its catalysts, to the survivor, and repoints a
-  catalyst's `event_id`; the survivor may then hold two theses with the same
-  wording.
+  theme or company, with its catalysts, to the survivor, and repoints matched
+  events and evidence (where both nodes are linked to one target, one row stays, a
+  confirmed one if any); the survivor may then hold two theses with the same
+  wording. A linked node can't be deleted, and an ingested note's records are
+  never removed.
 - Jobs: `OntologyDB.jobs` is a `JobStore` (`db/jobs.py`) on the same
   connection, so job state commits with the graph writes it describes.
   `claim(now, lease_seconds)` takes the most urgent due job or reclaims one

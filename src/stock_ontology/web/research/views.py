@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from stock_ontology.i18n import (
 )
 from stock_ontology.models import resolve_item_sentiment
 from stock_ontology.services import GraphStore, reconcile_sentiment
+from stock_ontology.services.processing import AGREES, CATALYST_FIELDS
 from stock_ontology.vocab import (
     is_synthesized_edge,
 )
@@ -368,24 +370,66 @@ class ThemeCompanyRow:
 
 
 @dataclass(frozen=True)
+class EvidenceRow:
+    """A record linked to a thesis or a catalyst, and what it says about it; `date` is the record's own.
+    `confirmable` is a New link that agrees with its catalyst's grade."""
+
+    node_id: str
+    name: str
+    date: str | None
+    polarity: str
+    basis: str
+    confirmable: bool = False
+
+
+@dataclass(frozen=True)
+class RecordOption:
+    """A record a form on the thesis page can name."""
+
+    id: str
+    name: str
+    date: str
+
+
+@dataclass(frozen=True)
 class CatalystRow:
-    """An event to watch on one thesis: by when, whether it supports or detracts from the thesis,
-    the expected outcome and why, and its two verdicts (`occurred`, `followed`), both `open` until
-    Phase 2 resolves them."""
+    """A watched event, the outcome we predict from it, both verdicts and its evidence. Computed:
+    `past_due` (Waiting past its by date), `past_settle_by` (occurred, ungraded, past its settle by) and
+    `by_hand` (graded, and no linked record agrees).
+
+    The rest is what the thesis page offers in the catalyst's state: `matches` (events to match),
+    `did_not_occur`, `grades` (records to grade it with), `grade_by_hand`, `grade_again` (a New event is
+    against the grade), `links` (records to link) and `removable`."""
 
     id: str
     event: str
     by_date: str
     polarity: str
     outcome: str
+    settle_by: str
     reason: str
     occurred: str
     followed: str
+    event_id: str | None
+    event_name: str | None
+    event_date: str | None
+    past_due: bool
+    past_settle_by: bool
+    by_hand: bool
+    evidence: tuple[EvidenceRow, ...]
+    matches: tuple[RecordOption, ...] = ()
+    did_not_occur: bool = False
+    grades: tuple[RecordOption, ...] = ()
+    grade_by_hand: bool = False
+    grade_again: bool = False
+    links: tuple[RecordOption, ...] = ()
+    removable: bool = False
 
 
 @dataclass(frozen=True)
 class ThesisLinkRow:
-    """One thesis on a theme page: its company, that company's status, and its catalysts."""
+    """One thesis on a theme page: its company, its status, and its catalysts. `new_evidence` holds
+    `supports` or `contradicts` for each kind of New evidence on a settled thesis."""
 
     id: str
     statement: str
@@ -393,12 +437,13 @@ class ThesisLinkRow:
     company: EntityHeader
     status: str
     reason: str
+    new_evidence: tuple[str, ...]
     catalysts: tuple[CatalystRow, ...]
 
 
 @dataclass(frozen=True)
 class ThesisHeader:
-    """Title block of a thesis page: the one company it is about and that company's standing."""
+    """Title block of a thesis page: the one company it is about and whether it is settled."""
 
     id: str
     statement: str
@@ -408,6 +453,7 @@ class ThesisHeader:
     company: EntityHeader
     status: str
     reason: str
+    new_evidence: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -420,6 +466,7 @@ class CompanyThesisRow:
     reason: str
     theme_id: str
     theme_name: str
+    new_evidence: tuple[str, ...]
     catalysts: tuple[CatalystRow, ...]
 
 
@@ -681,15 +728,53 @@ def _theme_company_rows(
     return out
 
 
-def _catalyst_rows(thesis: dict[str, Any]) -> tuple[CatalystRow, ...]:
+def _record_date(node: Any) -> str | None:
+    """An event's date, or a view's as-of date."""
+    return _text(node.facets.get("event_date" if node.node_type == "event" else "as_of")) if node is not None else None
+
+
+def _claim_nodes(db: GraphStore, theses: list[dict[str, Any]]) -> dict[str, Any]:
+    """Every node these theses' catalysts and evidence name, by ID."""
+    ids = {e["node_id"] for t in theses for row in (t, *t["catalysts"]) for e in row["evidence"]}
+    ids |= {c["event_id"] for t in theses for c in t["catalysts"] if c["event_id"]}
+    return {node.id: node for node in db.get_nodes(sorted(ids))}
+
+
+def _evidence_rows(row: dict[str, Any], nodes: dict[str, Any]) -> tuple[EvidenceRow, ...]:
+    """The evidence on one thesis, or on one catalyst of it."""
+    agrees = AGREES.get(row.get("followed", ""))
     return tuple(
-        CatalystRow(
-            id=str(c["id"]), event=str(c["event"]), by_date=str(c["by_date"]), polarity=str(c["polarity"]),
-            outcome=str(c["outcome"]), reason=str(c["reason"]), occurred=str(c["occurred"]),
-            followed=str(c["followed"]),
+        EvidenceRow(
+            node_id=e["node_id"], name=nodes[e["node_id"]].name if e["node_id"] in nodes else e["node_id"],
+            date=_record_date(nodes.get(e["node_id"])), polarity=e["polarity"], basis=e["basis"],
+            confirmable=e["basis"] == "suggested" and e["polarity"] == agrees,
         )
-        for c in thesis["catalysts"]
+        for e in row["evidence"]
     )
+
+
+def _catalyst_rows(thesis: dict[str, Any], nodes: dict[str, Any]) -> list[CatalystRow]:
+    today = datetime.now(UTC).date().isoformat()
+    rows = []
+    for c in thesis["catalysts"]:
+        event = nodes.get(c["event_id"])
+        rows.append(CatalystRow(
+            **{key: c[key] for key in ("id", *CATALYST_FIELDS, "occurred", "followed", "event_id")},
+            event_name=event.name if event is not None else c["event_id"], event_date=_record_date(event),
+            past_due=c["occurred"] == "open" and c["by_date"] < today,
+            past_settle_by=c["occurred"] == "occurred" and c["followed"] == "open" and c["settle_by"] < today,
+            by_hand=c["followed"] != "open" and all(e["polarity"] != AGREES[c["followed"]] for e in c["evidence"]),
+            evidence=_evidence_rows(c, nodes),
+        ))
+    return rows
+
+
+def _new_evidence(thesis: dict[str, Any]) -> tuple[str, ...]:
+    """Which kinds of New evidence a settled thesis has, on itself."""
+    if thesis["status"] == "open":
+        return ()
+    new = {e["polarity"] for e in thesis["evidence"] if e["basis"] == "suggested"}
+    return tuple(polarity for polarity in AGREES.values() if polarity in new)
 
 
 def _company_headers(db: GraphStore, company_ids: list[str]) -> dict[str, EntityHeader]:
@@ -718,12 +803,13 @@ def _company_options(db: GraphStore) -> list[CompanyOption]:
 
 def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
     theses = db.claims.list_theses(theme_id)
+    nodes = _claim_nodes(db, theses)
     companies = _company_headers(db, [str(t["company_id"]) for t in theses])
     return [
         ThesisLinkRow(
             id=str(t["id"]), statement=str(t["statement"]), company_id=str(t["company_id"]),
             company=companies[str(t["company_id"])], status=str(t["status"]), reason=str(t["reason"]),
-            catalysts=_catalyst_rows(t),
+            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes)),
         )
         for t in theses
     ]
@@ -731,6 +817,7 @@ def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
 
 def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisRow]:
     theses = db.claims.company_theses(company_id)
+    nodes = _claim_nodes(db, theses)
     theme_names = {node.id: node.name for node in db.get_nodes([str(t["theme_id"]) for t in theses])}
     return [
         CompanyThesisRow(
@@ -740,10 +827,38 @@ def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisR
             reason=str(t["reason"]),
             theme_id=str(t["theme_id"]),
             theme_name=theme_names.get(str(t["theme_id"]), str(t["theme_id"])),
-            catalysts=_catalyst_rows(t),
+            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes)),
         )
         for t in theses
     ]
+
+
+def _options(records: list[dict[str, Any]], skip: tuple[EvidenceRow, ...] = ()) -> tuple[RecordOption, ...]:
+    linked = {row.node_id for row in skip}
+    return tuple(RecordOption(id=r["id"], name=r["name"], date=r["date"]) for r in records if r["id"] not in linked)
+
+
+def _with_actions(
+    db: GraphStore, thesis: dict[str, Any], row: CatalystRow, catalyst: dict[str, Any], nodes: dict[str, Any]
+) -> CatalystRow:
+    """Add what the thesis page offers in this catalyst's state. The job checks every answer again."""
+    claims, is_open = db.claims, thesis["status"] == "open"
+    waiting = row.occurred == "open"
+    ungraded = is_open and row.occurred == "occurred" and row.followed == "open"
+    records = claims.target_records(thesis, catalyst)
+    return replace(
+        row,
+        matches=_options(claims.match_events(thesis, catalyst)) if is_open and waiting else (),
+        did_not_occur=is_open and row.past_due,
+        grades=_options(records) if ungraded else (),
+        grade_by_hand=ungraded and not row.evidence,
+        grade_again=is_open and row.followed != "open" and any(
+            e.basis == "suggested" and e.polarity != AGREES[row.followed] and e.node_id in nodes
+            and nodes[e.node_id].node_type == "event" for e in row.evidence
+        ),
+        links=_options(records, row.evidence),
+        removable=waiting,
+    )
 
 
 def build_thesis_context(
@@ -752,7 +867,8 @@ def build_thesis_context(
     *,
     lang: str = DEFAULT_LANGUAGE,
 ) -> dict[str, Any]:
-    """Prepare a thesis page: the thesis, its one company and status, and its catalysts.
+    """Prepare a thesis page: the thesis, its one company, its own evidence, and its catalysts, with the
+    actions each state allows.
 
     Raises KeyError when the thesis does not exist."""
     thesis = db.claims.get_thesis(thesis_id)
@@ -762,13 +878,21 @@ def build_thesis_context(
     theme_name = theme.name if theme is not None else str(thesis["theme_id"])
     company_id = str(thesis["company_id"])
     company = _company_headers(db, [company_id])[company_id]
+    nodes = _claim_nodes(db, [thesis])
+    evidence = _evidence_rows(thesis, nodes)
     return {
         "thesis": ThesisHeader(
             id=str(thesis["id"]), statement=str(thesis["statement"]),
             theme_id=str(thesis["theme_id"]), theme_name=theme_name,
             company_id=company_id, company=company, status=str(thesis["status"]), reason=str(thesis["reason"]),
+            new_evidence=_new_evidence(thesis),
         ),
-        "catalysts": list(_catalyst_rows(thesis)),
+        "catalysts": [
+            _with_actions(db, thesis, row, catalyst, nodes)
+            for row, catalyst in zip(_catalyst_rows(thesis, nodes), thesis["catalysts"], strict=True)
+        ],
+        "evidence": evidence,
+        "evidence_links": _options(db.claims.target_records(thesis), evidence),
         "page_context": translate(
             "page_context.thesis", lang=lang, statement=thesis["statement"], company=company.name, theme=theme_name,
         ),

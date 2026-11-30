@@ -1,4 +1,4 @@
-// Thesis and catalyst forms on the theme and thesis pages. Each form queues a claim job through
+// Thesis, catalyst and evidence forms on the theme and thesis pages. Each form queues a claim job through
 // POST /api/claims, then polls /api/jobs/{job_id} until the worker applies it.
 (() => {
   const roots = document.querySelectorAll("[data-claim-forms]");
@@ -27,7 +27,7 @@
         if (form.dataset.claimConfirm && !window.confirm(form.dataset.claimConfirm)) return;
         const data = new FormData(form);
         const params = Object.fromEntries(data);
-        // A multi-select of companies submits every chosen one as a list.
+        // A multi-select of companies or records submits every chosen one as a list.
         for (const select of form.querySelectorAll("select[multiple][name]")) {
           params[select.name] = data.getAll(select.name);
         }

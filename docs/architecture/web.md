@@ -34,14 +34,17 @@ search bar.
   templates never read `facets`. The theme page context does the same with
   `ThemeHeader`, `ThemeCompanyRow` (with its `ExposureNote`s and
   `ThemeEvidenceItem`s), `EventRow` and `ViewRow`. The theme page also lists
-  the theme's theses (`ThesisLinkRow`: company, status, reason and
-  `CatalystRow`s), the thesis form's `CompanyOption`s, and titles its
+  the theme's theses (`ThesisLinkRow`: company, status, reason, `new_evidence`
+  and `CatalystRow`s), the thesis form's `CompanyOption`s, and titles its
   stated-exposure list "Mentioned in Notes"; a row no thesis names is marked a
   suggested candidate (`ThemeCompanyRow.suggested`). The thesis page
   (`build_thesis_context`, `thesis.html`) holds a `ThesisHeader` (its one
-  company, status and reason) and its `CatalystRow`s (event, by-date,
-  polarity, outcome, reason, and the `occurred` and `followed` verdicts). The
-  company page lists its theses as `CompanyThesisRow`s with their catalysts.
+  company, status, reason, and the kinds of New evidence on it once settled), its
+  own `EvidenceRow`s, and its `CatalystRow`s: both verdicts, the matched event,
+  evidence, the labels worked out from records (`past_due`, `past_settle_by`,
+  `by_hand`), and the actions and records its state offers. The company page lists
+  its theses as `CompanyThesisRow`s with their catalysts. The labels are the data
+  contract's fixed words, in every language.
 - `src/stock_ontology/web/search/`: `/search`. `build_search_results` shapes the
   shared search ([search.md](search.md)) into the search page's best-match card
   and sections; `build_search_filter_options` builds the filter choices and
@@ -53,10 +56,14 @@ search bar.
   `resolve_safe_note_path`. The note page (`?file=`) hands its reader partial
   one frozen `NoteDetail` (with `NoteCompanyChip`, `NoteAuthorChip` and
   `NoteLink`s), built by `_note_detail`. The reader shows the current ontology
-  extraction above the source. Changed notes and older notes with unrecorded
-  entity attribution show **Not processed** and can be processed on demand.
-  The reader also shows the state of the note's latest job (`data-job-state`).
-  Note discovery and status come from `services.notes.scan_notes`.
+  extraction above the source. A note with no ingestion log entry shows **Not
+  processed** and can be processed on demand; any other note is final. The
+  reader and every catalog list mark one whose file changed or is missing
+  (`data-note-state`).
+  The reader also shows the state of the note's latest job (`data-job-state`),
+  never its suggestion job.
+  Note discovery and status come from `services.notes.scan_notes`, which also
+  lists each logged note whose file is gone.
 - `src/stock_ontology/web/ontology/`: `/ontology` and its model, registry, and
   audit tabs.
 - `src/stock_ontology/web/clippy/`: the chat dock's `POST /api/chat` and
@@ -96,8 +103,12 @@ links in the shared graph. These writes use the local demo's
 shared account and require an access control layer before non-local hosting.
 
 The theme page adds theses: one statement for one or more companies, one
-thesis per company. The thesis page edits its statement, status and reason,
-removes it, and adds, edits and removes its catalysts. `claims.js` posts JSON `{kind, params}` to `POST /api/claims`,
+thesis per company, Open. The thesis page rewords, settles, reopens or removes
+it, adds a catalyst or removes a Waiting one, matches an event or marks a past due
+one Did not occur, grades a prediction with records or by hand, answers again when
+a New event is against a grade, and links, confirms and removes evidence. A form
+renders only in a state that allows it, and the job checks the answer again.
+`claims.js` posts JSON `{kind, params}` to `POST /api/claims`,
 which submits it through `ProcessingService.submit_claim` and returns 202
 `{"job_id", "state"}` (422 for a refused write, 503 without note actions), then
 polls `/api/jobs/{job_id}`. The forms render only when note actions are enabled.

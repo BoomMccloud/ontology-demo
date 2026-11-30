@@ -108,8 +108,11 @@ class JobStore:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         return [_row_to_job(r) for r in self._select(f"SELECT * FROM jobs {where} ORDER BY created_at, rowid", params)]  # noqa: S608
 
-    def latest(self, *, target: str) -> Job | None:
-        rows = self._select("SELECT * FROM jobs WHERE target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (target,))
+    def latest(self, *, target: str, skip_kind: str) -> Job | None:
+        rows = self._select(
+            "SELECT * FROM jobs WHERE target = ? AND kind <> ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (target, skip_kind),
+        )
         return _row_to_job(rows[0]) if rows else None
 
     def consensus_state(self, company_id: str) -> dict[str, Any] | None:
@@ -225,16 +228,17 @@ class JobStore:
                 ((now + timedelta(seconds=lease_seconds)).isoformat(), job_id),
             )
 
-    def record_companies(self, job_id: str, revisions: dict[str, int]) -> None:
-        """Remember the consensus revisions this job's committed write is waiting for."""
+    def record_companies(self, job_id: str, revisions: dict[str, int], *, written: bool = True) -> None:
+        """Remember the consensus revisions this job's committed write is waiting for. `written` is
+        False for a job that commits many notes, whose write stage ends only after the last one."""
         with self._transaction():
             row = self._conn.execute("SELECT companies_json FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
             companies = json.loads(row["companies_json"] or "{}") if row else {}
             for company_id, revision in revisions.items():
                 companies[company_id] = max(int(revision), int(companies.get(company_id, 0)))
             self._conn.execute(
-                "UPDATE jobs SET companies_json = ?, stage = 'consensus' WHERE job_id = ?",
-                (json.dumps(companies, sort_keys=True), job_id),
+                "UPDATE jobs SET companies_json = ?, stage = CASE WHEN ? THEN 'consensus' ELSE stage END WHERE job_id = ?",
+                (json.dumps(companies, sort_keys=True), written, job_id),
             )
 
     def record_result(self, job_id: str, result: dict[str, Any]) -> None:

@@ -21,6 +21,7 @@ MODULE_OF: dict[str, str] = {
     "models": "ontology",
     "registry": "ontology",
     "vocab": "ontology",
+    "dates": "ontology",
     "db": "storage",
     "llm": "llm",
     "search": "search",

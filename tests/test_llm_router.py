@@ -30,6 +30,7 @@ from stock_ontology.llm import (
     AllProvidersFailedError,
     AnthropicProvider,
     BaseLLMProvider,
+    LLMProviderError,
     LLMRouter,
     OpenAICompatibleProvider,
     OpenAIProvider,
@@ -273,6 +274,181 @@ def test_router_fallback_across_error_types_and_operations() -> None:
     assert router.last_embedding_provider == "gemini"
     assert p_primary.chat_calls == 4
     assert p_secondary.chat_calls == 4
+
+
+# One thesis with one catalyst whose event occurred, as the worker offers them.
+_OFFERED = [{"id": "ths_1", "statement": "Rubin leads.", "record_ids": ["evt_1", "vw_1"], "catalysts": [
+    {"id": "cat_1", "event": "Rubin ships", "outcome": "Capex rises", "record_ids": ["evt_1"]}]}]
+
+
+def test_router_falls_back_for_evidence_suggestions_through_generate_structured() -> None:
+    """`suggest_evidence` reaches each provider through `generate_structured` with its own schema, and
+    falls back like consensus (proposals catalyst-resolution, claim-contract)."""
+    from stock_ontology.models import EvidenceSuggestions
+
+    class _ServerError(RuntimeError):
+        status_code = 503
+
+    answer = {
+        "thesis_links": [{"thesis_id": "ths_1", "record_id": "vw_1", "polarity": "contradicts"}],
+        "outcome_links": [{"catalyst_id": "cat_1", "record_id": "evt_1", "polarity": "supports"}],
+    }
+    primary = _StubProvider("dashscope", side_effects=[_ServerError("503 Service Unavailable")])
+    secondary = _StubProvider("gemini", side_effects=[answer])
+    router = LLMRouter([primary, secondary], cooldown_seconds=0.0)
+
+    result = router.suggest_evidence(theses=_OFFERED, records=[{"id": "evt_1", "name": "Rubin racks ship"}])
+    assert isinstance(result, EvidenceSuggestions)
+    assert [(link.thesis_id, link.catalyst_id, link.node_id, link.polarity) for link in result.links] == [
+        ("ths_1", None, "vw_1", "contradicts"), ("ths_1", "cat_1", "evt_1", "supports"),
+    ]
+    assert [(a.provider, a.operation, a.error_kind) for a in router.last_attempts] == [
+        ("dashscope", "suggest_evidence", "server"),
+        ("gemini", "suggest_evidence", None),
+    ]
+    assert (primary.chat_calls, secondary.chat_calls) == (1, 1)
+
+
+def test_the_evidence_prompt_holds_every_offered_target_and_record_and_what_polarity_means() -> None:
+    from stock_ontology.llm.prompts import EVIDENCE_SYSTEM_PROMPT, build_evidence_prompt
+
+    prompt = build_evidence_prompt(theses=_OFFERED, records=[{"id": "evt_1", "name": "Rubin racks ship"}])
+    for text in ("ths_1", "Rubin leads.", "cat_1", "Capex rises", "record_ids", "Rubin racks ship"):
+        assert text in prompt, text
+    for text in ("thesis_links", "outcome_links", "supports", "contradicts", "record_ids", "not whether it is good"):
+        assert text in EVIDENCE_SYSTEM_PROMPT, text
+
+
+def test_the_link_answer_format_cannot_express_a_wrong_target_and_polarity() -> None:
+    """A live model named an outcome with a role it didn't have, and the worker dropped its correct answer
+    (live test, 2026-11-29). Each kind of link has its own list, with its target and polarity required, and
+    an outcome's thesis is the offered one it belongs to, so a link can't name another."""
+    from stock_ontology.models import EvidenceAnswer
+
+    schema = EvidenceAnswer.model_json_schema()
+    thesis, outcome = schema["$defs"]["ThesisEvidenceAnswer"], schema["$defs"]["OutcomeEvidenceAnswer"]
+    assert set(thesis["properties"]) == set(thesis["required"]) == {"thesis_id", "record_id", "polarity"}
+    assert set(outcome["properties"]) == set(outcome["required"]) == {"catalyst_id", "record_id", "polarity"}
+    for link in (thesis, outcome):
+        assert link["properties"]["polarity"]["enum"] == ["supports", "contradicts"]
+    assert set(schema["required"]) == {"thesis_links", "outcome_links"}
+
+
+def test_one_malformed_link_does_not_lose_the_others_and_a_wrong_shape_is_refused(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Not every provider enforces the schema. A bad link is dropped with a warning; an answer holding no
+    readable link, or neither list, is an error the job retries, not zero suggestions."""
+    from stock_ontology.models import EvidenceAnswer
+
+    good = {"thesis_id": "ths_1", "record_id": "vw_1", "polarity": "supports"}
+    bad = {"catalyst_id": "cat_1", "record_id": "evt_1", "polarity": "support"}
+    with caplog.at_level(logging.WARNING):
+        answer = EvidenceAnswer.model_validate({"thesis_links": [good], "outcome_links": [bad]})
+    assert [(x.thesis_id, x.catalyst_id, x.node_id) for x in answer.suggestions(_OFFERED).links] == [("ths_1", None, "vw_1")]
+    assert "outcome_links" in caplog.text
+    assert EvidenceAnswer.model_validate({"thesis_links": []}).suggestions(_OFFERED).links == []
+    for wrong in ({}, {"links": [good]}, {"outcome_links": [bad]}, {"thesis_links": "none"}):
+        with pytest.raises(ValueError):
+            EvidenceAnswer.model_validate(wrong)
+
+
+def test_a_link_to_a_catalyst_that_was_not_offered_is_dropped_with_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    from stock_ontology.models import EvidenceAnswer
+
+    answer = EvidenceAnswer.model_validate({"outcome_links": [
+        {"catalyst_id": catalyst, "record_id": "evt_1", "polarity": "supports"} for catalyst in ("cat_x", "cat_1")]})
+    with caplog.at_level(logging.WARNING):
+        links = answer.suggestions(_OFFERED).links
+    assert [x.catalyst_id for x in links] == ["cat_1"]
+    assert "cat_x" in caplog.text
+
+
+@pytest.mark.parametrize(("model", "field"), [
+    ("ExtractedEntity", "entity_type"), ("ExtractedEvent", "event_type"), ("ExtractedView", "view_type"),
+    ("ExtractedTheme", "stage"),
+])
+def test_the_schema_sent_to_a_model_requires_each_facet_the_registry_requires(model: str, field: str) -> None:
+    """The schema called these optional with a default while the pipeline rejected a note without them,
+    so a model that followed the schema lost notes (live test, 2026-11-29)."""
+    from stock_ontology.models import ExtractionResult
+
+    schema = ExtractionResult.model_json_schema()["$defs"][model]
+    assert field in schema["required"]
+    assert "default" not in schema["properties"][field]
+    assert "null" not in {o.get("type") for o in schema["properties"][field].get("anyOf", [])}
+
+
+@pytest.mark.parametrize(("model", "field"), [
+    ("ExtractedEvent", "event_date"), ("ExtractedView", "as_of"),
+])
+def test_the_schema_sent_to_a_model_makes_it_state_a_date_or_null(model: str, field: str) -> None:
+    """An undated record can't be matched to a catalyst or be evidence. Optional, the field was left out of
+    all 504 events of a live test whose notes gave dates (2026-11-29)."""
+    from stock_ontology.models import ExtractedEvent, ExtractedView, ExtractionResult
+
+    schema = ExtractionResult.model_json_schema()["$defs"][model]
+    assert field in schema["required"]
+    assert "default" not in schema["properties"][field]
+    assert {option["type"] for option in schema["properties"][field]["anyOf"]} == {"string", "null"}
+    plain = {"temp_id": "x", "name": "n", "summary": "s"}
+    built = ExtractedEvent(**plain) if model == "ExtractedEvent" else ExtractedView(**plain)
+    assert getattr(built, field) is None, "an answer without it still validates"
+
+
+def test_the_generic_endpoint_sends_an_output_limit_and_other_providers_do_not() -> None:
+    """Without one, a local model's repeated answer ran to its context size and blocked the server."""
+    from stock_ontology.llm.providers.openai_compat import (
+        DashScopeProvider,
+        OpenAIProvider,
+        create_openai_compat_provider,
+    )
+
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    settings = Settings(
+        openai_compat_api_key="k", openai_compat_api_url="https://mock.compat.local/v1", openai_compat_model="m",
+        openai_api_key="k", dashscope_api_key="k",
+    )
+    for make in (create_openai_compat_provider, OpenAIProvider, DashScopeProvider):
+        make(settings, http_client=httpx.Client(transport=httpx.MockTransport(handler))).extract_document(
+            text="t", source_meta={}, existing_catalog="", known_facets={})
+    assert [body.get("max_tokens") for body in bodies] == [16384, None, None]
+    create_openai_compat_provider(
+        settings.model_copy(update={"openai_compat_max_tokens": 500}),
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    ).extract_document(text="t", source_meta={}, existing_catalog="", known_facets={})
+    assert bodies[-1]["max_tokens"] == 500
+    create_openai_compat_provider(
+        settings.model_copy(update={"openai_compat_max_tokens": 0}),
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    ).extract_document(text="t", source_meta={}, existing_catalog="", known_facets={})
+    assert "max_tokens" not in bodies[-1], "0 sends no limit, for a server that refuses one"
+
+
+def test_the_output_limit_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for raw, expected in (("700", 700), ("0", 0), ("", 16384)):
+        monkeypatch.setenv("OPENAI_COMPAT_MAX_TOKENS", raw)
+        assert Settings.from_env().openai_compat_max_tokens == expected
+    monkeypatch.setenv("OPENAI_COMPAT_MAX_TOKENS", "lots")
+    with pytest.raises(ValueError, match="OPENAI_COMPAT_MAX_TOKENS"):
+        Settings.from_env()
+
+
+def test_an_answer_cut_off_at_the_output_limit_says_so() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": '{"entities": ['}}]})
+
+    provider = OpenAICompatibleProvider(
+        name="openai_compatible", api_key="k", base_url="https://mock.compat.local/v1", chat_model="m",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    with pytest.raises(LLMProviderError, match="output limit"):
+        provider.extract_document(text="t", source_meta={}, existing_catalog="", known_facets={})
 
 
 def test_router_cooldown_and_disabled_fallback_and_all_failed() -> None:

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 from stock_ontology.vocab import (
     CONVICTION,
@@ -33,6 +34,8 @@ from stock_ontology.vocab import (
     fold_cautious_conviction,
     normalize_sentiment,
 )
+
+logger = logging.getLogger(__name__)
 
 NodeType = Literal["entity", "event", "view", "theme"]
 SentimentSource = Literal["edge", "node", "stance"]
@@ -178,8 +181,31 @@ CoercedStage = Annotated[Stage | None, BeforeValidator(STAGE.coerce)]
 CoercedSentiment = Annotated[Sentiment | None, BeforeValidator(SENTIMENT.coerce)]
 
 
+def _sent_as_required(*fields: str, nullable: tuple[str, ...] = ()) -> ConfigDict:
+    """Make `fields` required in the JSON schema a model is sent, with no default and no null, and
+    `nullable` ones required with null allowed, so a model states that it has no value. Python still
+    accepts an answer without them, so the pipeline can regenerate it rather than lose the note."""
+    def require(schema: dict[str, Any]) -> None:
+        for field in (*fields, *nullable):
+            prop = schema["properties"][field]
+            prop.pop("default", None)
+            if field in nullable:
+                continue
+            options = [option for option in prop.get("anyOf", []) if option.get("type") != "null"]
+            if len(options) == 1:
+                del prop["anyOf"]
+                prop.update(options[0])
+        schema["required"] = [
+            *schema.get("required", []), *(f for f in (*fields, *nullable) if f not in schema.get("required", [])),
+        ]
+
+    return ConfigDict(json_schema_extra=require)
+
+
 class ExtractedEntity(BaseModel):
     """Entity extracted from a research note or article."""
+
+    model_config = _sent_as_required("entity_type")
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'e1'.")
     name: str = Field(description="Canonical entity name, e.g. 'NVIDIA' or 'Jane Doe'.")
@@ -198,6 +224,8 @@ class ExtractedEntity(BaseModel):
 class ExtractedEvent(BaseModel):
     """Event (fact, news, earnings, catalyst, or meeting) extracted from a document."""
 
+    model_config = _sent_as_required("event_type", nullable=("event_date",))
+
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'ev1'.")
     name: str = Field(description="Short title of the event or factual observation.")
     summary: str = Field(description="Detailed unstructured description of what happened or was observed.")
@@ -207,7 +235,8 @@ class ExtractedEvent(BaseModel):
     )
     event_date: str | None = Field(
         default=None,
-        description="ISO date YYYY-MM-DD when the event occurred or is expected.",
+        description="ISO date YYYY-MM-DD the event happened, was released, or is expected. Null when the document "
+        "gives no exact day.",
     )
     period_start: str | None = Field(
         default=None,
@@ -238,6 +267,8 @@ class ExtractedEvent(BaseModel):
 class ExtractedView(BaseModel):
     """Subjective view (rumor, analyst report, PM view) extracted from a document."""
 
+    model_config = _sent_as_required("view_type", nullable=("as_of",))
+
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'v1'.")
     name: str = Field(description="Short title summarizing the thesis, rumor, or opinion.")
     summary: str = Field(description="Full statement of the view and its supporting reasoning.")
@@ -264,7 +295,10 @@ class ExtractedView(BaseModel):
         default="medium",
         description=f"Speaker or author conviction: {_choices(CONVICTION.members)}.",
     )
-    as_of: str | None = Field(default=None, description="ISO date YYYY-MM-DD when the view was stated.")
+    as_of: str | None = Field(
+        default=None,
+        description="ISO date YYYY-MM-DD when the view was stated. Null when the document gives no exact day.",
+    )
     facets: list[FacetKV] = Field(
         default_factory=list,
         description="Dynamic facets including optional author, speaker_role, source_kind, horizon.",
@@ -279,6 +313,8 @@ class ExtractedView(BaseModel):
 
 class ExtractedTheme(BaseModel):
     """Meta-narrative or investment thesis extracted from a document."""
+
+    model_config = _sent_as_required("stage")
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 't1'.")
     name: str = Field(description="Canonical theme title, e.g. 'AI Data Center Power Bottleneck'.")
@@ -378,3 +414,88 @@ class ConsensusSynthesis(BaseModel):
     @classmethod
     def _fold_cautious(cls, data: Any) -> Any:
         return fold_cautious_conviction(data)
+
+
+class EvidenceSuggestion(BaseModel):
+    """One record suggested as evidence on a thesis, or on one of its catalysts' outcomes."""
+
+    thesis_id: str
+    catalyst_id: str | None = None
+    node_id: str
+    polarity: Literal["supports", "contradicts"]
+
+
+class EvidenceSuggestions(BaseModel):
+    """The evidence a model suggests from a note's records."""
+
+    links: list[EvidenceSuggestion] = Field(default_factory=list)
+
+
+class ThesisEvidenceAnswer(BaseModel):
+    """One record that bears on a thesis's statement."""
+
+    thesis_id: str = Field(description="ID of an offered thesis. Only cite IDs present in the input.")
+    record_id: str = Field(description="One of that thesis's `record_ids`.")
+    polarity: Literal["supports", "contradicts"] = Field(
+        description="supports: the record is evidence that the thesis's statement holds. contradicts: that it does not."
+    )
+
+
+class OutcomeEvidenceAnswer(BaseModel):
+    """One record that bears on a catalyst's outcome."""
+
+    catalyst_id: str = Field(description="ID of an offered catalyst. Only cite IDs present in the input.")
+    record_id: str = Field(description="One of that catalyst's `record_ids`.")
+    polarity: Literal["supports", "contradicts"] = Field(
+        description="supports: the record is evidence that the outcome came true. contradicts: that it did not."
+    )
+
+
+class EvidenceAnswer(BaseModel):
+    """The answer format a model is sent: each kind of link has its own list, so it can't name an
+    outcome with another thesis or leave its target out."""
+
+    model_config = _sent_as_required("thesis_links", "outcome_links")
+
+    thesis_links: list[ThesisEvidenceAnswer] = Field(default_factory=list)
+    outcome_links: list[OutcomeEvidenceAnswer] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_readable_links(cls, data: Any) -> Any:
+        """Not every provider enforces the schema: drop an unreadable link and keep the rest. An answer
+        with neither list, or with links and none readable, is refused so the call is retried."""
+        if not isinstance(data, dict):
+            return data
+        kinds: dict[str, type[BaseModel]] = {"thesis_links": ThesisEvidenceAnswer, "outcome_links": OutcomeEvidenceAnswer}
+        if not any(isinstance(data.get(name), list) for name in kinds):
+            raise ValueError("The answer has no thesis_links or outcome_links list.")  # noqa: TRY003
+        kept: dict[str, list[Any]] = {}
+        dropped = 0
+        for name, kind in kinds.items():
+            kept[name] = []
+            for item in data.get(name) or []:
+                try:
+                    kept[name].append(kind.model_validate(item))
+                except ValidationError as exc:
+                    dropped += 1
+                    logger.warning("Dropped an unreadable link from %s: %s", name, exc)
+        if dropped and not any(kept.values()):
+            raise ValueError("None of the answer's links could be read.")  # noqa: TRY003
+        return kept
+
+    def suggestions(self, theses: list[dict[str, Any]]) -> EvidenceSuggestions:
+        """The links, each outcome's under the offered thesis it belongs to; one that was not offered is
+        dropped with a warning."""
+        thesis_of = {str(c["id"]): str(t["id"]) for t in theses for c in t["catalysts"]}
+        links = [EvidenceSuggestion(thesis_id=link.thesis_id, node_id=link.record_id, polarity=link.polarity)
+                 for link in self.thesis_links]
+        for link in self.outcome_links:
+            if link.catalyst_id not in thesis_of:
+                logger.warning("Dropped a suggested link to a catalyst that was not offered: %s", link.catalyst_id)
+                continue
+            links.append(EvidenceSuggestion(
+                thesis_id=thesis_of[link.catalyst_id], catalyst_id=link.catalyst_id, node_id=link.record_id,
+                polarity=link.polarity,
+            ))
+        return EvidenceSuggestions(links=links)

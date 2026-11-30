@@ -334,8 +334,7 @@ def _record_note_choices(
         if entry["doc_id"] not in documents:
             continue
         path = resolve_safe_note_path(root, file)
-        state = db.get_note_state(file)
-        if path is not None and path.relative_to(root).as_posix() == file and state and state["entities_recorded"]:
+        if path is not None and path.relative_to(root).as_posix() == file:
             choices.append(file)
     return choices
 

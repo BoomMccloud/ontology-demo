@@ -43,6 +43,9 @@
   <div class="section-block note-extraction" data-note-reader data-file="{{ active_note.rel_path }}" data-hash="{{ extraction.content_hash }}"
        data-failed-label="{{ t('note_reader.action_failed') }}" data-queued-label="{{ t('note_reader.job_queued') }}">
     <h2>{{ t('note_reader.extraction') }}</h2>
+    {% if extraction.disk_state != 'current' %}
+      <p class="note-status" role="status" data-note-state="{{ extraction.disk_state }}">{{ t('note_reader.disk_' ~ extraction.disk_state) }}</p>
+    {% endif %}
     <p class="note-status" data-note-status="{{ extraction.status }}">
       <span class="note-status-icon" aria-hidden="true"></span>
       {{ t('note_reader.extracted' if extraction.status == 'extracted' else 'note_reader.not_processed') }}

@@ -37,13 +37,15 @@ BACKOFF_SECONDS = 60
 class JobKind:
     """How one job kind is queued: its claim `priority` (lower runs first) and who may `submit` it:
     `correction` (the note reader and Ontology page), `operator` (CLI and registry actions),
-    `process` (note extraction), `claim` (thesis and catalyst writes from the claim forms), or `retired` (no longer submitted; already-queued jobs still run)."""
+    `process` (note extraction), `claim` (thesis, catalyst and evidence writes from the claim forms), `worker` (queued
+    only by the worker itself), or `retired` (no longer submitted; already-queued jobs still run)."""
 
     priority: int
     submit: str
 
 
 PROCESS_KIND = "process"
+SUGGEST_KIND = "catalyst.suggest"
 # The one table of job kinds. The worker keys its executors by it and refuses to start when they
 # disagree; a submission or spooled job of a kind not listed here is refused as `invalid`.
 JOB_KINDS: dict[str, JobKind] = {
@@ -53,12 +55,16 @@ JOB_KINDS: dict[str, JobKind] = {
     **{kind: JobKind(10, "operator") for kind in (
         "ingest", "reembed", "repair", "registry.publish", "registry.apply", "registry.apply.preview",
     )},
-    # Claim graph writes: the team's per-company theses and their catalysts, outside the ontology.
+    # Claim graph writes: the team's per-company theses, catalysts and evidence, outside the ontology.
     **{kind: JobKind(0, "claim") for kind in (
-        "claim.thesis.add", "claim.thesis.edit", "claim.thesis.remove",
-        "claim.catalyst.add", "claim.catalyst.edit", "claim.catalyst.remove",
+        "claim.thesis.add", "claim.thesis.reword", "claim.thesis.settle", "claim.thesis.reopen", "claim.thesis.remove",
+        "claim.catalyst.add", "claim.catalyst.remove", "claim.event.match", "claim.event.did_not_occur",
+        "claim.prediction.grade", "claim.evidence.link", "claim.evidence.confirm", "claim.evidence.remove",
     )},
     PROCESS_KIND: JobKind(20, "process"),
+    # Queued by the worker: evidence suggestions for a newly ingested note's records. Writes only
+    # `claim_evidence`.
+    SUGGEST_KIND: JobKind(20, "worker"),
 }
 # A notes scan is an `ingest` job queued by the worker itself, after note extraction.
 SCAN_PRIORITY = 20
@@ -115,10 +121,11 @@ def _recorded_status(job: Job, spooled: list[Submission]) -> dict[str, Any]:
 
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-THESIS_STATUSES = ("candidate", "in", "out")
-CATALYST_FIELDS = ("event", "by_date", "polarity", "outcome", "reason")
-POLARITIES = ("support", "detract")
-VERDICTS = ("occurred", "followed")
+SETTLED = ("accept", "reject")
+CATALYST_FIELDS = ("event", "by_date", "polarity", "outcome", "settle_by", "reason")
+GRADES = ("followed", "did_not_follow", "open")
+# The evidence polarity that agrees with a grade.
+AGREES = {"followed": "supports", "did_not_follow": "contradicts"}
 
 
 def _invalid(message: str) -> ServiceError:
@@ -137,85 +144,77 @@ def _claim_text(params: dict[str, Any], key: str, *, required: bool = False) -> 
     return value
 
 
-def claim_date(value: str) -> str:
+def _claim_choice(params: dict[str, Any], key: str, choices: tuple[str, ...]) -> str:
+    value = params.get(key)
+    if value not in choices:
+        raise _invalid(f"{key} must be {', '.join(choices[:-1])} or {choices[-1]}.")
+    return str(value)
+
+
+def _claim_date(params: dict[str, Any], key: str) -> str:
     """A real calendar date written YYYY-MM-DD, or an `invalid` error."""
+    value = _claim_text(params, key, required=True)
     if not _ISO_DATE.fullmatch(value):
-        raise _invalid("by_date must be a date written YYYY-MM-DD.")
+        raise _invalid(f"{key} must be a date written YYYY-MM-DD.")
     try:
         return date.fromisoformat(value).isoformat()
     except ValueError as exc:
-        raise _invalid("by_date must be a real date.") from exc
+        raise _invalid(f"{key} must be a real date.") from exc
 
 
-def check_thesis(status: str, reason: str, statuses: tuple[str, ...] = THESIS_STATUSES) -> None:
-    """A thesis status is one of `statuses`; *in* and *out* need a written reason."""
-    if status not in statuses:
-        raise _invalid(f"status must be one of {', '.join(statuses)}.")
-    if status != "candidate" and not reason:
-        raise _invalid(f"Status {status} needs a written reason.")
-
-
-def _company_ids(params: dict[str, Any]) -> list[str]:
-    value = params.get("company_ids")
-    if not isinstance(value, list) or not value:
-        raise _invalid("company_ids must list one or more companies.")
-    ids = [_claim_text({"company_id": item}, "company_id", required=True) for item in value]
+def _claim_ids(params: dict[str, Any], key: str) -> list[str]:
+    value = params.get(key)
+    if not isinstance(value, list):
+        raise _invalid(f"{key} must be a list.")
+    ids = [_claim_text({key: item}, key, required=True) for item in value]
     if len(set(ids)) != len(ids):
-        raise _invalid("company_ids lists a company twice.")
+        raise _invalid(f"{key} lists one twice.")
     return ids
 
 
-def _catalyst_fields(params: dict[str, Any], *, whole: bool) -> dict[str, str]:
-    """The catalyst fields present in `params` (all of them when `whole`), cleaned. A claim write
-    never grades a catalyst: `occurred` and `followed` may only be given as `open`."""
-    for key in VERDICTS:
-        if key in params and params[key] != "open":
-            raise _invalid(f"{key} starts open; a claim write can't set it.")
-    cleaned = {
-        key: _claim_text(params, key, required=True) for key in CATALYST_FIELDS if whole or key in params
-    }
-    if "by_date" in cleaned:
-        cleaned["by_date"] = claim_date(cleaned["by_date"])
-    if "polarity" in cleaned and cleaned["polarity"] not in POLARITIES:
-        raise _invalid("polarity must be support or detract.")
-    return cleaned
-
-
 def check_claim(kind: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Validate a claim write's shape and return the payload to queue. The worker checks that the
-    referenced theme, company, thesis, or catalyst exists, and rechecks a thesis edit as a whole."""
+    """Validate a claim write's shape and return its payload. A submission calls this before queueing,
+    and the job calls it again, since a spooled payload can skip the submission; the job alone checks
+    the stored rows and records the write names."""
+    def ids(*keys: str) -> dict[str, str]:
+        return {key: _claim_text(params, key, required=True) for key in keys}
+
     if kind == "claim.thesis.add":
-        status = _claim_text(params, "status") or "candidate"
-        reason = _claim_text(params, "reason")
-        check_thesis(status, reason, ("candidate", "in"))
-        return {"theme_id": _claim_text(params, "theme_id", required=True),
-                "company_ids": _company_ids(params),
-                "statement": _claim_text(params, "statement", required=True),
-                "status": status, "reason": reason}
-    if kind == "claim.thesis.edit":
-        if "theme_id" in params or "company_id" in params or "company_ids" in params:
-            raise _invalid("A thesis's theme and company can't change; add a new thesis instead.")
-        changes = {key: _claim_text(params, key, required=key == "statement")
-                   for key in ("statement", "status", "reason") if key in params}
-        if not changes:
-            raise _invalid("Nothing to change.")
-        if "status" in changes and changes["status"] not in THESIS_STATUSES:
-            raise _invalid(f"status must be one of {', '.join(THESIS_STATUSES)}.")
-        return {"thesis_id": _claim_text(params, "thesis_id", required=True), **changes}
+        if "status" in params or "reason" in params:
+            raise _invalid("A new thesis starts Open; settle it from its page.")
+        company_ids = _claim_ids(params, "company_ids")
+        if not company_ids:
+            raise _invalid("company_ids must list one or more companies.")
+        return {**ids("theme_id", "statement"), "company_ids": company_ids}
+    if kind == "claim.thesis.reword":
+        return ids("thesis_id", "statement")
+    if kind == "claim.thesis.settle":
+        return {**ids("thesis_id", "reason"), "status": _claim_choice(params, "status", SETTLED)}
+    if kind == "claim.thesis.reopen":
+        return ids("thesis_id", "reason")
     if kind == "claim.thesis.remove":
-        return {"thesis_id": _claim_text(params, "thesis_id", required=True)}
+        return ids("thesis_id")
     if kind == "claim.catalyst.add":
-        return {"thesis_id": _claim_text(params, "thesis_id", required=True),
-                **_catalyst_fields(params, whole=True)}
-    if kind == "claim.catalyst.edit":
-        if "thesis_id" in params:
-            raise _invalid("A catalyst can't move to another thesis; remove it and add a new one.")
-        changes = _catalyst_fields(params, whole=False)
-        if not changes:
-            raise _invalid("Nothing to change.")
-        return {"catalyst_id": _claim_text(params, "catalyst_id", required=True), **changes}
-    if kind == "claim.catalyst.remove":
-        return {"catalyst_id": _claim_text(params, "catalyst_id", required=True)}
+        fields = {
+            **ids("thesis_id", "event", "outcome", "reason"),
+            "polarity": _claim_choice(params, "polarity", ("support", "detract")),
+            "by_date": _claim_date(params, "by_date"), "settle_by": _claim_date(params, "settle_by"),
+        }
+        if fields["settle_by"] < fields["by_date"]:
+            raise _invalid("settle_by can't be before by_date.")
+        return fields
+    if kind in ("claim.catalyst.remove", "claim.event.did_not_occur"):
+        return ids("catalyst_id")
+    if kind == "claim.event.match":
+        return ids("catalyst_id", "event_id")
+    if kind == "claim.prediction.grade":
+        return {**ids("catalyst_id"), "followed": _claim_choice(params, "followed", GRADES),
+                "node_ids": _claim_ids({"node_ids": [], **params}, "node_ids")}
+    if kind in ("claim.evidence.link", "claim.evidence.confirm", "claim.evidence.remove"):
+        target = {**ids("thesis_id", "node_id"), "catalyst_id": _claim_text(params, "catalyst_id") or None}
+        if kind == "claim.evidence.link":
+            target["polarity"] = _claim_choice(params, "polarity", tuple(AGREES.values()))
+        return target
     raise _invalid(f"Unknown claim write: {kind}")
 
 
@@ -277,7 +276,8 @@ class ProcessingService:
         )
 
     def submit_claim(self, kind: str, params: dict[str, Any]) -> JobRef:
-        """Queue a claim graph write; the result carries `thesis_ids`, `thesis_id`, or `catalyst_id`."""
+        """Queue a claim graph write; the result carries the IDs it names and wrote (`thesis_ids`,
+        `thesis_id`, `catalyst_id` or `node_id`)."""
         if not _declared(kind, "claim"):
             raise ServiceError("invalid", f"Unknown claim write: {kind}")
         return self._submit(f"job_{uuid.uuid4().hex}", kind, "", "", check_claim(kind, params))
@@ -338,10 +338,11 @@ class ProcessingService:
         return status
 
     def latest_for_note(self, file: str) -> dict[str, Any] | None:
-        """The most recent job for a note, spooled or recorded."""
+        """The most recent job for a note, spooled or recorded, other than its suggestion job: that one
+        is created while the ingesting job still runs, so it would hide that job's failure."""
         candidates: list[dict[str, Any]] = []
         with read_jobs(self.settings.db_path) as jobs:
-            job = jobs.latest(target=file) if jobs is not None else None
+            job = jobs.latest(target=file, skip_kind=SUGGEST_KIND) if jobs is not None else None
         if job is not None:
             candidates.append(_recorded_status(job, self._spooled(job.job_id)))
         spooled = [s for s in self.read_spool() if s.op == "enqueue" and s.target == file]

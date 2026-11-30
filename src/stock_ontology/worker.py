@@ -48,10 +48,10 @@ from stock_ontology.services import (
     ServiceError,
     job_priority,
 )
-from stock_ontology.services.processing import JOB_KINDS, SCAN_PRIORITY
+from stock_ontology.services.processing import JOB_KINDS, SCAN_PRIORITY, SUGGEST_KIND
 from stock_ontology.services.notes import has_changes
 from stock_ontology.services.corrections import review_note_correction
-from stock_ontology.services.processing import CATALYST_FIELDS, check_thesis, process_job_id
+from stock_ontology.services.processing import AGREES, CATALYST_FIELDS, check_claim, process_job_id
 from stock_ontology.services.registry import changed_fields, identity_labels, labels_taken, unique_labels
 
 logger = logging.getLogger(__name__)
@@ -230,6 +230,34 @@ def plan_rollout(
     )
 
 
+def _offer(
+    db: OntologyDB, node_ids: list[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[tuple[str, str | None, str]]]:
+    """What a note's records can be evidence on: the Open theses of their companies, each with its
+    catalysts whose event occurred and the records each target can take; the records; and every
+    (thesis ID, catalyst ID or None, node ID) link that could be suggested."""
+    ids = set(node_ids)
+    theses: list[dict[str, Any]] = []
+    records: dict[str, dict[str, Any]] = {}
+    targets: set[tuple[str, str | None, str]] = set()
+    for thesis in db.claims.open_theses(company for _, company in db.claims.about_pairs(ids)):
+        def taken(catalyst: dict[str, Any] | None, thesis: dict[str, Any] = thesis) -> list[str]:
+            found = [record for record in db.claims.target_records(thesis, catalyst) if record["id"] in ids]
+            records.update({record["id"]: record for record in found})
+            targets.update((thesis["id"], catalyst["id"] if catalyst else None, record["id"]) for record in found)
+            return [record["id"] for record in found]
+
+        if own := taken(None):
+            theses.append({
+                "id": thesis["id"], "statement": thesis["statement"], "record_ids": own,
+                "catalysts": [
+                    {"id": c["id"], "event": c["event"], "outcome": c["outcome"], "record_ids": taken(c)}
+                    for c in thesis["catalysts"] if c["occurred"] == "occurred"
+                ],
+            })
+    return theses, list(records.values()), targets
+
+
 class Worker:
     """Claims and runs jobs. `run_once` drains due work; `run_until` waits for one job."""
 
@@ -261,6 +289,7 @@ class Worker:
             "registry.apply.preview": self._run_apply_preview,
             "registry.publish": self._run_publish,
             **dict.fromkeys((kind for kind in JOB_KINDS if kind.startswith("claim.")), self._run_claim),
+            SUGGEST_KIND: self._run_suggest,
         }
         if mismatched := sorted(set(self._executors) ^ set(JOB_KINDS)):
             raise ValueError(f"Job kinds and worker executors disagree: {', '.join(mismatched)}")  # noqa: TRY003
@@ -399,8 +428,6 @@ class Worker:
 
         return self._queue(queue)
 
-    # --- one attempt
-
     def _execute(self, job: Job) -> None:
         for _ in range(REGISTRY_REOPENS):
             try:
@@ -479,9 +506,11 @@ class Worker:
             if note is not None and note_revision(note.read_text(encoding="utf-8")) != job.revision:
                 raise NoteConflictError
             if revisions:
-                db.jobs.record_companies(job.job_id, revisions)
+                db.jobs.record_companies(job.job_id, revisions, written=job.kind != "ingest")
 
         pipeline.commit_check = commit_check
+        pipeline.before_model_call = lambda: self._check_now(db, job)
+        pipeline.note_logged = lambda file, doc_id, revision: self._queue_suggestions(db, file, doc_id, revision)
         return pipeline
 
     def _wrote(self, db: OntologyDB, job: Job) -> None:
@@ -530,6 +559,20 @@ class Worker:
             pipeline = self._pipeline(db, job)
         updated = self._finish_consensus(db, pipeline, job)
         return {"file": job.target, "revision": job.revision, "consensus_updated_for": updated}
+
+    def _queue_suggestions(self, db: OntologyDB, file: str, doc_id: str, revision: str) -> None:
+        """Queue a newly logged note's evidence-suggestion job when one of its records can be evidence on
+        an Open thesis. It commits with the note, so a job that dies later still gets the note offered, and
+        a logged note is never offered again. A separate job, so its failure never fails this one."""
+        node_ids = db.claims.note_record_ids(doc_id)
+        if not _offer(db, node_ids)[0]:
+            return
+        now = self.clock()
+        db.jobs.insert(
+            job_id=f"job_suggest_{doc_id}", kind=SUGGEST_KIND, target=file, revision=revision,
+            priority=job_priority(SUGGEST_KIND), payload={"file": file, "node_ids": node_ids},
+            created_at=now.isoformat(), now=now,
+        )
 
     def _supersede(self, db: OntologyDB, job: Job, revision: str) -> None:
         now = self.clock()
@@ -581,8 +624,34 @@ class Worker:
         """Apply one claim write. Claim jobs write only `claim_*` rows, never the ontology."""
         with db.transaction(immediate=True):
             self._check(db, job)
-            result = self._apply_claim(db, job.kind, job.payload)
+            result = self._apply_claim(db, job.kind, check_claim(job.kind, job.payload))
             db.jobs.finish(job.job_id, job.claim_id or "", result, self.clock())
+
+    def _run_suggest(self, db: OntologyDB, job: Job) -> None:
+        """Ask the LLM which of a note's records are evidence on the Open theses of the companies they
+        are about, and store each answer as a suggestion. Nothing is matched, graded or settled here."""
+        node_ids = list(job.payload["node_ids"])
+        if not db.get_nodes(node_ids):
+            raise ServiceError("not_found", "None of the note's records exist any more.")
+        theses, records, offered = _offer(db, node_ids)
+        links: list[Any] = []
+        if theses:
+            links = self.llm().suggest_evidence(
+                theses=theses,
+                records=[{key: r[key] for key in ("id", "node_type", "name", "summary", "date")} for r in records],
+            ).links
+        with db.transaction(immediate=True):
+            self._check(db, job)
+            # The claims may have changed during the call: keep a link both offered then and possible now.
+            possible = offered & _offer(db, node_ids)[2]
+            kept = []
+            for link in links:
+                if (link.thesis_id, link.catalyst_id, link.node_id) in possible:
+                    kept.append((link.thesis_id, link.catalyst_id, link.node_id, link.polarity))
+                else:
+                    logger.warning("Dropped a suggested link its target can't take: %s", link)
+            added = db.claims.add_evidence(kept, "suggested")
+            db.jobs.finish(job.job_id, job.claim_id or "", {"file": job.target, "suggested": added}, self.clock())
 
     @staticmethod
     def _require_node(db: OntologyDB, node_id: str, node_type: str, entity_type: str | None = None) -> None:
@@ -592,45 +661,154 @@ class Worker:
         ):
             raise ServiceError("invalid", f"No {entity_type or node_type} with id {node_id}.")
 
+    @staticmethod
+    def _thesis(db: OntologyDB, thesis_id: str) -> dict[str, Any]:
+        thesis = db.claims.get_thesis(thesis_id)
+        if thesis is None:
+            raise ServiceError("not_found", f"Thesis not found: {thesis_id}")
+        return thesis
+
+    @staticmethod
+    def _catalyst(thesis: dict[str, Any], catalyst_id: str) -> dict[str, Any]:
+        for catalyst in thesis["catalysts"]:
+            if catalyst["id"] == catalyst_id:
+                return catalyst
+        raise ServiceError("not_found", f"Catalyst not found on this thesis: {catalyst_id}")
+
+    def _of_catalyst(self, db: OntologyDB, catalyst_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        """A catalyst with its evidence, and its thesis."""
+        row = db.claims.get_catalyst(catalyst_id)
+        if row is None:
+            raise ServiceError("not_found", f"Catalyst not found: {catalyst_id}")
+        thesis = self._thesis(db, row["thesis_id"])
+        return thesis, self._catalyst(thesis, catalyst_id)
+
+    def _open_catalyst(self, db: OntologyDB, catalyst_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        """A catalyst whose thesis is Open: only those take an answer."""
+        thesis, catalyst = self._of_catalyst(db, catalyst_id)
+        if thesis["status"] != "open":
+            raise ServiceError("invalid", "The thesis is settled; reopen it to answer about its catalysts.")
+        return thesis, catalyst
+
+    @staticmethod
+    def _waiting(catalyst: dict[str, Any]) -> None:
+        if catalyst["occurred"] != "open":
+            raise ServiceError("invalid", "The catalyst's event is not Waiting.")
+
+    @staticmethod
+    def _require_record(
+        db: OntologyDB, thesis: dict[str, Any], catalyst: dict[str, Any] | None, node_id: str
+    ) -> None:
+        if node_id not in {record["id"] for record in db.claims.target_records(thesis, catalyst)}:
+            on = "this catalyst" if catalyst else "this thesis"
+            raise ServiceError("invalid", f"{node_id} can't be evidence on {on}: it needs an event that occurred or an "
+                               "outside view, dated, about the company, and on a catalyst dated from its event.")
+
+    def _grade(self, db: OntologyDB, catalyst_id: str, followed: str, node_ids: list[str], now: str) -> dict[str, Any]:
+        """Grade a Waiting prediction, with records or by hand, or answer again for one a New event is
+        against. Either way the catalyst's New evidence is taken in, and the thesis doesn't move."""
+        thesis, catalyst = self._open_catalyst(db, catalyst_id)
+        if catalyst["occurred"] != "occurred":
+            raise ServiceError("invalid", "A prediction is graded only after its event occurred.")
+        if catalyst["followed"] == "open":
+            if followed == "open":
+                raise ServiceError("invalid", "The prediction is already Waiting.")
+            if not node_ids and catalyst["evidence"]:
+                raise ServiceError("invalid", "A record is linked to this prediction; grade it with records.")
+            for node_id in node_ids:
+                self._require_record(db, thesis, catalyst, node_id)
+                db.claims.record_evidence(thesis["id"], catalyst_id, node_id, AGREES[followed])
+        else:
+            if node_ids:
+                raise ServiceError("invalid", "Answering a grade again names no records.")
+            new = [e["node_id"] for e in catalyst["evidence"]
+                   if e["basis"] == "suggested" and e["polarity"] != AGREES[catalyst["followed"]]]
+            if not any(node.node_type == "event" for node in db.get_nodes(new)):
+                raise ServiceError("invalid", "The grade stands until a new event against it is linked.")
+        db.claims.set_followed(catalyst_id, followed, now)
+        db.claims.confirm_evidence(thesis["id"], catalyst_id)
+        return {"catalyst_id": catalyst_id, "thesis_id": thesis["id"]}
+
+    def _change_evidence(self, db: OntologyDB, kind: str, params: dict[str, Any]) -> dict[str, Any]:
+        """Link a record as New evidence, confirm a New link that agrees with its catalyst's grade, or
+        remove one no answer has taken in."""
+        thesis_id, catalyst_id, node_id = params["thesis_id"], params["catalyst_id"], params["node_id"]
+        thesis = self._thesis(db, thesis_id)
+        catalyst = self._catalyst(thesis, catalyst_id) if catalyst_id else None
+        if kind == "claim.evidence.link":
+            self._require_record(db, thesis, catalyst, node_id)
+            if not db.claims.add_evidence([(thesis_id, catalyst_id, node_id, params["polarity"])], "suggested"):
+                raise ServiceError("invalid", "This record is already linked there.")
+            return dict(params)
+        link = db.claims.get_evidence(thesis_id, catalyst_id, node_id)
+        if link is None:
+            raise ServiceError("not_found", f"No such evidence link: {node_id}")
+        if link["basis"] != "suggested":
+            raise ServiceError("invalid", "An answer has already taken in this link.")
+        if kind == "claim.evidence.remove":
+            db.claims.remove_evidence(thesis_id, catalyst_id, node_id)
+        else:
+            if catalyst is None:
+                raise ServiceError("invalid", "Only settling a thesis takes in its own evidence.")
+            if AGREES.get(catalyst["followed"]) != link["polarity"]:
+                raise ServiceError("invalid", "The link doesn't agree with the prediction's grade.")
+            db.claims.confirm_evidence(thesis_id, catalyst_id, node_id)
+        return dict(params)
+
     def _apply_claim(self, db: OntologyDB, kind: str, params: dict[str, Any]) -> dict[str, Any]:
+        """Check one claim write against the stored rows and records, then apply it. `params` has passed
+        `check_claim`. Days are the worker clock's, and a date has passed on the day after it."""
         claims = db.claims
+        now = self.clock().isoformat()
         if kind == "claim.thesis.add":
             self._require_node(db, params["theme_id"], "theme")
             for company_id in params["company_ids"]:
                 self._require_node(db, company_id, "entity", "company")
-            return {"thesis_ids": claims.add_theses(
-                params["theme_id"], params["company_ids"], params["statement"], params["status"], params["reason"],
-            )}
-        if kind == "claim.thesis.edit":
-            current = claims.get_thesis(params["thesis_id"])
-            if current is None:
-                raise ServiceError("not_found", f"Thesis not found: {params['thesis_id']}")
-            fields = {key: params.get(key, current[key]) for key in ("statement", "status", "reason")}
-            check_thesis(fields["status"], fields["reason"])
-            claims.edit_thesis(current["id"], fields["statement"], fields["status"], fields["reason"])
-            return {"thesis_id": current["id"]}
-        if kind == "claim.thesis.remove":
-            if not claims.remove_thesis(params["thesis_id"]):
-                raise ServiceError("not_found", f"Thesis not found: {params['thesis_id']}")
-            return {"thesis_id": params["thesis_id"]}
+            return {"thesis_ids": claims.add_theses(params["theme_id"], params["company_ids"], params["statement"], now)}
+        if kind in ("claim.thesis.reword", "claim.thesis.settle", "claim.thesis.reopen", "claim.thesis.remove"):
+            thesis = self._thesis(db, params["thesis_id"])
+            if kind == "claim.thesis.reword":
+                claims.reword_thesis(thesis["id"], params["statement"], now)
+            elif kind == "claim.thesis.remove":
+                claims.remove_thesis(thesis["id"])
+            elif kind == "claim.thesis.settle":
+                if thesis["status"] != "open":
+                    raise ServiceError("invalid", "The thesis is already settled; reopen it first.")
+                claims.set_thesis_status(thesis["id"], params["status"], params["reason"], now)
+                claims.confirm_evidence(thesis["id"], None)
+            else:
+                if thesis["status"] == "open":
+                    raise ServiceError("invalid", "The thesis is already Open.")
+                claims.set_thesis_status(thesis["id"], "open", params["reason"], now)
+            return {"thesis_id": thesis["id"]}
         if kind == "claim.catalyst.add":
-            thesis_id = params["thesis_id"]
-            if claims.get_thesis(thesis_id) is None:
-                raise ServiceError("invalid", f"Thesis not found: {thesis_id}")
-            catalyst_id = claims.add_catalyst(thesis_id, *(params[key] for key in CATALYST_FIELDS))
-            return {"catalyst_id": catalyst_id, "thesis_id": thesis_id}
-        if kind == "claim.catalyst.edit":
-            current = claims.get_catalyst(params["catalyst_id"])
-            if current is None:
-                raise ServiceError("not_found", f"Catalyst not found: {params['catalyst_id']}")
-            claims.edit_catalyst(current["id"], *(params.get(key, current[key]) for key in CATALYST_FIELDS))
-            return {"catalyst_id": current["id"], "thesis_id": current["thesis_id"]}
+            thesis = self._thesis(db, params["thesis_id"])
+            catalyst_id = claims.add_catalyst(thesis["id"], **{key: params[key] for key in CATALYST_FIELDS}, now=now)
+            return {"catalyst_id": catalyst_id, "thesis_id": thesis["id"]}
         if kind == "claim.catalyst.remove":
-            current = claims.get_catalyst(params["catalyst_id"])
-            if current is None or not claims.remove_catalyst(current["id"]):
-                raise ServiceError("not_found", f"Catalyst not found: {params['catalyst_id']}")
-            return {"catalyst_id": current["id"], "thesis_id": current["thesis_id"]}
-        raise ServiceError("invalid", f"Unknown claim write: {kind}")
+            thesis, catalyst = self._of_catalyst(db, params["catalyst_id"])
+            self._waiting(catalyst)
+            claims.remove_catalyst(catalyst["id"])
+            return {"catalyst_id": catalyst["id"], "thesis_id": thesis["id"]}
+        if kind == "claim.event.match":
+            thesis, catalyst = self._open_catalyst(db, params["catalyst_id"])
+            self._waiting(catalyst)
+            if params["event_id"] not in {event["id"] for event in claims.match_events(thesis, catalyst)}:
+                raise ServiceError("invalid", f"{params['event_id']} can't be matched: it needs news, earnings or a meeting "
+                                   "that occurred, about the company, dated from "
+                                   f"{catalyst['created_at'][:10]} to {catalyst['by_date']}.")
+            claims.set_occurred(catalyst["id"], "occurred", params["event_id"], now)
+            return {"catalyst_id": catalyst["id"], "thesis_id": thesis["id"]}
+        if kind == "claim.event.did_not_occur":
+            thesis, catalyst = self._open_catalyst(db, params["catalyst_id"])
+            self._waiting(catalyst)
+            if now[:10] <= catalyst["by_date"]:
+                raise ServiceError("invalid", f"The by date {catalyst['by_date']} hasn't passed.")
+            claims.set_occurred(catalyst["id"], "did_not_occur", None, now)
+            return {"catalyst_id": catalyst["id"], "thesis_id": thesis["id"]}
+        if kind == "claim.prediction.grade":
+            return self._grade(db, params["catalyst_id"], params["followed"], params["node_ids"], now)
+        return self._change_evidence(db, kind, params)
 
     def _operator_settings(self, job: Job) -> Settings:
         updates: dict[str, Any] = {}
@@ -642,12 +820,19 @@ class Worker:
     def _run_ingest(self, db: OntologyDB, job: Job) -> dict[str, Any]:
         settings = self._operator_settings(job)
         pipeline = self._pipeline(db, job, settings=settings)
-        report = IngestReport()
+
+        def notes_finished(report: IngestReport) -> None:
+            self._wrote(db, job)
+            db.jobs.record_result(job.job_id, _jsonable(asdict(report)))
+
+        pipeline.notes_finished = notes_finished
         if job.stage == "write":
             report = pipeline.run(
                 force=bool(job.payload.get("force")), rebuild_consensus=bool(job.payload.get("rebuild_consensus"))
             )
-            self._wrote(db, job)
+        else:
+            # The notes are done: keep what they reported, errors included, and refresh what is left.
+            report = IngestReport(**(job.result or {}))
         # Retry refreshes an earlier run left pending (a killed worker, or newer evidence).
         pipeline.refresh_consensus(db.jobs.pending_consensus(), report)
         return _jsonable(asdict(report))

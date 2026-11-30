@@ -155,7 +155,10 @@ def ingest(
         Path | None, typer.Option("--db", help="Path to SQLite ontology database.")
     ] = None,
     force: Annotated[
-        bool, typer.Option("--force", help="Re-ingest all files even if unchanged.")
+        bool, typer.Option(
+            "--force",
+            help="Also re-read notes not yet fully ingested. Ingested notes are final and are never re-extracted.",
+        )
     ] = False,
     rebuild_consensus: Annotated[
         bool,

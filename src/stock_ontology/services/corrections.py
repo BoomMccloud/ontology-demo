@@ -114,7 +114,12 @@ def review_note_correction(
     file = path.relative_to(data_dir.resolve()).as_posix()
     digest = note_revision(path.read_text(encoding="utf-8"))
     note = db.get_note_state(file)
-    if not note or not note["entities_recorded"] or note["content_hash"] != digest:
+    if note is not None and note["content_hash"] != digest:
+        raise ServiceError(
+            "conflict", "This note changed on disk after it was ingested. Ingested notes are final, so the latest "
+            "processed version stays; save the change as a new note.", key="service_error.note_changed",
+        )
+    if note is None:
         raise ServiceError("conflict", "Review the latest processed version of this source note.", key="service_error.stale_source_note")
     doc_id = note["doc_id"]
     all_edges = _note_edges(db, doc_id)

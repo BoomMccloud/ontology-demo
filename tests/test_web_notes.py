@@ -5,10 +5,13 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import re
+import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from html import unescape
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,7 +27,7 @@ from web_support import (
     unit_vec,
 )
 
-from stock_ontology.config import Settings
+from stock_ontology.config import Settings, note_revision
 from stock_ontology.db import OntologyDB
 from stock_ontology.i18n import translate
 from stock_ontology.models import Edge, ExtractionResult, Node
@@ -506,29 +509,34 @@ def test_note_reader_extraction_workflow(tmp_path: Path) -> None:
     # An invalid correction is rejected at submit by the shared review, so no job is queued or failed.
     assert 'data-job-state="failed"' not in read_note()
 
+    # An ingested note is final (proposal catalyst-resolution): its changed file shows beside the
+    # recorded extraction, corrections refuse, and Process never extracts it again (it would raise).
     focus.write_text("Extraction fails here.\n", encoding="utf-8")
     reader = read_note()
-    assert 'data-note-status="not-processed"' in reader
-    assert re.search(r">\s*Process\s*</button>", reader)
+    assert 'data-note-status="extracted"' in reader and 'data-note-state="changed"' in reader
+    assert not re.search(r">\s*Process\s*</button>", reader)
     assert "Extraction fails here." in reader
-    assert not shows_entity(reader, new_id, "Arbor Systems")
+    assert shows_entity(reader, new_id, "Arbor Systems")
     stale = act("/api/notes/relationship", {
         "file": "focus.md", "edge_id": corrected["edge_id"], "changes": {"relation": "BUY"},
     })
     assert 400 <= stale.status_code < 500, stale.text
-    assert process().status_code >= 400
-    assert 'data-note-status="not-processed"' in read_note()
-    assert relationships() == [corrected]
-
-    focus.write_text("Latest source marker.\n", encoding="utf-8")
-    latest_sources = note_tree(data_dir)
     response = process()
     assert response.status_code == 200, response.text
-    latest, = relationships()
+    assert 'data-note-state="changed"' in read_note()
+    assert relationships() == [corrected]
+
+    # The change saved as a new note extracts, and the original note keeps its facts.
+    (data_dir / "latest.md").write_text("Latest source marker.\n", encoding="utf-8")
+    latest_sources = note_tree(data_dir)
+    response = process("latest.md")
+    assert response.status_code == 200, response.text
+    assert relationships() == [corrected]
+    latest, = relationships("latest.md")
     supplier_id = entity_id("Latest Supplier")
     assert (latest["from_id"], latest["relation"], latest["to_id"]) == (buyer_id, "BUY", supplier_id)
     assert latest["edge_id"] != corrected["edge_id"]
-    reader = read_note()
+    reader = read_note("latest.md")
     assert 'data-note-status="extracted"' in reader and "Latest source marker." in reader
     assert shows_entity(reader, supplier_id, "Latest Supplier")
     assert not shows_entity(reader, new_id, "Arbor Systems")
@@ -1192,7 +1200,7 @@ def _queued_job_ids(settings: Settings, client: TestClient, llm: Any) -> list[st
         pytest.param(_delete("peer"), False,
                      (404, "service_error.relationship_missing"), id="delete-other-notes-edge"),
         pytest.param(_edit("original", "BUY", "c", "d"), True,
-                     (409, "service_error.stale_source_note"), id="note-changed"),
+                     (409, "service_error.note_changed"), id="note-changed"),
         pytest.param(_edit("original", "BUY", "c", "d"), False,
                      {"edges": [("c", "BUY", "d", _EXTRACTED)], "pending": _PENDING, "peer": _PEER},
                      id="valid-edit"),
@@ -1386,3 +1394,99 @@ def test_note_reader_and_ontology_page_judge_more_relationship_corrections_alike
         "submit", status, translate(key, lang="en"), untouched,
     ), ontology
     assert reader == ontology
+
+
+# ---------------------------------------------------------------------------
+# Ingested notes are final (proposal catalyst-resolution): the catalog and older notes
+# ---------------------------------------------------------------------------
+
+_NOTE_STATES = {"NVDA/changed.md": "changed", "NVDA/kept.md": "", "NVDA/gone.md": "missing", "top_gone.md": "missing"}
+
+
+def _stated_notes(tmp_path: Path) -> tuple[Settings, TestClient]:
+    """Two notes on disk, one changed since ingestion, and two logged notes whose files are gone."""
+    data_dir = tmp_path / "notes"
+    (data_dir / "NVDA").mkdir(parents=True)
+    (data_dir / "NVDA" / "changed.md").write_text("# Changed\n\nEdited.\n", encoding="utf-8")
+    (data_dir / "NVDA" / "kept.md").write_text("# Kept\n\nAs ingested.\n", encoding="utf-8")
+    db_path = tmp_path / "ontology.db"
+    seed_web_db(db_path)
+    with OntologyDB(db_path, embedding_dim=DIM) as db:
+        for rel in _NOTE_STATES:
+            path = data_dir / rel
+            text = path.read_text(encoding="utf-8") if rel == "NVDA/kept.md" else "original"
+            db.upsert_ingestion_log(rel, f"doc_{rel}", note_revision(text), entity_ids=("ent_nvda",))
+    settings = Settings(db_path=db_path, data_dir=data_dir, embedding_dim=DIM, registry_path=tmp_path / "none.json")
+    llm = FakeWebLLM()
+    return settings, TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
+
+
+def _marks(page: str) -> dict[str, str]:
+    """Each listed note's file and its state marker."""
+    out = {}
+    for row in unescape(page).split("<tr")[1:]:
+        row = row.split("</tr>")[0]
+        if found := re.search(r"[?&]file=([^\"&]+)", row):
+            marks = re.findall(r'data-note-state="(\w+)"', row)
+            out[unquote(found.group(1))] = ",".join(marks)
+    return out
+
+
+def test_every_catalog_view_lists_changed_and_missing_notes(tmp_path: Path) -> None:
+    settings, client = _stated_notes(tmp_path)
+    in_folder = {rel: state for rel, state in _NOTE_STATES.items() if rel.startswith("NVDA/")}
+    assert _marks(client.get("/catalog", params={"view": "all"}).text) == _NOTE_STATES
+    assert _marks(client.get("/catalog", params={"view": "company", "dir": "NVDA"}).text) == in_folder
+    assert _marks(client.get("/catalog", params={"view": "author", "author": "__unassigned__"}).text) == _NOTE_STATES
+    groups = unescape(client.get("/catalog", params={"view": "company"}).text)
+    assert re.search(r"dir=NVDA.*?catalog-nowrap\">3<", groups, re.S), "a missing note counts in its folder"
+
+    from stock_ontology.services import NotesService
+
+    with OntologyDB(settings.db_path, embedding_dim=DIM, read_only=True) as db:
+        listed = {row["file"]: row for row in NotesService(settings).list(db.get_ingestion_log())}
+    assert {rel: row["status"] for rel, row in listed.items()} == {
+        "NVDA/changed.md": "changed", "NVDA/kept.md": "ingested", "NVDA/gone.md": "missing", "top_gone.md": "missing"}
+    assert listed["top_gone.md"]["doc_id"] == "doc_top_gone.md"
+
+
+@pytest.mark.parametrize("folder_gone", [False, True])
+def test_the_catalog_lists_missing_notes_when_no_file_is_left(tmp_path: Path, folder_gone: bool) -> None:
+    import shutil
+
+    settings, client = _stated_notes(tmp_path)
+    shutil.rmtree(settings.data_dir)
+    if not folder_gone:
+        settings.data_dir.mkdir()
+    page = client.get("/catalog", params={"view": "all"})
+    assert page.status_code == 200
+    assert _marks(page.text) == dict.fromkeys(_NOTE_STATES, "missing")
+
+
+def test_an_older_note_without_a_recorded_list_is_shown_as_extracted_and_final(tmp_path: Path) -> None:
+    """Before the next writable open rebuilds it, a reader shows an old note as the final note it is,
+    and the Ontology page still offers it as a source."""
+    from stock_ontology.web.ontology.views import _record_note_choices
+
+    settings, client = _stated_notes(tmp_path)
+    conn = sqlite3.connect(settings.db_path)
+    conn.execute("DELETE FROM note_entities")
+    conn.execute("UPDATE ingestion_log SET entities_recorded = 0")
+    conn.commit()
+    conn.close()
+    for rel, state in _NOTE_STATES.items():
+        page = client.get("/catalog", params={"file": rel}).text
+        assert 'data-note-status="extracted"' in page, rel
+        assert re.findall(r'data-note-state="(\w+)"', page) == ([state] if state else []), rel
+        assert 'data-note-action="process"' not in page, "a final note is never processed again"
+    with OntologyDB(settings.db_path, embedding_dim=DIM, read_only=True) as db:
+        log = db.get_ingestion_log()
+        assert _record_note_choices(db, settings.data_dir, {e["doc_id"] for e in log.values()}, log) == [
+            "NVDA/changed.md", "NVDA/kept.md"]
+
+    # A database from before entity lists existed at all still reads.
+    conn = sqlite3.connect(settings.db_path)
+    conn.execute("DROP TABLE note_entities")
+    conn.commit()
+    conn.close()
+    assert 'data-note-status="extracted"' in client.get("/catalog", params={"file": "NVDA/kept.md"}).text

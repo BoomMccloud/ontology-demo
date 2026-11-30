@@ -53,7 +53,7 @@
 {% endmacro %}
 
 <div data-claim-forms data-busy-label="{{ t('thesis.saving') }}" data-queued-label="{{ t('thesis.queued') }}" data-failed-label="{{ t('thesis.failed') }}">
-{% set status_badge = {'in': 'official', 'candidate': 'warn', 'out': 'danger'} %}
+{% set status_badge = {'accept': 'official', 'open': 'warn', 'reject': 'danger'} %}
 {% set polarity_badge = {'support': 'positive', 'detract': 'negative'} %}
 <section id="sec-theses" class="section-block" aria-label="{{ t('theme.theses') }}">
   <h2>{{ t('theme.theses') }} ({{ theses | length }})</h2>
@@ -75,16 +75,19 @@
           <td>
             <span class="badge badge-{{ status_badge[thesis.status] }}">{{ t('thesis.status_' ~ thesis.status) }}</span>
             {% if thesis.reason %}<div class="entry-meta">{{ thesis.reason }}</div>{% endif %}
+            {% for polarity in thesis.new_evidence %}<div><span class="badge badge-warn">{{ t('thesis.new_' ~ polarity) }}</span></div>{% endfor %}
           </td>
           <td>
             {% if thesis.catalysts %}
               <ul class="u-m-0 u-pl-18px">
                 {% for catalyst in thesis.catalysts %}
                   <li>
-                    <span class="badge badge-{{ polarity_badge[catalyst.polarity] }}">{{ t('thesis.polarity_' ~ catalyst.polarity) }}</span>
-                    {{ t('thesis.catalyst_summary', event=catalyst.event, date=catalyst.by_date) }}
-                    <div class="entry-meta">{{ t('thesis.outcome_label') }} {{ catalyst.outcome }}</div>
-                    <div class="entry-meta">{{ t('thesis.verdicts_summary', occurred=t('thesis.verdict_' ~ catalyst.occurred), followed=t('thesis.verdict_' ~ catalyst.followed)) }}</div>
+                    {{ t('thesis.dated_summary', text=catalyst.event, date=catalyst.by_date) }}
+                    <div class="entry-meta">{{ t('thesis.occurred_' ~ catalyst.occurred) }}{% if catalyst.event_name %} &middot; {{ catalyst.event_name }}{% if catalyst.event_date %} ({{ catalyst.event_date }}){% endif %}{% endif %}{% if catalyst.past_due %} &middot; {{ t('thesis.past_due') }}{% endif %}</div>
+                    <div><span class="badge badge-{{ polarity_badge[catalyst.polarity] }}">{{ t('thesis.polarity_' ~ catalyst.polarity) }}</span> {{ t('thesis.settle_summary', text=catalyst.outcome, date=catalyst.settle_by) }}</div>
+                    {% if catalyst.occurred == 'occurred' %}
+                      <div class="entry-meta">{{ t('thesis.followed_' ~ catalyst.followed) }}{% if catalyst.by_hand %} &middot; {{ t('thesis.by_hand') }}{% endif %}{% if catalyst.past_settle_by %} &middot; {{ t('thesis.past_settle_by') }}{% endif %}</div>
+                    {% endif %}
                   </li>
                 {% endfor %}
               </ul>
@@ -114,13 +117,6 @@
           </select>
         </label>
         <p class="entry-meta u-m-0">{{ t('thesis.companies_hint') }}</p>
-        <label>{{ t('thesis.status') }}
-          <select name="status">
-            <option value="candidate">{{ t('thesis.status_candidate') }}</option>
-            <option value="in">{{ t('thesis.status_in') }}</option>
-          </select>
-        </label>
-        <label>{{ t('thesis.reason') }}<textarea name="reason" rows="2"></textarea></label>
         <button type="submit" class="retro-btn">{{ t('thesis.add') }}</button>
       </form>
     </details>

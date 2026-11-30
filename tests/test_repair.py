@@ -561,3 +561,26 @@ def test_repair_reads_a_missing_currency_from_the_source_note(tmp_path: Path) ->
             "vw_coded": {"amount": 600, "currency": "USD"},
         }
         assert (report.money_facets_migrated, report.money_facets_unresolved) == (3, 3)
+
+
+def test_repair_keeps_the_facts_of_changed_and_missing_notes(tmp_path: Path) -> None:
+    """A changed or missing note keeps its ingestion log entry, so `repair` never treats its
+    artifacts as orphans (proposal catalyst-resolution)."""
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM, read_only=False) as db:
+        _seed(db)
+        for i, (node_id, doc_id, rel, state) in enumerate([
+            ("evt_changed", "doc_changed", "notes/changed.md", "changed"),
+            ("evt_missing", "doc_missing", "notes/missing.md", "missing"),
+        ], start=5):
+            db.upsert_node(_event(node_id, f"Event {state}", doc_id), embedding=_vec(i))
+            db.upsert_ingestion_log(rel, doc_id, f"hash_{state}", datetime.now(UTC).isoformat(), entity_ids=())
+            db.update_ingestion_stat(rel, 1, 1, disk_state=state)
+        repair_ontology = _load_repair_ontology()
+        repair_ontology(db, create_minimal_registry())
+
+        assert db.get_node("evt_orphan") is None, "a real orphan is still removed"
+        log = db.get_ingestion_log()
+        for node_id, rel, state in (("evt_changed", "notes/changed.md", "changed"),
+                                    ("evt_missing", "notes/missing.md", "missing")):
+            assert db.get_node(node_id) is not None and _has_vector(db, node_id), node_id
+            assert log[rel]["disk_state"] == state
