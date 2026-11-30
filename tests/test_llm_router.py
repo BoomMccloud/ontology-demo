@@ -364,6 +364,23 @@ def test_the_schema_sent_to_a_model_requires_each_facet_the_registry_requires(mo
     assert "null" not in {o.get("type") for o in schema["properties"][field].get("anyOf", [])}
 
 
+@pytest.mark.parametrize(("model", "field"), [
+    ("ExtractedEvent", "event_date"), ("ExtractedView", "as_of"),
+])
+def test_the_schema_sent_to_a_model_makes_it_state_a_date_or_null(model: str, field: str) -> None:
+    """An undated record can't be matched to a catalyst or be evidence. Optional, the field was left out of
+    all 504 events of a live test whose notes gave dates (2026-11-29)."""
+    from stock_ontology.models import ExtractedEvent, ExtractedView, ExtractionResult
+
+    schema = ExtractionResult.model_json_schema()["$defs"][model]
+    assert field in schema["required"]
+    assert "default" not in schema["properties"][field]
+    assert {option["type"] for option in schema["properties"][field]["anyOf"]} == {"string", "null"}
+    plain = {"temp_id": "x", "name": "n", "summary": "s"}
+    built = ExtractedEvent(**plain) if model == "ExtractedEvent" else ExtractedView(**plain)
+    assert getattr(built, field) is None, "an answer without it still validates"
+
+
 def test_the_generic_endpoint_sends_an_output_limit_and_other_providers_do_not() -> None:
     """Without one, a local model's repeated answer ran to its context size and blocked the server."""
     from stock_ontology.llm.providers.openai_compat import (

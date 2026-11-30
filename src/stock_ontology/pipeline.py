@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from stock_ontology.config import SUPPORTED_EXTENSIONS, NoteConflictError, note_revision
+from stock_ontology.dates import is_iso_day, states_day
 from stock_ontology.db import LeaseLostError, OntologyDB, RegistryChangedError, node_meta
 from stock_ontology.llm import EXTRACTION_STAGES, LLMClient
 from stock_ontology.registry import FacetSchemaError, OntologyRegistry
@@ -440,6 +441,7 @@ class IngestionPipeline:
                         edge_stages=edge_stages,
                         stage_cursor=cursor,
                         unresolved_refs=unresolved,
+                        text=text,
                     )
                     note_companies.update(self.db.get_doc_affected_company_ids(doc_id))
                     verify_current()
@@ -560,6 +562,7 @@ class IngestionPipeline:
         edge_stages: dict[int, str] | None = None,
         stage_cursor: dict[str, str | None] | None = None,
         unresolved_refs: list[str] | None = None,
+        text: str | None = None,
     ) -> tuple[int, int, set[str]]:
         """Write resolved entities/themes, doc-scoped events/views, and edges; return counts.
 
@@ -646,7 +649,15 @@ class IngestionPipeline:
                 {n.id: v for n, v in zip(unique_embed, vectors, strict=True)}, prune_orphans=False
             )
 
-        # 2. Build doc-scoped events and views.
+        # 2. Build doc-scoped events and views. A date the note doesn't state is dropped: a model fills a
+        #    month or a gap with a day, and a stored date decides what can be matched to a catalyst.
+        for items, key in ((extraction.events, "event_date"), (extraction.views, "as_of")):
+            for item in items:
+                day = getattr(item, key)
+                if text is not None and day and is_iso_day(day) and not states_day(text, day):
+                    setattr(item, key, None)
+                    if dropped_facets is not None:
+                        dropped_facets[key] = dropped_facets.get(key, 0) + 1
         doc_nodes: list[Node] = []
         for ev in extraction.events:
             node = _build_event_node(

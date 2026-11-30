@@ -1839,7 +1839,7 @@ def _kappa_note(tmp_path: Path) -> tuple[Path, str]:
     data_dir = tmp_path / "data"
     (data_dir / "KAPA").mkdir(parents=True)
     rel = "KAPA/2026-11-20_ship.md"
-    (data_dir / rel).write_text("Kappa shipped.", encoding="utf-8")
+    (data_dir / rel).write_text("Kappa shipped, and reported on 2026-10-28.", encoding="utf-8")
     return data_dir, rel
 
 
@@ -1880,6 +1880,23 @@ def test_pipeline_stores_earnings_release_date_and_fiscal_period(tmp_path: Path)
         assert llm.extract_calls == [rel, rel]
         [event] = [n for n in db.list_all_nodes() if n.node_type == "event"]
         assert {k: event.facets.get(k) for k in earnings} == earnings
+
+
+def test_pipeline_drops_a_date_the_note_does_not_state(tmp_path: Path) -> None:
+    """A live model turned "mid-November" into 15 November and a month into its first day (2026-11-30).
+    Nothing can correct a stored date, and it decides what can be matched to a catalyst."""
+    from stock_ontology.registry import load_registry
+
+    data_dir, rel = _kappa_note(tmp_path)
+    invented = {"event_type": "news", "event_date": "2026-10-15", "period_start": "2026-07-01"}
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
+        report = IngestionPipeline(
+            db, _SchemaBreakingFakeLLM([invented]), data_dir, registry=load_registry(SHIPPED_REGISTRY)).run()
+        assert report.errors == [] and report.files_processed == 1
+        assert report.invalid_facets_dropped == {"event_date": 1}
+        [event] = [n for n in db.list_all_nodes() if n.node_type == "event"]
+        assert "event_date" not in event.facets
+        assert event.facets["period_start"] == "2026-07-01", "a fiscal period is not checked: notes name its quarter"
 
 
 def test_pipeline_does_not_regenerate_for_non_schema_failures(tmp_path: Path) -> None:

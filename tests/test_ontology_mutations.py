@@ -287,7 +287,7 @@ class Workspace:
             yield db
 
     def note(self, name: str, text: str | None = None) -> str:
-        (self.settings.data_dir / name).write_text(text or f"{name} source text.\n", encoding="utf-8")
+        (self.settings.data_dir / name).write_text(text or f"{name} source text, 2026-11-20.\n", encoding="utf-8")
         return name
 
     def revision(self, file: str) -> str:

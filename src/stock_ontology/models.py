@@ -181,18 +181,23 @@ CoercedStage = Annotated[Stage | None, BeforeValidator(STAGE.coerce)]
 CoercedSentiment = Annotated[Sentiment | None, BeforeValidator(SENTIMENT.coerce)]
 
 
-def _sent_as_required(*fields: str) -> ConfigDict:
-    """Make `fields` required in the JSON schema a model is sent, with no default and no null. Python
-    still accepts an answer without them, so the pipeline can regenerate it rather than lose the note."""
+def _sent_as_required(*fields: str, nullable: tuple[str, ...] = ()) -> ConfigDict:
+    """Make `fields` required in the JSON schema a model is sent, with no default and no null, and
+    `nullable` ones required with null allowed, so a model states that it has no value. Python still
+    accepts an answer without them, so the pipeline can regenerate it rather than lose the note."""
     def require(schema: dict[str, Any]) -> None:
-        for field in fields:
+        for field in (*fields, *nullable):
             prop = schema["properties"][field]
             prop.pop("default", None)
+            if field in nullable:
+                continue
             options = [option for option in prop.get("anyOf", []) if option.get("type") != "null"]
             if len(options) == 1:
                 del prop["anyOf"]
                 prop.update(options[0])
-        schema["required"] = [*schema.get("required", []), *(f for f in fields if f not in schema.get("required", []))]
+        schema["required"] = [
+            *schema.get("required", []), *(f for f in (*fields, *nullable) if f not in schema.get("required", [])),
+        ]
 
     return ConfigDict(json_schema_extra=require)
 
@@ -219,7 +224,7 @@ class ExtractedEntity(BaseModel):
 class ExtractedEvent(BaseModel):
     """Event (fact, news, earnings, catalyst, or meeting) extracted from a document."""
 
-    model_config = _sent_as_required("event_type")
+    model_config = _sent_as_required("event_type", nullable=("event_date",))
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'ev1'.")
     name: str = Field(description="Short title of the event or factual observation.")
@@ -230,7 +235,8 @@ class ExtractedEvent(BaseModel):
     )
     event_date: str | None = Field(
         default=None,
-        description="ISO date YYYY-MM-DD when the event occurred or is expected.",
+        description="ISO date YYYY-MM-DD the event happened, was released, or is expected. Null when the document "
+        "gives no exact day.",
     )
     period_start: str | None = Field(
         default=None,
@@ -261,7 +267,7 @@ class ExtractedEvent(BaseModel):
 class ExtractedView(BaseModel):
     """Subjective view (rumor, analyst report, PM view) extracted from a document."""
 
-    model_config = _sent_as_required("view_type")
+    model_config = _sent_as_required("view_type", nullable=("as_of",))
 
     temp_id: str = Field(description="Temporary ID unique within this extraction, e.g. 'v1'.")
     name: str = Field(description="Short title summarizing the thesis, rumor, or opinion.")
@@ -289,7 +295,10 @@ class ExtractedView(BaseModel):
         default="medium",
         description=f"Speaker or author conviction: {_choices(CONVICTION.members)}.",
     )
-    as_of: str | None = Field(default=None, description="ISO date YYYY-MM-DD when the view was stated.")
+    as_of: str | None = Field(
+        default=None,
+        description="ISO date YYYY-MM-DD when the view was stated. Null when the document gives no exact day.",
+    )
     facets: list[FacetKV] = Field(
         default_factory=list,
         description="Dynamic facets including optional author, speaker_role, source_kind, horizon.",

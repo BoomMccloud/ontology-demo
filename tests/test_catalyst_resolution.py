@@ -284,6 +284,11 @@ class _NewsLLM:
         ])
 
 
+def _days(name: str) -> str:
+    """The days the note's events are dated: the pipeline keeps only a date the note states."""
+    return " ".join(day for _, day in EVENTS.get(name, []) if day)
+
+
 class _Desk:
     """One workspace: the seeded graph, a notes folder, one worker clock, and the fake LLM."""
 
@@ -357,7 +362,7 @@ class _Desk:
     def process(self, name: str) -> dict[str, Any]:
         self.clock.advance(minutes=1)
         path = self.settings.data_dir / name
-        path.write_text(f"# {name}\n\nRubin news.\n", encoding="utf-8")
+        path.write_text(f"# {name}\n\nRubin news. {_days(name)}\n", encoding="utf-8")
         ref = self.jobs.request_processing(name)
         self.drain()
         return self.jobs.get_status(ref.job_id)
