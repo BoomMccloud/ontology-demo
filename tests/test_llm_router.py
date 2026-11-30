@@ -37,7 +37,7 @@ from stock_ontology.llm import (
     create_llm_client,
 )
 from stock_ontology.llm.agent_model import AgentModelChain, build_agent_models
-from stock_ontology.models import CatalystLinkSuggestions, ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node
 from stock_ontology.web import create_app
 
 
@@ -276,58 +276,62 @@ def test_router_fallback_across_error_types_and_operations() -> None:
     assert p_secondary.chat_calls == 4
 
 
-def test_router_falls_back_for_catalyst_link_suggestions_through_generate_structured() -> None:
-    """`suggest_catalyst_links` reaches each provider through `generate_structured` with its own
-    schema, and falls back like consensus (proposal catalyst-resolution)."""
+# One thesis with one catalyst whose event occurred, as the worker offers them.
+_OFFERED = [{"id": "ths_1", "statement": "Rubin leads.", "record_ids": ["evt_1", "vw_1"], "catalysts": [
+    {"id": "cat_1", "event": "Rubin ships", "outcome": "Capex rises", "record_ids": ["evt_1"]}]}]
+
+
+def test_router_falls_back_for_evidence_suggestions_through_generate_structured() -> None:
+    """`suggest_evidence` reaches each provider through `generate_structured` with its own schema, and
+    falls back like consensus (proposals catalyst-resolution, claim-contract)."""
+    from stock_ontology.models import EvidenceSuggestions
 
     class _ServerError(RuntimeError):
         status_code = 503
 
     answer = {
-        "driver_links": [{"driver_id": "drv_1", "event_id": "evt_1", "reason": "Shipped."}],
-        "outcome_links": [{"prediction_id": "prd_1", "event_id": "evt_1", "role": "happened", "reason": "Raised."}],
+        "thesis_links": [{"thesis_id": "ths_1", "record_id": "vw_1", "polarity": "contradicts"}],
+        "outcome_links": [{"catalyst_id": "cat_1", "record_id": "evt_1", "polarity": "supports"}],
     }
     primary = _StubProvider("dashscope", side_effects=[_ServerError("503 Service Unavailable")])
     secondary = _StubProvider("gemini", side_effects=[answer])
     router = LLMRouter([primary, secondary], cooldown_seconds=0.0)
 
-    result = router.suggest_catalyst_links(
-        predictions=[{"id": "prd_1", "outcome": "Capex rises", "evidence": [],
-                      "drivers": [{"id": "drv_1", "event": "Rubin ships", "evidence": []}]}],
-        events=[{"id": "evt_1", "name": "Rubin racks ship"}],
-    )
-    assert isinstance(result, CatalystLinkSuggestions)
-    assert [(link.driver_id, link.prediction_id, link.event_id, link.role, link.same_as_event_id)
-            for link in result.links] == [
-        ("drv_1", None, "evt_1", "occurred", None), (None, "prd_1", "evt_1", "happened", None),
+    result = router.suggest_evidence(theses=_OFFERED, records=[{"id": "evt_1", "name": "Rubin racks ship"}])
+    assert isinstance(result, EvidenceSuggestions)
+    assert [(link.thesis_id, link.catalyst_id, link.node_id, link.polarity) for link in result.links] == [
+        ("ths_1", None, "vw_1", "contradicts"), ("ths_1", "cat_1", "evt_1", "supports"),
     ]
     assert [(a.provider, a.operation, a.error_kind) for a in router.last_attempts] == [
-        ("dashscope", "suggest_catalyst_links", "server"),
-        ("gemini", "suggest_catalyst_links", None),
+        ("dashscope", "suggest_evidence", "server"),
+        ("gemini", "suggest_evidence", None),
     ]
     assert (primary.chat_calls, secondary.chat_calls) == (1, 1)
 
 
-def test_the_link_answer_format_cannot_express_a_wrong_target_and_role() -> None:
-    """A live model named an outcome with the driver's role, and the worker dropped its correct answer
-    (live test, 2026-11-29). Each kind of link has its own list, with its target and role required."""
-    from stock_ontology.models import CatalystLinkAnswer
+def test_the_evidence_prompt_holds_every_offered_target_and_record_and_what_polarity_means() -> None:
+    from stock_ontology.llm.prompts import EVIDENCE_SYSTEM_PROMPT, build_evidence_prompt
 
-    defs = CatalystLinkAnswer.model_json_schema()["$defs"]
-    driver, outcome = defs["DriverLinkAnswer"], defs["OutcomeLinkAnswer"]
-    assert set(driver["properties"]) == {"driver_id", "event_id", "reason", "same_as_event_id"}
-    assert {"driver_id", "event_id", "reason"} <= set(driver["required"])
-    assert set(outcome["properties"]) == {"prediction_id", "event_id", "role", "reason", "same_as_event_id"}
-    assert {"prediction_id", "event_id", "role", "reason"} <= set(outcome["required"])
-    assert outcome["properties"]["role"]["enum"] == ["happened", "did_not_happen"]
-    assert set(CatalystLinkAnswer.model_json_schema()["required"]) == {"driver_links", "outcome_links"}
+    prompt = build_evidence_prompt(theses=_OFFERED, records=[{"id": "evt_1", "name": "Rubin racks ship"}])
+    for text in ("ths_1", "Rubin leads.", "cat_1", "Capex rises", "record_ids", "Rubin racks ship"):
+        assert text in prompt, text
+    for text in ("thesis_links", "outcome_links", "supports", "contradicts", "record_ids", "not whether it is good"):
+        assert text in EVIDENCE_SYSTEM_PROMPT, text
 
-    links = CatalystLinkAnswer.model_validate({
-        "driver_links": [{"driver_id": "d", "event_id": "e", "reason": "r", "same_as_event_id": "e0"}],
-        "outcome_links": [{"prediction_id": "p", "event_id": "e", "role": "did_not_happen", "reason": "r"}],
-    }).suggestions().links
-    assert [(x.driver_id, x.prediction_id, x.role, x.same_as_event_id) for x in links] == [
-        ("d", None, "occurred", "e0"), (None, "p", "did_not_happen", None)]
+
+def test_the_link_answer_format_cannot_express_a_wrong_target_and_polarity() -> None:
+    """A live model named an outcome with a role it didn't have, and the worker dropped its correct answer
+    (live test, 2026-11-29). Each kind of link has its own list, with its target and polarity required, and
+    an outcome's thesis is the offered one it belongs to, so a link can't name another."""
+    from stock_ontology.models import EvidenceAnswer
+
+    schema = EvidenceAnswer.model_json_schema()
+    thesis, outcome = schema["$defs"]["ThesisEvidenceAnswer"], schema["$defs"]["OutcomeEvidenceAnswer"]
+    assert set(thesis["properties"]) == set(thesis["required"]) == {"thesis_id", "record_id", "polarity"}
+    assert set(outcome["properties"]) == set(outcome["required"]) == {"catalyst_id", "record_id", "polarity"}
+    for link in (thesis, outcome):
+        assert link["properties"]["polarity"]["enum"] == ["supports", "contradicts"]
+    assert set(schema["required"]) == {"thesis_links", "outcome_links"}
 
 
 def test_one_malformed_link_does_not_lose_the_others_and_a_wrong_shape_is_refused(
@@ -335,18 +339,29 @@ def test_one_malformed_link_does_not_lose_the_others_and_a_wrong_shape_is_refuse
 ) -> None:
     """Not every provider enforces the schema. A bad link is dropped with a warning; an answer holding no
     readable link, or neither list, is an error the job retries, not zero suggestions."""
-    from stock_ontology.models import CatalystLinkAnswer
+    from stock_ontology.models import EvidenceAnswer
 
-    good = {"driver_id": "d", "event_id": "e", "reason": "r"}
-    bad = {"prediction_id": "p", "event_id": "e", "role": "occurred", "reason": "r"}
+    good = {"thesis_id": "ths_1", "record_id": "vw_1", "polarity": "supports"}
+    bad = {"catalyst_id": "cat_1", "record_id": "evt_1", "polarity": "support"}
     with caplog.at_level(logging.WARNING):
-        answer = CatalystLinkAnswer.model_validate({"driver_links": [good], "outcome_links": [bad]})
-    assert [x.driver_id for x in answer.suggestions().links] == ["d"]
+        answer = EvidenceAnswer.model_validate({"thesis_links": [good], "outcome_links": [bad]})
+    assert [(x.thesis_id, x.catalyst_id, x.node_id) for x in answer.suggestions(_OFFERED).links] == [("ths_1", None, "vw_1")]
     assert "outcome_links" in caplog.text
-    assert CatalystLinkAnswer.model_validate({"driver_links": []}).suggestions().links == []
-    for wrong in ({}, {"links": [good]}, {"outcome_links": [bad]}, {"driver_links": "none"}):
+    assert EvidenceAnswer.model_validate({"thesis_links": []}).suggestions(_OFFERED).links == []
+    for wrong in ({}, {"links": [good]}, {"outcome_links": [bad]}, {"thesis_links": "none"}):
         with pytest.raises(ValueError):
-            CatalystLinkAnswer.model_validate(wrong)
+            EvidenceAnswer.model_validate(wrong)
+
+
+def test_a_link_to_a_catalyst_that_was_not_offered_is_dropped_with_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    from stock_ontology.models import EvidenceAnswer
+
+    answer = EvidenceAnswer.model_validate({"outcome_links": [
+        {"catalyst_id": catalyst, "record_id": "evt_1", "polarity": "supports"} for catalyst in ("cat_x", "cat_1")]})
+    with caplog.at_level(logging.WARNING):
+        links = answer.suggestions(_OFFERED).links
+    assert [x.catalyst_id for x in links] == ["cat_1"]
+    assert "cat_x" in caplog.text
 
 
 @pytest.mark.parametrize(("model", "field"), [

@@ -416,69 +416,49 @@ class ConsensusSynthesis(BaseModel):
         return fold_cautious_conviction(data)
 
 
-class CatalystLinkSuggestion(BaseModel):
-    """One new event offered as evidence for one driver or one prediction's outcome; an analyst
-    accepts or rejects it. Exactly one of `driver_id` and `prediction_id` is set."""
+class EvidenceSuggestion(BaseModel):
+    """One record suggested as evidence on a thesis, or on one of its catalysts' outcomes."""
 
-    driver_id: str | None = Field(
-        default=None, description="ID of an offered driver the event is evidence for, with role occurred; else null."
-    )
-    prediction_id: str | None = Field(
-        default=None,
-        description="ID of an offered prediction whose outcome the event is evidence for, with role happened or "
-        "did_not_happen; else null.",
-    )
-    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
-    role: Literal["occurred", "happened", "did_not_happen"] = Field(
-        description="occurred: the event is the one the driver watches for. happened: it shows the prediction's "
-        "outcome happened. did_not_happen: it shows the outcome did not happen."
-    )
-    reason: str = Field(description="One short sentence on why this event bears on the driver or outcome.")
-    same_as_event_id: str | None = Field(
-        default=None,
-        description="ID of an earlier evidence event that this event reports again, or null.",
-    )
+    thesis_id: str
+    catalyst_id: str | None = None
+    node_id: str
+    polarity: Literal["supports", "contradicts"]
 
 
-class CatalystLinkSuggestions(BaseModel):
-    """The links a model suggests between a note's new events and predictions with their drivers."""
+class EvidenceSuggestions(BaseModel):
+    """The evidence a model suggests from a note's records."""
 
-    links: list[CatalystLinkSuggestion] = Field(default_factory=list)
+    links: list[EvidenceSuggestion] = Field(default_factory=list)
 
 
-class DriverLinkAnswer(BaseModel):
-    """One new event that is the event a driver watches for."""
+class ThesisEvidenceAnswer(BaseModel):
+    """One record that bears on a thesis's statement."""
 
-    driver_id: str = Field(description="ID of an offered driver. Only cite IDs present in the input.")
-    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
-    reason: str = Field(description="One short sentence on why this event bears on the driver.")
-    same_as_event_id: str | None = Field(
-        default=None, description="ID of an earlier evidence event that this event reports again, or null.",
+    thesis_id: str = Field(description="ID of an offered thesis. Only cite IDs present in the input.")
+    record_id: str = Field(description="One of that thesis's `record_ids`.")
+    polarity: Literal["supports", "contradicts"] = Field(
+        description="supports: the record is evidence that the thesis's statement holds. contradicts: that it does not."
     )
 
 
-class OutcomeLinkAnswer(BaseModel):
-    """One new event that shows a prediction's outcome happened or did not happen."""
+class OutcomeEvidenceAnswer(BaseModel):
+    """One record that bears on a catalyst's outcome."""
 
-    prediction_id: str = Field(description="ID of an offered prediction. Only cite IDs present in the input.")
-    event_id: str = Field(description="ID of one of the new events. Only cite IDs present in the input.")
-    role: Literal["happened", "did_not_happen"] = Field(
-        description="happened: the event shows the outcome happened. did_not_happen: it shows it did not."
-    )
-    reason: str = Field(description="One short sentence on why this event bears on the outcome.")
-    same_as_event_id: str | None = Field(
-        default=None, description="ID of an earlier evidence event that this event reports again, or null.",
+    catalyst_id: str = Field(description="ID of an offered catalyst. Only cite IDs present in the input.")
+    record_id: str = Field(description="One of that catalyst's `record_ids`.")
+    polarity: Literal["supports", "contradicts"] = Field(
+        description="supports: the record is evidence that the outcome came true. contradicts: that it did not."
     )
 
 
-class CatalystLinkAnswer(BaseModel):
+class EvidenceAnswer(BaseModel):
     """The answer format a model is sent: each kind of link has its own list, so it can't name an
-    outcome with a driver's role or leave its target out."""
+    outcome with another thesis or leave its target out."""
 
-    model_config = _sent_as_required("driver_links", "outcome_links")
+    model_config = _sent_as_required("thesis_links", "outcome_links")
 
-    driver_links: list[DriverLinkAnswer] = Field(default_factory=list)
-    outcome_links: list[OutcomeLinkAnswer] = Field(default_factory=list)
+    thesis_links: list[ThesisEvidenceAnswer] = Field(default_factory=list)
+    outcome_links: list[OutcomeEvidenceAnswer] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
@@ -487,9 +467,9 @@ class CatalystLinkAnswer(BaseModel):
         with neither list, or with links and none readable, is refused so the call is retried."""
         if not isinstance(data, dict):
             return data
-        kinds: dict[str, type[BaseModel]] = {"driver_links": DriverLinkAnswer, "outcome_links": OutcomeLinkAnswer}
+        kinds: dict[str, type[BaseModel]] = {"thesis_links": ThesisEvidenceAnswer, "outcome_links": OutcomeEvidenceAnswer}
         if not any(isinstance(data.get(name), list) for name in kinds):
-            raise ValueError("The answer has no driver_links or outcome_links list.")  # noqa: TRY003
+            raise ValueError("The answer has no thesis_links or outcome_links list.")  # noqa: TRY003
         kept: dict[str, list[Any]] = {}
         dropped = 0
         for name, kind in kinds.items():
@@ -504,8 +484,18 @@ class CatalystLinkAnswer(BaseModel):
             raise ValueError("None of the answer's links could be read.")  # noqa: TRY003
         return kept
 
-    def suggestions(self) -> CatalystLinkSuggestions:
-        return CatalystLinkSuggestions(links=[
-            *(CatalystLinkSuggestion(role="occurred", **link.model_dump()) for link in self.driver_links),
-            *(CatalystLinkSuggestion(**link.model_dump()) for link in self.outcome_links),
-        ])
+    def suggestions(self, theses: list[dict[str, Any]]) -> EvidenceSuggestions:
+        """The links, each outcome's under the offered thesis it belongs to; one that was not offered is
+        dropped with a warning."""
+        thesis_of = {str(c["id"]): str(t["id"]) for t in theses for c in t["catalysts"]}
+        links = [EvidenceSuggestion(thesis_id=link.thesis_id, node_id=link.record_id, polarity=link.polarity)
+                 for link in self.thesis_links]
+        for link in self.outcome_links:
+            if link.catalyst_id not in thesis_of:
+                logger.warning("Dropped a suggested link to a catalyst that was not offered: %s", link.catalyst_id)
+                continue
+            links.append(EvidenceSuggestion(
+                thesis_id=thesis_of[link.catalyst_id], catalyst_id=link.catalyst_id, node_id=link.record_id,
+                polarity=link.polarity,
+            ))
+        return EvidenceSuggestions(links=links)

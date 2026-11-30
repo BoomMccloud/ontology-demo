@@ -249,31 +249,30 @@ def build_consensus_prompt(
 
 
 
-CATALYST_LINK_SYSTEM_PROMPT = """You are a research analyst checking new news against an equity fund's predictions.
-Each prediction names one outcome expected by a date. Its drivers are events that would make that outcome
-more or less likely. Given the predictions and a note's new events, suggest which events bear on which
-drivers and outcomes. An analyst confirms or rejects every suggestion, so suggest only links a careful
-reader would accept.
+EVIDENCE_SYSTEM_PROMPT = """You are a research analyst reading new records against an equity fund's theses.
+Each thesis is a statement about one company. Its catalysts are events that already occurred, each with the
+outcome we predicted would follow. Given the theses and a note's new records, suggest which records are
+evidence on which statements and outcomes. A portfolio manager weighs every suggestion, so suggest only links
+a careful reader would accept.
 
 Guidelines:
-- Put a link in `driver_links` when the event is the one that driver watches for.
-- Put a link in `outcome_links` with role `happened` when the event shows that prediction's outcome happened,
-  or `did_not_happen` when it shows the outcome did not happen. No driver has to occur first.
-- One event may bear on both a driver and an outcome; give each its own link.
-- A driver with verdict `did_not_occur` can still take a late report.
-- Treat a rumor or an unconfirmed report as weak evidence and say so in `reason`.
-- When an event reports again something already in an `evidence` list, set `same_as_event_id` to that
-  earlier event's ID.
-- Keep `reason` to one short sentence. Cite only driver, prediction and event IDs present in the input.
-- Return no links when no event bears on any driver or outcome.
+- Put a link in `thesis_links` when the record bears on the thesis's statement: `supports` when it is evidence
+  the statement holds, `contradicts` when it is evidence it does not.
+- Put a link in `outcome_links` only when the record shows something about that outcome, for the period the
+  outcome is about: `supports` when it is evidence the outcome came true, `contradicts` when it is evidence it
+  did not. Judge the outcome itself, not whether it is good for the thesis or the company.
+- Link only a record listed in that thesis's or catalyst's `record_ids`.
+- One record may bear on several statements and outcomes; give each its own link.
+- Cite only thesis, catalyst and record IDs present in the input.
+- Return no links when no record bears on any statement or outcome.
 """
 
 
-def build_catalyst_link_prompt(*, predictions: list[dict[str, Any]], events: list[dict[str, Any]]) -> str:
-    """Build the user prompt for suggesting links from a note's new events to drivers and outcomes."""
+def build_evidence_prompt(*, theses: list[dict[str, Any]], records: list[dict[str, Any]]) -> str:
+    """Build the user prompt for suggesting a note's records as evidence on theses and outcomes."""
     return (
-        f"Predictions (with their drivers, and each one's evidence so far):\n{json.dumps(predictions, indent=2)}\n\n"
-        f"New events from the note:\n{json.dumps(events, indent=2)}"
+        f"Theses (with their catalysts, and the records each can take):\n{json.dumps(theses, indent=2)}\n\n"
+        f"New records from the note:\n{json.dumps(records, indent=2)}"
     )
 
 

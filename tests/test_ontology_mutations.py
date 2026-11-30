@@ -30,10 +30,10 @@ import sqlite_vec
 from stock_ontology.config import Settings, note_revision
 from stock_ontology.db import OntologyDB
 from stock_ontology.models import (
-    CatalystLinkSuggestion,
-    CatalystLinkSuggestions,
     ConsensusSynthesis,
     Edge,
+    EvidenceSuggestion,
+    EvidenceSuggestions,
     ExtractedEdge,
     ExtractedEntity,
     ExtractedEvent,
@@ -672,18 +672,16 @@ def _previewed_linked_record(ws: Workspace, status: dict[str, Any]) -> None:
     assert nvidia is not None and nvidia.facets["sector"] == "Semiconductors", "the preview wrote the live graph"
 
 
-# --- claim graph writes (proposals theme-catalysts-phase-1, catalyst-demo, catalyst-resolution). Claim
-# jobs write only `claim_*` rows, so a good case leaves every `_graph` table unchanged and checks the
-# claim rows instead.
+# --- claim graph writes (proposals theme-catalysts-phase-1, catalyst-demo, claim-contract). Claim jobs
+# write only `claim_*` rows, so a good case leaves every `_graph` table unchanged and checks the claim
+# rows instead. `note.md`'s fact `NVIDIA rack ramp` is ABOUT NVIDIA and dated 2026-11-20.
 
 THEME = "AI Infrastructure & Capex"
-PREDICTION = {
-    "outcome": "Volume orders arrive.", "by_date": "2027-06-30", "polarity": "support", "reason": "Orders prove it.",
+RAMP = "NVIDIA rack ramp"
+CATALYST = {
+    "event": "Hyperscaler qualification", "by_date": "2999-03-31", "polarity": "support",
+    "outcome": "Volume orders arrive.", "settle_by": "2999-06-30", "reason": "It gates orders.",
 }
-DRIVER = {
-    "event": "Hyperscaler qualification", "by_date": "2027-03-31", "effect": "more_likely", "reason": "It gates orders.",
-}
-PASSED = {**PREDICTION, "by_date": "2025-01-31"}
 
 
 def _claim(kind: str, params: Callable[[Workspace], dict[str, Any]]) -> Callable[[Workspace], str]:
@@ -693,27 +691,50 @@ def _claim(kind: str, params: Callable[[Workspace], dict[str, Any]]) -> Callable
     return submit
 
 
+def _write(ws: Workspace, kind: str, **params: Any) -> dict[str, Any]:
+    return ws.run_ok(ws.jobs.submit_claim(kind, params).job_id)["result"]
+
+
 def _seed_thesis(ws: Workspace) -> str:
-    """A candidate thesis for NVIDIA on the base theme; returns its ID."""
-    ref = ws.jobs.submit_claim(
-        "claim.thesis.add", {"theme_id": ws.node_id(THEME), "company_ids": [ws.node_id("NVIDIA")], "statement": "T"}
-    )
-    return str(ws.run_ok(ref.job_id)["result"]["thesis_ids"][0])
+    """An Open thesis for NVIDIA on the base theme; returns its ID."""
+    return str(_write(ws, "claim.thesis.add", theme_id=ws.node_id(THEME), company_ids=[ws.node_id("NVIDIA")],
+                      statement="T")["thesis_ids"][0])
 
 
-def _seed_prediction(ws: Workspace, prediction: dict[str, str] = PREDICTION) -> str:
-    ref = ws.jobs.submit_claim("claim.prediction.add", {"thesis_id": _seed_thesis(ws), **prediction})
-    return str(ws.run_ok(ref.job_id)["result"]["prediction_id"])
+def _seed_catalyst(ws: Workspace, **changes: str) -> str:
+    """A Waiting catalyst on a seeded thesis, added long before the notes' records; returns its ID."""
+    catalyst = str(_write(ws, "claim.catalyst.add", thesis_id=_seed_thesis(ws), **{**CATALYST, **changes})["catalyst_id"])
+    with ws.write() as db:
+        db.conn.execute("UPDATE claim_catalysts SET created_at = '2026-01-01T00:00:00+00:00'")
+        db.conn.execute(
+            "UPDATE nodes SET facets_json = json_set(facets_json, '$.event_type', 'news') WHERE name = ?", (RAMP,))
+        db.conn.commit()
+    return catalyst
 
 
-def _seed_driver(ws: Workspace) -> str:
-    ref = ws.jobs.submit_claim("claim.driver.add", {"prediction_id": _seed_prediction(ws), **DRIVER})
-    return str(ws.run_ok(ref.job_id)["result"]["driver_id"])
-
-
-def _prediction_of(ws: Workspace, driver_id: str) -> dict[str, Any]:
+def _thesis_of(ws: Workspace, catalyst_id: str) -> str:
     with ws.read() as db:
-        return db.claims.get_prediction(db.claims.get_driver(driver_id)["prediction_id"])
+        return str(db.claims.get_catalyst(catalyst_id)["thesis_id"])
+
+
+def _seed_occurred(ws: Workspace, followed: str = "") -> str:
+    """A seeded catalyst matched to `RAMP` and, with `followed`, graded by hand."""
+    catalyst = _seed_catalyst(ws)
+    _write(ws, "claim.event.match", catalyst_id=catalyst, event_id=ws.node_id(RAMP))
+    if followed:
+        _write(ws, "claim.prediction.grade", catalyst_id=catalyst, followed=followed, node_ids=[])
+    return catalyst
+
+
+def _link_of(ws: Workspace, catalyst_id: str) -> dict[str, Any]:
+    return {"thesis_id": _thesis_of(ws, catalyst_id), "catalyst_id": catalyst_id, "node_id": ws.node_id(RAMP)}
+
+
+def _seed_link(ws: Workspace, followed: str = "followed") -> dict[str, Any]:
+    """`RAMP` linked to a graded catalyst, in support of its outcome; the link's IDs."""
+    link = _link_of(ws, _seed_occurred(ws, followed))
+    _write(ws, "claim.evidence.link", **link, polarity="supports")
+    return link
 
 
 def _claim_rows(ws: Workspace) -> dict[str, list[tuple[Any, ...]]]:
@@ -722,105 +743,68 @@ def _claim_rows(ws: Workspace) -> dict[str, list[tuple[Any, ...]]]:
             "theses": [tuple(r) for r in db.conn.execute(
                 "SELECT n.name, t.statement, t.status, t.reason FROM claim_theses t "
                 "JOIN nodes n ON n.id = t.company_id ORDER BY n.name, t.statement")],
-            "predictions": [tuple(r) for r in db.conn.execute(
-                "SELECT outcome, by_date, polarity, reason, verdict FROM claim_predictions")],
-            "drivers": [tuple(r) for r in db.conn.execute(
-                "SELECT event, by_date, effect, reason, verdict FROM claim_drivers")],
+            "catalysts": [tuple(r) for r in db.conn.execute(
+                "SELECT c.event, c.by_date, c.polarity, c.outcome, c.settle_by, c.reason, c.occurred, n.name, c.followed "
+                "FROM claim_catalysts c LEFT JOIN nodes n ON n.id = c.event_id")],
+            "evidence": [tuple(r) for r in db.conn.execute(
+                "SELECT e.catalyst_id IS NOT NULL, n.name, e.polarity, e.basis FROM claim_evidence e "
+                "JOIN nodes n ON n.id = e.node_id ORDER BY 1, 2")],
         }
 
 
 def _claims_are(**expected: list[tuple[Any, ...]]) -> Callable[[Workspace, dict[str, Any]], None]:
     def check(ws: Workspace, _status: dict[str, Any]) -> None:
-        assert _claim_rows(ws) == {"theses": [], "predictions": [], "drivers": [], **expected}
+        assert _claim_rows(ws) == {"theses": [], "catalysts": [], "evidence": [], **expected}
 
     return check
 
 
-NVIDIA_T = ("NVIDIA", "T", "candidate", "")
-OPEN_PREDICTION = (*PREDICTION.values(), "open")
-OPEN_DRIVER = (*DRIVER.values(), "open")
+NVIDIA_T = ("NVIDIA", "T", "open", "")
+WAITING = (*CATALYST.values(), "open", None, "open")
 
 
-# --- catalyst resolution (proposal catalyst-resolution). The worker queues `catalyst.suggest`
-# after a processed note and `catalyst.window` on a scan pass; these cases insert those jobs
-# directly. `note.md`'s event `NVIDIA rack ramp` is ABOUT NVIDIA.
-
-RAMP = "NVIDIA rack ramp"
+def _occurred(followed: str = "open") -> tuple[Any, ...]:
+    return (*CATALYST.values(), "occurred", RAMP, followed)
 
 
 class _LinkingLLM(_FakeLLM):
-    """Suggests every offered event for every offered driver, or for every offered outcome in one role."""
+    """Suggests every offered record in support of every offered thesis."""
 
-    def __init__(self, role: str = "occurred") -> None:
-        super().__init__()
-        self.role = role
-
-    def suggest_catalyst_links(
-        self, *, predictions: list[Any], events: list[Any], **_: Any
-    ) -> CatalystLinkSuggestions:
-        targets = [
-            {"driver_id": d["id"]} for p in predictions for d in p["drivers"]
-        ] if self.role == "occurred" else [{"prediction_id": p["id"]} for p in predictions]
-        return CatalystLinkSuggestions(links=[
-            CatalystLinkSuggestion(**target, event_id=e["id"], role=self.role, reason="It matches.")
-            for target in targets for e in events
+    def suggest_evidence(self, *, theses: list[Any], records: list[Any], **_: Any) -> EvidenceSuggestions:
+        return EvidenceSuggestions(links=[
+            EvidenceSuggestion(thesis_id=t["id"], node_id=r["id"], polarity="supports") for t in theses for r in records
         ])
 
 
-def _insert_worker_job(ws: Workspace, kind: str, payload: dict[str, Any]) -> str:
-    """Queue a job the worker would queue itself."""
-    job_id = f"job_{kind}_{uuid.uuid4().hex[:8]}"
-    now = datetime.now(UTC)
-    with ws.write() as db:
-        db.jobs.insert(job_id=job_id, kind=kind, target="note.md", revision="", priority=job_priority(kind),
-                       payload=payload, created_at=now.isoformat(), now=now)
-    return job_id
-
-
-def _suggest(event_ids: Callable[[Workspace], list[str]]) -> Callable[[Workspace], str]:
+def _suggest(node_ids: Callable[[Workspace], list[str]]) -> Callable[[Workspace], str]:
+    """Queue the job the worker queues itself after a note is logged."""
     def submit(ws: Workspace) -> str:
-        _seed_driver(ws)
+        _seed_thesis(ws)
         ws.llm = _LinkingLLM()
-        return _insert_worker_job(ws, "catalyst.suggest", {"file": "note.md", "event_ids": event_ids(ws)})
+        job_id = f"job_suggest_{uuid.uuid4().hex[:8]}"
+        now = datetime.now(UTC)
+        with ws.write() as db:
+            db.jobs.insert(job_id=job_id, kind="catalyst.suggest", target="note.md", revision="",
+                           priority=job_priority("catalyst.suggest"), payload={"file": "note.md", "node_ids": node_ids(ws)},
+                           created_at=now.isoformat(), now=now)
+        return job_id
 
     return submit
 
 
-def _seed_link(ws: Workspace, role: str) -> str:
-    """A prediction with a driver on NVIDIA's thesis, and one suggested link to `RAMP` in `role`; its ID."""
-    _seed_driver(ws)
-    ws.llm = _LinkingLLM(role)
-    ws.run_ok(_insert_worker_job(ws, "catalyst.suggest", {"file": "note.md", "event_ids": [ws.node_id(RAMP)]}))
-    with ws.read() as db:
-        (link_id,) = [str(r[0]) for r in db.conn.execute("SELECT id FROM claim_links")]
-    return link_id
-
-
-def _link(kind: str, link_id: Callable[[Workspace], str]) -> Callable[[Workspace], str]:
-    return _claim(kind, lambda ws: {"link_id": link_id(ws)})
-
-
-def _window(before: str) -> Callable[[Workspace], str]:
-    def submit(ws: Workspace) -> str:
-        _seed_driver(ws)
-        return _insert_worker_job(ws, "catalyst.window", {"before": before})
-
-    return submit
-
-
-def _links_are(
-    *expected: tuple[Any, ...], thesis: tuple[Any, ...] = NVIDIA_T, prediction: tuple[Any, ...] = OPEN_PREDICTION,
-    driver: tuple[Any, ...] = OPEN_DRIVER,
-) -> Callable[[Workspace, dict[str, Any]], None]:
-    """The seeded thesis, prediction and driver, and the links as (event, role, state)."""
-    def check(ws: Workspace, status: dict[str, Any]) -> None:
-        _claims_are(theses=[thesis], predictions=[prediction], drivers=[driver])(ws, status)
-        with ws.read() as db:
-            assert [tuple(r) for r in db.conn.execute(
-                "SELECT n.name, l.role, l.state FROM claim_links l JOIN nodes n ON n.id = l.event_id ORDER BY 1, 2"
-            )] == list(expected)
-
-    return check
+def _repair_merging_a_claimed_company(ws: Workspace) -> str:
+    """A duplicate NVIDIA node holds a thesis with a graded catalyst; the operator's repair merges it."""
+    catalyst = _seed_occurred(ws, "followed")
+    thesis = _thesis_of(ws, catalyst)
+    with ws.write() as db:
+        db.upsert_node(Node(id="ent_dup", node_type="entity", name="nvidia", summary="", facets={
+            "entity_type": "company", "sector": "Semiconductors"}))
+        db.conn.execute("UPDATE claim_theses SET company_id = 'ent_dup' WHERE id = ?", (thesis,))
+        db.conn.commit()
+        with db.transaction():
+            db.claims.add_evidence([(thesis, None, ws.node_id(RAMP), "contradicts")], "suggested")
+    plan = plan_rollout(ws.settings, load_repair_registry(ws.settings.registry_path), adoption=False)
+    return ws.jobs.submit_operator("repair", plan.job_payload(ws.settings, adoption=False)).job_id
 
 
 GOOD_CASES: list[Case] = [
@@ -862,6 +846,14 @@ GOOD_CASES: list[Case] = [
         _repair(change_graph_after_review=False),
         removed={"nodes": {("event", "Orphan event")}, "edges": {("Orphan event", "ABOUT", "NVIDIA", None)}},
     ),
+    Case(
+        "repair",
+        "merges-a-claimed-company",
+        _repair_merging_a_claimed_company,
+        removed={"nodes": {("entity", "nvidia")}},
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[_occurred("followed")],
+                          evidence=[(0, RAMP, "contradicts", "suggested")]),
+    ),
     Case("registry.publish", "next-version", _publish(), check=_published_not_applied),
     Case(
         "registry.apply",
@@ -880,102 +872,102 @@ GOOD_CASES: list[Case] = [
         _claim("claim.thesis.add", lambda ws: {
             "theme_id": ws.node_id(THEME), "company_ids": [ws.node_id("NVIDIA"), ws.node_id("TSMC")], "statement": "T",
         }),
-        check=_claims_are(theses=[NVIDIA_T, ("TSMC", "T", "candidate", "")]),
+        check=_claims_are(theses=[NVIDIA_T, ("TSMC", "T", "open", "")]),
     ),
     Case(
-        "claim.thesis.edit",
-        "candidate-to-in",
-        _claim("claim.thesis.edit", lambda ws: {
-            "thesis_id": _seed_thesis(ws), "status": "in", "reason": "Ships in volume.",
+        "claim.thesis.reword",
+        "statement-only",
+        _claim("claim.thesis.reword", lambda ws: {"thesis_id": _seed_thesis(ws), "statement": "T2"}),
+        check=_claims_are(theses=[("NVIDIA", "T2", "open", "")]),
+    ),
+    Case(
+        "claim.thesis.settle",
+        "accept-with-a-reason",
+        _claim("claim.thesis.settle", lambda ws: {
+            "thesis_id": _seed_thesis(ws), "status": "accept", "reason": "Ships in volume.",
         }),
-        check=_claims_are(theses=[("NVIDIA", "T", "in", "Ships in volume.")]),
+        check=_claims_are(theses=[("NVIDIA", "T", "accept", "Ships in volume.")]),
+    ),
+    Case(
+        "claim.thesis.reopen",
+        "settled-to-open",
+        _claim("claim.thesis.reopen", lambda ws: {"reason": "Guidance was cut.", "thesis_id": _write(
+            ws, "claim.thesis.settle", thesis_id=_seed_thesis(ws), status="reject", reason="Lost it.")["thesis_id"]}),
+        check=_claims_are(theses=[("NVIDIA", "T", "open", "Guidance was cut.")]),
     ),
     Case(
         "claim.thesis.remove",
-        "with-its-predictions-and-drivers",
-        _claim("claim.thesis.remove", lambda ws: {"thesis_id": _prediction_of(ws, _seed_driver(ws))["thesis_id"]}),
+        "with-its-catalysts-and-evidence",
+        _claim("claim.thesis.remove", lambda ws: {"thesis_id": _seed_link(ws)["thesis_id"]}),
         check=_claims_are(),
     ),
     Case(
-        "claim.prediction.add",
-        "support-with-an-open-outcome",
-        _claim("claim.prediction.add", lambda ws: {"thesis_id": _seed_thesis(ws), **PREDICTION}),
-        check=_claims_are(theses=[NVIDIA_T], predictions=[OPEN_PREDICTION]),
+        "claim.catalyst.add",
+        "support-and-waiting",
+        _claim("claim.catalyst.add", lambda ws: {"thesis_id": _seed_thesis(ws), **CATALYST}),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[WAITING]),
     ),
     Case(
-        "claim.prediction.edit",
-        "support-to-detract",
-        _claim("claim.prediction.edit", lambda ws: {"prediction_id": _seed_prediction(ws), "polarity": "detract"}),
-        check=_claims_are(theses=[NVIDIA_T], predictions=[
-            (PREDICTION["outcome"], PREDICTION["by_date"], "detract", PREDICTION["reason"], "open")]),
-    ),
-    Case(
-        "claim.prediction.remove",
-        "with-its-drivers",
-        _claim("claim.prediction.remove", lambda ws: {"prediction_id": _prediction_of(ws, _seed_driver(ws))["id"]}),
+        "claim.catalyst.remove",
+        "while-waiting",
+        _claim("claim.catalyst.remove", lambda ws: {"catalyst_id": _seed_catalyst(ws)}),
         check=_claims_are(theses=[NVIDIA_T]),
     ),
     Case(
-        "claim.driver.add",
-        "more-likely-and-open",
-        _claim("claim.driver.add", lambda ws: {"prediction_id": _seed_prediction(ws), **DRIVER}),
-        check=_claims_are(theses=[NVIDIA_T], predictions=[OPEN_PREDICTION], drivers=[OPEN_DRIVER]),
+        "claim.event.match",
+        "news-in-the-window-moves-no-status",
+        _claim("claim.event.match", lambda ws: {"catalyst_id": _seed_catalyst(ws), "event_id": ws.node_id(RAMP)}),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[_occurred()]),
     ),
     Case(
-        "claim.driver.edit",
-        "more-to-less-likely",
-        _claim("claim.driver.edit", lambda ws: {"driver_id": _seed_driver(ws), "effect": "less_likely"}),
-        check=_claims_are(theses=[NVIDIA_T], predictions=[OPEN_PREDICTION], drivers=[
-            (DRIVER["event"], DRIVER["by_date"], "less_likely", DRIVER["reason"], "open")]),
+        "claim.event.did_not_occur",
+        "past-its-by-date",
+        _claim("claim.event.did_not_occur", lambda ws: {
+            "catalyst_id": _seed_catalyst(ws, by_date="2025-01-31", settle_by="2025-01-31")}),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[(
+            CATALYST["event"], "2025-01-31", "support", CATALYST["outcome"], "2025-01-31", CATALYST["reason"],
+            "did_not_occur", None, "open")]),
     ),
     Case(
-        "claim.driver.remove",
-        "keeps-its-prediction",
-        _claim("claim.driver.remove", lambda ws: {"driver_id": _seed_driver(ws)}),
-        check=_claims_are(theses=[NVIDIA_T], predictions=[OPEN_PREDICTION]),
+        "claim.prediction.grade",
+        "came-true-with-a-record-moves-no-status",
+        _claim("claim.prediction.grade", lambda ws: {
+            "catalyst_id": _seed_occurred(ws), "followed": "followed", "node_ids": [ws.node_id(RAMP)]}),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[_occurred("followed")],
+                          evidence=[(1, RAMP, "supports", "confirmed")]),
     ),
     Case(
-        "claim.outcome.decide",
-        "did-not-happen-moves-nothing",
-        _claim("claim.outcome.decide", lambda ws: {
-            "prediction_id": _seed_prediction(ws, PASSED), "verdict": "did_not_happen", "reason": "No orders came.",
-        }),
-        check=_claims_are(theses=[NVIDIA_T], predictions=[(*PASSED.values(), "did_not_happen")]),
+        "claim.prediction.grade",
+        "did-not-come-true-by-hand",
+        _claim("claim.prediction.grade", lambda ws: {
+            "catalyst_id": _seed_occurred(ws), "followed": "did_not_follow", "node_ids": []}),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[_occurred("did_not_follow")]),
+    ),
+    Case(
+        "claim.evidence.link",
+        "new-on-the-thesis",
+        _claim("claim.evidence.link", lambda ws: {
+            "thesis_id": _seed_thesis(ws), "node_id": ws.node_id(RAMP), "polarity": "contradicts"}),
+        check=_claims_are(theses=[NVIDIA_T], evidence=[(0, RAMP, "contradicts", "suggested")]),
+    ),
+    Case(
+        "claim.evidence.confirm",
+        "agrees-with-the-grade",
+        _claim("claim.evidence.confirm", _seed_link),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[_occurred("followed")],
+                          evidence=[(1, RAMP, "supports", "confirmed")]),
+    ),
+    Case(
+        "claim.evidence.remove",
+        "while-new",
+        _claim("claim.evidence.remove", _seed_link),
+        check=_claims_are(theses=[NVIDIA_T], catalysts=[_occurred("followed")]),
     ),
     Case(
         "catalyst.suggest",
-        "pending-link-from-news",
+        "new-evidence-from-a-note",
         _suggest(lambda ws: [ws.node_id(RAMP)]),
-        check=_links_are((RAMP, "occurred", "suggested")),
-    ),
-    Case(
-        "claim.link.accept",
-        "occurred-sets-the-driver-and-moves-no-status",
-        _link("claim.link.accept", lambda ws: _seed_link(ws, "occurred")),
-        check=_links_are((RAMP, "occurred", "accepted"), driver=(*DRIVER.values(), "occurred")),
-    ),
-    Case(
-        "claim.link.accept",
-        "outcome-happened-while-no-driver-did",
-        _link("claim.link.accept", lambda ws: _seed_link(ws, "happened")),
-        check=_links_are(
-            (RAMP, "happened", "accepted"), prediction=(*PREDICTION.values(), "happened"),
-            thesis=("NVIDIA", "T", "in", "The support prediction's outcome happened: Volume orders arrive.; "
-                    "NVIDIA rack ramp (2026-11-20)"),
-        ),
-    ),
-    Case(
-        "claim.link.reject",
-        "verdicts-stay-open",
-        _link("claim.link.reject", lambda ws: _seed_link(ws, "occurred")),
-        check=_links_are((RAMP, "occurred", "rejected")),
-    ),
-    Case(
-        "catalyst.window",
-        "closes-the-driver-and-leaves-the-outcome",
-        _window("2027-07-01"),
-        check=_claims_are(
-            theses=[NVIDIA_T], predictions=[OPEN_PREDICTION], drivers=[(*DRIVER.values(), "did_not_occur")]),
+        check=_claims_are(theses=[NVIDIA_T], evidence=[(0, RAMP, "supports", "suggested")]),
     ),
 ]
 
@@ -1063,11 +1055,26 @@ BAD_CASES: list[Case] = [
         because="No theme with id",
     ),
     Case(
-        "claim.thesis.edit",
-        "out-without-a-reason",
-        _claim("claim.thesis.edit", lambda ws: {"thesis_id": _seed_thesis(ws), "status": "out"}),
+        "claim.thesis.reword",
+        "missing-thesis",
+        _claim("claim.thesis.reword", lambda ws: {"thesis_id": "ths_missing", "statement": "T2"}),
+        fails_with="not_found",
+        because="Thesis not found",
+    ),
+    Case(
+        "claim.thesis.settle",
+        "already-settled",
+        _claim("claim.thesis.settle", lambda ws: {"status": "reject", "reason": "R", "thesis_id": _write(
+            ws, "claim.thesis.settle", thesis_id=_seed_thesis(ws), status="accept", reason="R")["thesis_id"]}),
         fails_with="invalid",
-        because="needs a written reason",
+        because="already settled",
+    ),
+    Case(
+        "claim.thesis.reopen",
+        "already-open",
+        _claim("claim.thesis.reopen", lambda ws: {"thesis_id": _seed_thesis(ws), "reason": "R"}),
+        fails_with="invalid",
+        because="already Open",
     ),
     Case(
         "claim.thesis.remove",
@@ -1077,84 +1084,70 @@ BAD_CASES: list[Case] = [
         because="Thesis not found",
     ),
     Case(
-        "claim.prediction.add",
+        "claim.catalyst.add",
         "missing-thesis",
-        _claim("claim.prediction.add", lambda ws: {"thesis_id": "ths_missing", **PREDICTION}),
-        fails_with="invalid",
+        _claim("claim.catalyst.add", lambda ws: {"thesis_id": "ths_missing", **CATALYST}),
+        fails_with="not_found",
         because="Thesis not found",
     ),
     Case(
-        "claim.prediction.edit",
-        "missing-prediction",
-        _claim("claim.prediction.edit", lambda ws: {"prediction_id": "prd_missing", "reason": "x"}),
-        fails_with="not_found",
-        because="Prediction not found",
-    ),
-    Case(
-        "claim.prediction.remove",
-        "missing-prediction",
-        _claim("claim.prediction.remove", lambda ws: {"prediction_id": "prd_missing"}),
-        fails_with="not_found",
-        because="Prediction not found",
-    ),
-    Case(
-        "claim.driver.add",
-        "missing-prediction",
-        _claim("claim.driver.add", lambda ws: {"prediction_id": "prd_missing", **DRIVER}),
+        "claim.catalyst.remove",
+        "already-occurred",
+        _claim("claim.catalyst.remove", lambda ws: {"catalyst_id": _seed_occurred(ws)}),
         fails_with="invalid",
-        because="Prediction not found",
+        because="not Waiting",
     ),
     Case(
-        "claim.driver.edit",
-        "missing-driver",
-        _claim("claim.driver.edit", lambda ws: {"driver_id": "drv_missing", "reason": "x"}),
-        fails_with="not_found",
-        because="Driver not found",
+        "claim.event.match",
+        "another-companys-event",
+        _claim("claim.event.match", lambda ws: {
+            "catalyst_id": _seed_catalyst(ws), "event_id": ws.node_id("Vertiv cooling orders")}),
+        fails_with="invalid",
+        because="can't be matched",
     ),
     Case(
-        "claim.driver.remove",
-        "missing-driver",
-        _claim("claim.driver.remove", lambda ws: {"driver_id": "drv_missing"}),
-        fails_with="not_found",
-        because="Driver not found",
-    ),
-    Case(
-        "claim.outcome.decide",
+        "claim.event.did_not_occur",
         "before-its-date-passes",
-        _claim("claim.outcome.decide", lambda ws: {
-            "prediction_id": _seed_prediction(ws, {**PREDICTION, "by_date": "2999-12-31"}), "verdict": "happened",
-            "reason": "Early.",
-        }),
+        _claim("claim.event.did_not_occur", lambda ws: {"catalyst_id": _seed_catalyst(ws)}),
         fails_with="invalid",
-        because="until its date, 2999-12-31, has passed",
+        because="hasn't passed",
+    ),
+    Case(
+        "claim.prediction.grade",
+        "before-its-event-occurred",
+        _claim("claim.prediction.grade", lambda ws: {
+            "catalyst_id": _seed_catalyst(ws), "followed": "followed", "node_ids": []}),
+        fails_with="invalid",
+        because="only after its event occurred",
+    ),
+    Case(
+        "claim.evidence.link",
+        "another-companys-record",
+        _claim("claim.evidence.link", lambda ws: {
+            "thesis_id": _seed_thesis(ws), "node_id": ws.node_id("Vertiv cooling orders"), "polarity": "supports"}),
+        fails_with="invalid",
+        because="can't be evidence",
+    ),
+    Case(
+        "claim.evidence.confirm",
+        "against-the-grade",
+        _claim("claim.evidence.confirm", lambda ws: _seed_link(ws, "did_not_follow")),
+        fails_with="invalid",
+        because="doesn't agree",
+    ),
+    Case(
+        "claim.evidence.remove",
+        "missing-link",
+        _claim("claim.evidence.remove", lambda ws: _link_of(ws, _seed_occurred(ws))),
+        fails_with="not_found",
+        because="No such evidence link",
     ),
     Case(
         "catalyst.suggest",
-        "events-gone",
+        "records-gone",
         _suggest(lambda ws: ["evt_missing"]),
         fails_with="not_found",
-        because="events exist any more",
-    ),
-    Case(
-        "claim.link.accept",
-        "missing-link",
-        _link("claim.link.accept", lambda ws: "lnk_missing"),
-        fails_with="not_found",
-        because="Link not found",
-    ),
-    Case(
-        "claim.link.reject",
-        "missing-link",
-        _link("claim.link.reject", lambda ws: "lnk_missing"),
-        fails_with="not_found",
-        because="Link not found",
-    ),
-    Case(
-        "catalyst.window",
-        "date-not-valid",
-        _window("soon"),
-        fails_with="invalid",
-        because="window's date is not valid",
+        because="records exist any more",
     ),
 ]
 

@@ -304,135 +304,108 @@ def test_every_vocab_member_has_an_enum_key_in_every_locale() -> None:
     assert missing == []
 
 
+# The contract's fixed words (data model, Part 2), as English shows them.
+_FIXED_WORDS = {
+    "thesis.status_open": "Open", "thesis.status_accept": "Accept", "thesis.status_reject": "Reject",
+    "thesis.polarity_support": "Supports", "thesis.polarity_detract": "Detracts",
+    "thesis.occurred_open": "Waiting", "thesis.occurred_occurred": "Occurred",
+    "thesis.occurred_did_not_occur": "Did not occur",
+    "thesis.followed_open": "Waiting", "thesis.followed_followed": "Came true",
+    "thesis.followed_did_not_follow": "Did not come true",
+    "thesis.evidence_supports": "Supports", "thesis.evidence_contradicts": "Contradicts",
+    "thesis.basis_suggested": "New", "thesis.basis_confirmed": "Considered",
+    "thesis.past_due": "Past due", "thesis.by_hand": "Graded by hand, no record",
+    "thesis.new_supports": "New evidence for", "thesis.new_contradicts": "New evidence against",
+    "thesis.keep_followed": "Keep Came true", "thesis.keep_did_not_follow": "Keep Did not come true",
+    "thesis.change_followed": "Change to Came true", "thesis.change_did_not_follow": "Change to Did not come true",
+    "thesis.change_open": "Back to waiting",
+}
+
+
+def test_claim_labels_are_the_contracts_fixed_words_and_the_old_words_are_gone() -> None:
+    catalogs = load_catalogs()
+    assert {key: catalogs["en"].get(key) for key in _FIXED_WORDS} == _FIXED_WORDS
+    for code in SUPPORTED_LANGUAGE_CODES:
+        assert all(catalogs[code].get(key) for key in _FIXED_WORDS), code
+        left = [key for key in catalogs[code] if re.match(
+            r"thesis\.(predictions|drivers?|effect|verdict|decide|role|suggestions|same_as|history|change_(link|occurred|"
+            r"happened|status|did_not_(occur|happen))|col_(news|target|reason|decision|when|change|detail|verdict)|"
+            r"awaiting|evidence_(count|repeat)|status_(in|out|candidate)|.*(prediction|driver))", key)]
+        assert left == [], (code, left)
+
+
 def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -> None:
-    """The thesis page, the theme page's thesis list and forms, and the company page's thesis
-    section, with a prediction's polarity, its drivers and every verdict, resolve every locale key in
-    all six languages (proposals theme-catalysts-phase-1, catalyst-demo, catalyst-resolution)."""
+    """The thesis page with every action it offers, the theme page's thesis list and form, and the company
+    page's thesis section, with every verdict and computed label, resolve every locale key in all six
+    languages (proposals theme-catalysts-phase-1, catalyst-demo, claim-contract)."""
     from fastapi.testclient import TestClient
     from web_support import DIM as WEB_DIM
     from web_support import FakeWebLLM, seed_web_db
 
-    from stock_ontology.services import ProcessingService
+    from stock_ontology.models import Edge, Node
     from stock_ontology.web import create_app
-    from stock_ontology.worker import Worker
 
     db_path = tmp_path / "claims_i18n.db"
     seed_web_db(db_path)
     settings = Settings(db_path=db_path, embedding_dim=WEB_DIM, data_dir=tmp_path, registry_path=tmp_path / "none.json")
+    past = "2019-12-01T00:00:00+00:00"
+    with OntologyDB(db_path, embedding_dim=WEB_DIM) as db:
+        for node_id in ("evt_match", "evt_a", "evt_b", "evt_c"):
+            db.upsert_node(Node(id=node_id, node_type="event", name=node_id, summary="s",
+                                facets={"event_type": "news", "status": "occurred", "event_date": "2020-01-01"}),
+                           embedding=[1.0] + [0.0] * (WEB_DIM - 1))
+            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="ABOUT",
+                                facets={"basis": "extracted"}))
+        theses = {status: db.claims.add_theses("thm_power", ["ent_nvda"], f"Cooling wins: {status}.", past)[0]
+                  for status in ("open", "accept", "reject")}
 
-    def apply(kind: str, params: dict[str, Any]) -> dict[str, Any]:
-        ref = ProcessingService(settings).submit_claim(kind, params)
-        Worker(settings, llm_factory=lambda _s: None).run_once(scan=False)
-        return ProcessingService(settings).get_status(ref.job_id)["result"]
+        def catalyst(thesis: str, by: str = "2020-01-01", polarity: str = "support") -> str:
+            return db.claims.add_catalyst(theses[thesis], event="Qualification", by_date=by, polarity=polarity,
+                                          outcome="Volume orders.", settle_by=by, reason="It gates orders.", now=past)
 
-    (thesis_id,) = apply("claim.thesis.add", {
-        "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "Cooling wins.",
-    })["thesis_ids"]
-    for polarity, by_date in (("support", "2999-06-30"), ("detract", "2020-06-30")):
-        prediction_id = apply("claim.prediction.add", {
-            "thesis_id": thesis_id, "outcome": "Volume orders.", "by_date": by_date, "polarity": polarity,
-            "reason": "Orders prove it.",
-        })["prediction_id"]
-    for effect in ("more_likely", "less_likely"):
-        apply("claim.driver.add", {
-            "prediction_id": prediction_id, "event": "Qualification", "by_date": "2999-03-31", "effect": effect,
-            "reason": "Qualification gates the orders.",
-        })
+        catalyst("open", "2999-01-01", "detract")
+        catalyst("open")
+        missed, waiting, followed, not_followed, by_hand = (catalyst("open") for _ in range(5))
+        with db.transaction():
+            db.claims.set_occurred(missed, "did_not_occur", None, past)
+            for row in (waiting, followed, not_followed, by_hand):
+                db.claims.set_occurred(row, "occurred", "evt_match", past)
+            db.claims.set_followed(followed, "followed", past)
+            db.claims.set_followed(not_followed, "did_not_follow", past)
+            db.claims.set_followed(by_hand, "followed", past)
+            for row in (followed, not_followed):
+                db.claims.add_evidence([(theses["open"], row, "evt_a", "supports"),
+                                        (theses["open"], row, "evt_b", "contradicts")], "suggested")
+            db.claims.record_evidence(theses["open"], followed, "evt_c", "supports")
+            for status in ("accept", "reject"):
+                db.claims.set_thesis_status(theses[status], status, "Settled.", past)
+                db.claims.add_evidence([(theses[status], None, "evt_a", "supports"),
+                                        (theses[status], None, "evt_b", "contradicts")], "suggested")
     llm = FakeWebLLM()
     client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
     key_re = re.compile(r"(?<![.\w])(?:thesis|theme|entity|page_context|api)\.[a-z_]+\b")
     for lang in SUPPORTED_LANGUAGE_CODES:
-        for url in (f"/thesis/{thesis_id}", "/theme/thm_power", "/entity/ent_nvda"):
+        pages = {}
+        for url in (*(f"/thesis/{i}" for i in theses.values()), "/theme/thm_power", "/entity/ent_nvda"):
             page = client.get(url, params={"lang": lang})
             assert page.status_code == 200, (lang, url)
             assert key_re.findall(page.text) == [], (lang, url, key_re.findall(page.text))
-        thesis_page = client.get(f"/thesis/{thesis_id}?lang={lang}").text
-        for key in ("thesis.status_candidate", "thesis.polarity_support", "thesis.polarity_detract",
-                    "thesis.verdict_open", "thesis.effect_more_likely", "thesis.effect_less_likely",
-                    "thesis.awaiting_decision", "thesis.add_prediction", "thesis.add_driver", "thesis.decide"):
-            assert translate(key, lang=lang) in html.unescape(thesis_page), (lang, key)
-        # The theme and company pages show each prediction with its drivers too.
+            pages[url] = html.unescape(page.text)
+        thesis_page = pages[f"/thesis/{theses['open']}"]
+        for key in (*_FIXED_WORDS, "thesis.past_settle_by", "thesis.match", "thesis.grade", "thesis.grade_again",
+                    "thesis.link", "thesis.confirm", "thesis.unlink", "thesis.add_catalyst", "thesis.remove_catalyst",
+                    "thesis.settle"):
+            if key not in ("thesis.new_supports", "thesis.new_contradicts"):
+                assert translate(key, lang=lang) in thesis_page, (lang, key)
+        settled = pages[f"/thesis/{theses['accept']}"]
+        for key in ("thesis.new_supports", "thesis.new_contradicts", "thesis.reopen"):
+            assert translate(key, lang=lang) in settled, (lang, key)
+        # The theme and company pages show each catalyst with its verdicts and labels too.
         for url in ("/theme/thm_power", "/entity/ent_nvda"):
-            page = client.get(url, params={"lang": lang}).text
-            for key in ("thesis.polarity_detract", "thesis.effect_more_likely", "thesis.effect_less_likely",
-                        "thesis.awaiting_decision"):
-                assert translate(key, lang=lang) in html.unescape(page), (lang, url, key)
-
-
-def test_thesis_suggestions_evidence_and_history_render_in_every_language(tmp_path: Path) -> None:
-    """The thesis page's pending suggestions, accepted evidence with its date, and dated history
-    resolve every locale key in all six languages (proposal catalyst-resolution)."""
-    from datetime import UTC, datetime
-
-    from fastapi.testclient import TestClient
-    from web_support import DIM as WEB_DIM
-    from web_support import FakeWebLLM, seed_web_db
-
-    from stock_ontology.models import CatalystLinkSuggestion, CatalystLinkSuggestions
-    from stock_ontology.services import ProcessingService
-    from stock_ontology.services.processing import job_priority
-    from stock_ontology.web import create_app
-    from stock_ontology.worker import Worker
-
-    class _Linker:
-        def suggest_catalyst_links(
-            self, *, predictions: list[Any], events: list[Any], **_: Any
-        ) -> CatalystLinkSuggestions:
-            return CatalystLinkSuggestions(links=[
-                CatalystLinkSuggestion(event_id=e["id"], reason="It matches.", **target)
-                for p in predictions for e in events for target in (
-                    {"driver_id": p["drivers"][0]["id"], "role": "occurred"},
-                    {"prediction_id": p["id"], "role": "happened"},
-                    {"prediction_id": p["id"], "role": "did_not_happen"},
-                )
-            ])
-
-    db_path = tmp_path / "resolution_i18n.db"
-    seed_web_db(db_path)
-    settings = Settings(db_path=db_path, embedding_dim=WEB_DIM, data_dir=tmp_path, registry_path=tmp_path / "none.json")
-    worker = Worker(settings, llm_factory=lambda _s: _Linker())
-
-    def apply(kind: str, params: dict[str, Any]) -> dict[str, Any]:
-        ref = ProcessingService(settings).submit_claim(kind, params)
-        worker.run_once(scan=False)
-        status = ProcessingService(settings).get_status(ref.job_id)
-        assert status["state"] == "succeeded", status
-        return status["result"]
-
-    (thesis_id,) = apply("claim.thesis.add", {
-        "theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "Cooling wins.",
-    })["thesis_ids"]
-    prediction_id = apply("claim.prediction.add", {
-        "thesis_id": thesis_id, "outcome": "Volume orders.", "by_date": "2027-06-30", "polarity": "support",
-        "reason": "Orders prove it.",
-    })["prediction_id"]
-    apply("claim.driver.add", {
-        "prediction_id": prediction_id, "event": "Qualification", "by_date": "2027-03-31", "effect": "more_likely",
-        "reason": "Qualification gates the orders.",
-    })
-    now = datetime.now(UTC)
-    with OntologyDB(db_path, embedding_dim=WEB_DIM) as db:
-        db.jobs.insert(job_id="job_suggest_i18n", kind="catalyst.suggest", target="", revision="",
-                       priority=job_priority("catalyst.suggest"), payload={"event_ids": ["evt_q3"]},
-                       created_at=now.isoformat(), now=now)
-    worker.run_once(scan=False)
-    with OntologyDB(db_path, embedding_dim=WEB_DIM, read_only=True) as db:
-        links = {link["role"]: link["id"] for link in db.claims.thesis_links(thesis_id)}
-    apply("claim.link.accept", {"link_id": links["occurred"]})
-    apply("claim.link.accept", {"link_id": links["did_not_happen"]})
-
-    llm = FakeWebLLM()
-    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
-    key_re = re.compile(r"(?<![.\w])(?:thesis|theme|entity|page_context|api)\.[a-z_]+\b")
-    for lang in SUPPORTED_LANGUAGE_CODES:
-        page = client.get(f"/thesis/{thesis_id}", params={"lang": lang})
-        assert page.status_code == 200, lang
-        assert key_re.findall(page.text) == [], (lang, key_re.findall(page.text))
-        for key in ("thesis.suggestions", "thesis.accept", "thesis.reject", "thesis.history",
-                    "thesis.change_link_accepted", "thesis.change_occurred", "thesis.change_did_not_happen",
-                    "thesis.verdict_did_not_happen", "thesis.role_happened"):
-            assert translate(key, lang=lang) in html.unescape(page.text), (lang, key)
-        assert translate("thesis.evidence_count", lang=lang, count=1) in page.text, lang
+            for key in ("thesis.polarity_detract", "thesis.occurred_did_not_occur", "thesis.followed_did_not_follow",
+                        "thesis.past_due", "thesis.past_settle_by", "thesis.by_hand", "thesis.new_supports",
+                        "thesis.status_reject"):
+                assert translate(key, lang=lang) in pages[url], (lang, url, key)
 
 
 def test_note_reader_changed_and_missing_states_render_in_every_language(tmp_path: Path) -> None:

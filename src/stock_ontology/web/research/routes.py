@@ -1,5 +1,5 @@
 """Research module routes: overview, companies, themes, the entity, theme, and thesis pages, and
-claim writes (per-company theses, predictions and drivers) queued as worker jobs."""
+claim writes (per-company theses, catalysts and evidence) queued as worker jobs."""
 
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def build_router(shell: WebShell) -> APIRouter:
 
     @router.post("/api/claims", status_code=202)
     def submit_claim(request: Request, payload: ClaimRequest) -> JSONResponse:
-        """Queue a thesis, prediction, driver or link write; the page polls `/api/jobs/{job_id}`."""
+        """Queue a thesis, catalyst or evidence write; the page polls `/api/jobs/{job_id}`."""
         shell.require_note_actions(request)
         try:
             ref = shell.processing.submit_claim(payload.kind, payload.params)

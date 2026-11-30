@@ -1554,11 +1554,17 @@ def test_search_nodes_by_name_matches_names_and_aliases_within_types(tmp_path: P
 
 
 # ---------------------------------------------------------------------------
-# Claim graph (proposals theme-catalysts-phase-1, catalyst-demo, catalyst-resolution): per-company
-# theses, their predictions and drivers, links from events to either, and the dated history
+# Claim graph (proposals theme-catalysts-phase-1, catalyst-demo, claim-contract): per-company
+# theses, their catalysts, and the records linked to either as evidence
 # ---------------------------------------------------------------------------
 
-CLAIM_TABLES = {"claim_theses", "claim_predictions", "claim_drivers", "claim_links", "claim_history"}
+CLAIM_TABLES = {"claim_theses", "claim_catalysts", "claim_evidence"}
+NOW = "2027-01-05T09:00:00+00:00"
+
+
+def _claim_tables(db: OntologyDB) -> set[str]:
+    return {str(r[0]) for r in db.conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'claim_%'")}
 
 
 def _claim_db(path: Path) -> OntologyDB:
@@ -1570,362 +1576,348 @@ def _claim_db(path: Path) -> OntologyDB:
              facets={"entity_type": "company", "sector": "Tech"}),
         Node(id="ent_a2", node_type="entity", name="Supplier A Holdings", summary="s",
              facets={"entity_type": "company", "sector": "Tech"}),
-        Node(id="evt_q", node_type="event", name="Qualification", summary="s", facets={"event_type": "earnings"}),
+        Node(id="evt_q", node_type="event", name="Qualification", summary="s",
+             facets={"event_type": "earnings", "status": "occurred", "event_date": "2027-02-01"}),
+        Node(id="evt_q2", node_type="event", name="Qualification dup", summary="s",
+             facets={"event_type": "earnings", "status": "occurred", "event_date": "2027-02-02"}),
     ]):
         db.upsert_node(node, embedding=_unit_vec(idx))
     return db
 
 
-def _prediction(db: OntologyDB, thesis_id: str) -> str:
-    return db.claims.add_prediction(thesis_id, "Volume orders.", "2027-06-30", "support", "Orders prove it.")
+def _thesis(db: OntologyDB, company_id: str = "ent_a", theme_id: str = "thm_dc", statement: str = "T") -> str:
+    (thesis,) = db.claims.add_theses(theme_id, [company_id], statement, NOW)
+    return thesis
 
 
-def _driver(db: OntologyDB, prediction_id: str, by_date: str = "2027-03-31") -> str:
-    return db.claims.add_driver(prediction_id, "Qualification", by_date, "more_likely", "Gated.")
+_CATALYST = {"event": "Qualification", "by_date": "2027-03-31", "polarity": "support", "outcome": "Volume orders.",
+             "settle_by": "2027-06-30", "reason": "Gated."}
 
 
-def _thesis_prediction_driver(db: OntologyDB) -> tuple[str, str, str]:
-    (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
-    prediction = _prediction(db, thesis)
-    return thesis, prediction, _driver(db, prediction)
+def _catalyst(db: OntologyDB, thesis_id: str, **changes: str) -> str:
+    return db.claims.add_catalyst(thesis_id, **{**_CATALYST, **changes}, now=NOW)
+
+
+def _evidence(
+    db: OntologyDB, thesis_id: str, catalyst_id: str | None, node_id: str = "evt_q", polarity: str = "supports",
+    basis: str = "suggested",
+) -> int:
+    with db.transaction():
+        return db.claims.add_evidence([(thesis_id, catalyst_id, node_id, polarity)], basis)
+
+
+def _stored_evidence(db: OntologyDB) -> list[tuple[Any, ...]]:
+    return sorted((tuple(r) for r in db.conn.execute(
+        "SELECT thesis_id, catalyst_id, node_id, polarity, basis FROM claim_evidence")), key=repr)
 
 
 def test_claim_tables_round_trip_on_a_fresh_and_an_upgraded_database(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "fresh.db") as db:
-        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "The rollout benefits optical suppliers.", "candidate", "")
-        prediction = _prediction(db, thesis)
-        lone = db.claims.add_prediction(thesis, "Margins fall.", "2027-09-30", "detract", "Price war.")
-        driver = _driver(db, prediction)
+        assert _claim_tables(db) == CLAIM_TABLES
+        thesis = _thesis(db, statement="The rollout benefits optical suppliers.")
+        catalyst = _catalyst(db, thesis)
+        assert _evidence(db, thesis, None) == 1 and _evidence(db, thesis, catalyst, polarity="contradicts") == 1
         stored = db.claims.get_thesis(thesis)
-        assert (stored["statement"], stored["company_id"], stored["status"]) == (
-            "The rollout benefits optical suppliers.", "ent_a", "candidate",
+        assert (stored["statement"], stored["company_id"], stored["status"], stored["reason"], stored["created_at"]) == (
+            "The rollout benefits optical suppliers.", "ent_a", "open", "", NOW,
         )
-        rows = {p["id"]: p for p in stored["predictions"]}
-        assert [
-            rows[prediction][key]
-            for key in ("outcome", "by_date", "polarity", "reason", "verdict", "event_id", "decided_on")
-        ] == ["Volume orders.", "2027-06-30", "support", "Orders prove it.", "open", None, None]
-        assert [
-            (d["id"], d["event"], d["by_date"], d["effect"], d["reason"], d["verdict"], d["event_id"])
-            for d in rows[prediction]["drivers"]
-        ] == [(driver, "Qualification", "2027-03-31", "more_likely", "Gated.", "open", None)]
-        assert rows[lone]["drivers"] == [], "a prediction can have no drivers"
-        assert db.claims.get_driver(driver)["prediction_id"] == prediction
-        assert db.claims.get_prediction(lone)["drivers"] == []
+        (row,) = stored["catalysts"]
+        assert {key: row[key] for key in _CATALYST} == _CATALYST
+        assert (row["id"], row["occurred"], row["event_id"], row["followed"], row["created_at"]) == (
+            catalyst, "open", None, "open", NOW)
+        assert [(e["node_id"], e["polarity"], e["basis"]) for e in stored["evidence"]] == [("evt_q", "supports", "suggested")]
+        assert [(e["node_id"], e["polarity"], e["basis"]) for e in row["evidence"]] == [("evt_q", "contradicts", "suggested")]
+        assert db.claims.get_catalyst(catalyst)["thesis_id"] == thesis and db.claims.get_catalyst("cat_x") is None
 
     # A database from before the claim graph gains its tables on the next writable open.
     legacy = tmp_path / "legacy.db"
     with _claim_db(legacy) as db:
-        for table in ("claim_history", "claim_links", "claim_drivers", "claim_predictions", "claim_theses"):
+        for table in ("claim_evidence", "claim_catalysts", "claim_theses"):
             db.conn.execute(f"DROP TABLE {table}")
         db.conn.commit()
     with OntologyDB(legacy, embedding_dim=8, read_only=True) as db:
         assert db.claims.list_theses("thm_dc") == [], "a read-only open of an older database reads no claims"
         assert db.claims.covered_company_ids("thm_dc") == set()
-        assert db.claims.company_predictions(["ent_a"]) == [] and db.claims.overdue_drivers("2099-01-01") == []
-        assert db.claims.thesis_links("ths_x") == [] and db.claims.thesis_history("ths_x") == []
-        assert db.claims.event_repeats() == []
+        assert db.claims.open_theses(["ent_a"]) == [] and db.claims.get_catalyst("cat_x") is None
     with OntologyDB(legacy, embedding_dim=8) as db:
-        tables = {r[0] for r in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        assert CLAIM_TABLES <= tables and "claim_catalysts" not in tables
-        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "Upgraded.", "candidate", "")
+        assert _claim_tables(db) == CLAIM_TABLES
+        thesis = _thesis(db)
         assert [t["id"] for t in db.claims.list_theses("thm_dc")] == [thesis]
-
-
-def test_thesis_status_prediction_polarity_and_driver_effect_are_closed_sets(tmp_path: Path) -> None:
-    with _claim_db(tmp_path / "claims.db") as db:
-        with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_theses("thm_dc", ["ent_a"], "T", "watching", "")
-        (thesis,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
-        assert db.claims.edit_thesis(thesis, "T", "out", "Lost the socket.")
-        with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_prediction(thesis, "X", "2027-01-01", "neutral", "R")
-        with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_prediction(thesis, "", "2027-01-01", "support", "R")
-        prediction = _prediction(db, thesis)
-        with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_driver(prediction, "E", "2027-01-01", "likely", "R")
-        with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_driver(prediction, "", "2027-01-01", "less_likely", "R")
-        with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_driver("prd_missing", "E", "2027-01-01", "less_likely", "R")
-        assert [p["drivers"] for p in db.claims.get_thesis(thesis)["predictions"]] == [[]]
 
 
 def test_one_thesis_add_writes_every_company_or_none(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        ids = db.claims.add_theses("thm_dc", ["ent_a", "ent_a2"], "T", "candidate", "")
+        ids = db.claims.add_theses("thm_dc", ["ent_a", "ent_a2"], "T", NOW)
         assert [db.claims.get_thesis(i)["company_id"] for i in ids] == ["ent_a", "ent_a2"]
         # A second thesis for the same company under the same theme is allowed.
-        db.claims.add_theses("thm_dc", ["ent_a"], "T", "candidate", "")
+        _thesis(db)
         assert len(db.claims.company_theses("ent_a")) == 2
         with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_theses("thm_dc", ["ent_a", "ent_missing"], "Partial", "candidate", "")
+            db.claims.add_theses("thm_dc", ["ent_a", "ent_missing"], "Partial", NOW)
         assert db.conn.execute("SELECT COUNT(*) FROM claim_theses WHERE statement = 'Partial'").fetchone()[0] == 0
 
 
-@pytest.mark.parametrize(
-    ("table", "values"),
-    [
-        ("claim_drivers", {"verdict": "occurred", "event_id": None}),  # occurred names its event
-        ("claim_drivers", {"verdict": "open", "event_id": "evt_q"}),  # an event only when it occurred
-        ("claim_drivers", {"verdict": "did_not_occur", "event_id": "evt_q"}),
-        ("claim_drivers", {"verdict": "happened", "event_id": "evt_q"}),  # an outcome's verdict
-        ("claim_predictions", {"verdict": "happened", "event_id": None, "decided_on": None}),  # no source
-        ("claim_predictions", {"verdict": "happened", "event_id": "evt_q", "decided_on": "2027-07-01"}),  # two
-        ("claim_predictions", {"verdict": "open", "event_id": "evt_q", "decided_on": None}),
-        ("claim_predictions", {"verdict": "open", "event_id": None, "decided_on": "2027-07-01"}),
-        ("claim_predictions", {"verdict": "occurred", "event_id": "evt_q", "decided_on": None}),  # a driver's verdict
-        ("claim_drivers", {"verdict": "occurred", "event_id": "evt_missing"}),
-        ("claim_predictions", {"verdict": "happened", "event_id": "evt_missing", "decided_on": None}),
-    ],
-)
-def test_driver_and_outcome_verdicts_refuse_an_inconsistent_row(
-    tmp_path: Path, table: str, values: dict[str, str | None]
+@pytest.mark.parametrize(("status", "reason", "stored"), [
+    ("open", "", True), ("open", "Reopened.", True), ("accept", "Shipped.", True), ("reject", "Lost it.", True),
+    ("accept", "", False), ("reject", "  ", False),  # settling needs a reason
+    ("candidate", "R", False), ("in", "R", False), ("out", "R", False), ("accepted", "R", False),
+])
+def test_a_thesis_is_open_or_settled_with_a_reason(tmp_path: Path, status: str, reason: str, stored: bool) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        thesis = _thesis(db)
+        if not stored:
+            with pytest.raises(sqlite3.IntegrityError), db.transaction():
+                db.claims.set_thesis_status(thesis, status, reason, NOW)
+            status, reason = "open", ""
+        else:
+            with db.transaction():
+                db.claims.set_thesis_status(thesis, status, reason, NOW)
+        row = db.claims.get_thesis(thesis)
+        assert (row["status"], row["reason"]) == (status, reason)
+
+
+@pytest.mark.parametrize("bad", [
+    {"polarity": "supports"}, {"polarity": "neutral"}, {"outcome": ""}, {"settle_by": "2027-03-30"},
+])
+def test_a_catalyst_row_is_refused_outside_its_closed_sets_or_settled_before_its_date(
+    tmp_path: Path, bad: dict[str, str]
 ) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        _thesis, _prediction_id, _driver_id = _thesis_prediction_driver(db)
+        thesis = _thesis(db)
         with pytest.raises(sqlite3.IntegrityError):
-            db.conn.execute(f"UPDATE {table} SET {', '.join(f'{key} = ?' for key in values)}", tuple(values.values()))
+            _catalyst(db, thesis, **bad)
+        with pytest.raises(sqlite3.IntegrityError):
+            _catalyst(db, "ths_missing")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.conn.execute(
+                "INSERT INTO claim_catalysts (id, thesis_id, event, by_date, polarity, outcome, created_at, updated_at) "
+                "VALUES ('c', ?, 'E', '2027-03-31', 'support', 'O', 'now', 'now')", (thesis,))
+        db.conn.rollback()
+        assert _catalyst(db, thesis, settle_by="2027-03-31"), "settle by may be the by date itself"
 
 
-def test_driver_and_outcome_verdicts_are_set_from_an_event_or_a_decision(tmp_path: Path) -> None:
+@pytest.mark.parametrize("values", [
+    {"occurred": "occurred", "event_id": None},  # occurred names its event
+    {"occurred": "open", "event_id": "evt_q"},  # an event only when it occurred
+    {"occurred": "did_not_occur", "event_id": "evt_q"},
+    {"occurred": "happened", "event_id": "evt_q"},
+    {"occurred": "occurred", "event_id": "evt_missing"},
+    {"occurred": "open", "followed": "followed"},  # never graded before the event occurred
+    {"occurred": "did_not_occur", "followed": "did_not_follow"},
+    {"occurred": "occurred", "event_id": "evt_q", "followed": "happened"},
+    {"settle_by": "2027-01-01"},
+])
+def test_catalyst_verdicts_refuse_an_inconsistent_row(tmp_path: Path, values: dict[str, str | None]) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        _thesis, prediction, driver = _thesis_prediction_driver(db)
+        _catalyst(db, _thesis(db))
+        with pytest.raises(sqlite3.IntegrityError):
+            db.conn.execute(
+                f"UPDATE claim_catalysts SET {', '.join(f'{key} = ?' for key in values)}", tuple(values.values()))
+
+
+def test_evidence_polarity_basis_target_and_node_are_closed_sets(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        thesis, other = _thesis(db), _thesis(db)
+        catalyst, others = _catalyst(db, thesis), _catalyst(db, other)
+        for polarity, basis in (("support", "suggested"), ("detract", "suggested"), ("supports", "accepted")):
+            with pytest.raises(sqlite3.IntegrityError):
+                _evidence(db, thesis, None, polarity=polarity, basis=basis)
+        with pytest.raises(sqlite3.IntegrityError):
+            _evidence(db, thesis, None, "evt_missing")
+        with pytest.raises(sqlite3.IntegrityError):
+            _evidence(db, "ths_missing", None)
+        for target in ("cat_missing", others):  # a catalyst's evidence names that catalyst's thesis
+            with pytest.raises(sqlite3.IntegrityError):
+                _evidence(db, thesis, target)
+        assert _stored_evidence(db) == []
+        _evidence(db, thesis, catalyst)
+        for column, value in (("basis", "new"), ("polarity", "neutral"), ("thesis_id", other), ("node_id", None)):
+            with pytest.raises(sqlite3.IntegrityError), db.transaction():
+                db.conn.execute(f"UPDATE claim_evidence SET {column} = ?", (value,))
+
+
+def test_one_evidence_row_per_thesis_catalyst_or_none_and_node(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        thesis, other = _thesis(db), _thesis(db)
+        catalyst, second = _catalyst(db, thesis), _catalyst(db, thesis)
+        targets = [(thesis, None), (thesis, catalyst), (thesis, second), (other, None)]
+        for target in targets:
+            assert _evidence(db, *target) == 1
+        for target in targets:
+            assert _evidence(db, *target, polarity="contradicts", basis="confirmed") == 0, "the first row is kept"
+        assert _stored_evidence(db) == sorted(((*t, "evt_q", "supports", "suggested") for t in targets), key=repr)
+        # Without the store's conflict clause the database still refuses a second row, also on the thesis itself.
+        for thesis_id, catalyst_id in targets:
+            with pytest.raises(sqlite3.IntegrityError), db.transaction():
+                db.conn.execute("INSERT INTO claim_evidence VALUES (?, ?, 'evt_q', 'contradicts', 'confirmed')",
+                                (thesis_id, catalyst_id))
+
+
+def test_evidence_is_confirmed_and_removed_per_target(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        thesis = _thesis(db)
+        catalyst = _catalyst(db, thesis)
+        for node_id in ("evt_q", "evt_q2"):
+            for target in (None, catalyst):
+                _evidence(db, thesis, target, node_id)
         with db.transaction():
-            for verdict, event_id in [("did_not_occur", None), ("occurred", "evt_q")]:
-                db.claims.set_driver_verdict(driver, verdict, event_id, "now")
-                assert (db.claims.get_driver(driver)["verdict"], db.claims.get_driver(driver)["event_id"]) == (
-                    verdict, event_id)
-            for source in ({"event_id": "evt_q"}, {"decided_on": "2027-07-01"}):
-                db.claims.set_outcome_verdict(prediction, "did_not_happen", now="now", **source)
-                row = db.claims.get_prediction(prediction)
-                assert {k: row[k] for k in ("verdict", "event_id", "decided_on")} == {
-                    "verdict": "did_not_happen", "event_id": None, "decided_on": None, **source}
-
-
-def test_edits_keep_verdicts_and_removal_cascades_from_thesis_prediction_and_driver(tmp_path: Path) -> None:
-    with _claim_db(tmp_path / "claims.db") as db:
-        thesis, prediction, driver = _thesis_prediction_driver(db)
-        second = _driver(db, prediction)
-        kept = _prediction(db, thesis)
-        kept_driver = _driver(db, kept)
-        (other,) = db.claims.add_theses("thm_dc", ["ent_a2"], "T", "candidate", "")
-        others = _prediction(db, other)
+            db.claims.confirm_evidence(thesis, None)
+        assert {(e[1], e[2]) for e in _stored_evidence(db) if e[4] == "confirmed"} == {(None, "evt_q"), (None, "evt_q2")}
         with db.transaction():
-            db.claims.set_driver_verdict(driver, "occurred", "evt_q", "now")
-            db.claims.set_outcome_verdict(prediction, "happened", event_id="evt_q", now="now")
-            db.claims.add_links([
-                _link(driver_id=driver), _link(driver_id=second), _link(prediction_id=prediction),
-                _link(driver_id=kept_driver), _link(prediction_id=others),
-            ], "now")
-        assert db.claims.edit_driver(driver, "Requalified", "2027-04-30", "less_likely", "R2")
-        assert db.claims.edit_prediction(prediction, "O2", "2027-12-31", "detract", "R2")
-        assert not db.claims.edit_driver("drv_missing", "E", "2027-04-30", "less_likely", "R")
-        assert not db.claims.edit_prediction("prd_missing", "O", "2027-04-30", "support", "R")
-        row = db.claims.get_prediction(prediction)
-        assert (row["outcome"], row["by_date"], row["polarity"], row["verdict"], row["event_id"]) == (
-            "O2", "2027-12-31", "detract", "happened", "evt_q")
-        first = db.claims.get_driver(driver)
-        assert (first["event"], first["effect"], first["verdict"]) == ("Requalified", "less_likely", "occurred")
-
-        def left() -> tuple[set[str], set[str], int]:
-            ids = [{r[0] for r in db.conn.execute(f"SELECT id FROM {t}")} for t in ("claim_predictions", "claim_drivers")]
-            return ids[0], ids[1], db.conn.execute("SELECT COUNT(*) FROM claim_links").fetchone()[0]
-
-        assert db.claims.remove_driver(driver) and not db.claims.remove_driver(driver)
-        assert left() == ({prediction, kept, others}, {second, kept_driver}, 4)
-        assert db.claims.remove_prediction(prediction) and not db.claims.remove_prediction(prediction)
-        assert left() == ({kept, others}, {kept_driver}, 2)
-        assert db.claims.remove_thesis(thesis)
-        assert left() == ({others}, set(), 1)
-
-
-def test_company_predictions_and_overdue_drivers_list_what_the_worker_needs(tmp_path: Path) -> None:
-    with _claim_db(tmp_path / "claims.db") as db:
-        thesis, prediction, driver = _thesis_prediction_driver(db)
-        closed = _driver(db, prediction, "2027-01-01")
-        due = _driver(db, prediction, "2027-01-02")
-        (other,) = db.claims.add_theses("thm_dc", ["ent_a2"], "T", "candidate", "")
-        others = _prediction(db, other)
+            db.claims.confirm_evidence(thesis, catalyst, "evt_q")
+            db.claims.remove_evidence(thesis, None, "evt_q2")
+        assert {(e[1], e[2], e[4]) for e in _stored_evidence(db)} == {
+            (None, "evt_q", "confirmed"), (catalyst, "evt_q", "confirmed"), (catalyst, "evt_q2", "suggested")}
         with db.transaction():
-            db.claims.set_driver_verdict(closed, "did_not_occur", None, "now")
-            db.claims.set_outcome_verdict(prediction, "happened", event_id="evt_q", now="now")
-        (row,) = db.claims.company_predictions(["ent_a"])
-        assert (row["id"], row["company_id"], {d["id"] for d in row["drivers"]}) == (
-            prediction, "ent_a", {driver, closed, due}), "a graded outcome and a closed driver are still listed"
-        assert {p["id"] for p in db.claims.company_predictions(["ent_a", "ent_a2"])} == {prediction, others}
-        assert db.claims.company_predictions([]) == []
-        # The by-date itself is still inside the window, and a closed driver is not overdue again.
-        assert db.claims.overdue_drivers("2027-01-02") == []
-        (overdue,) = db.claims.overdue_drivers("2027-01-03")
-        assert (overdue["id"], overdue["thesis_id"], overdue["prediction_id"]) == (due, thesis, prediction)
+            db.claims.record_evidence(thesis, catalyst, "evt_q2", "contradicts")  # linked: it agrees and is confirmed
+            db.claims.record_evidence(thesis, None, "evt_q2", "supports")
+        assert {(e[1], e[2], e[3], e[4]) for e in _stored_evidence(db) if e[2] == "evt_q2"} == {
+            (catalyst, "evt_q2", "contradicts", "confirmed"), (None, "evt_q2", "supports", "confirmed")}
+        assert db.claims.get_evidence(thesis, catalyst, "evt_q2")["polarity"] == "contradicts"
+        assert db.claims.get_evidence(thesis, None, "evt_q")["basis"] == "confirmed"
+        assert db.claims.get_evidence("ths_x", None, "evt_q") is None
 
 
-def test_merge_node_into_keeps_the_links_of_two_drivers_and_two_outcomes_apart(tmp_path: Path) -> None:
+def test_removal_cascades_from_thesis_and_catalyst(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        db.upsert_node(Node(id="evt_q2", node_type="event", name="Qualification dup", summary="s",
-                            facets={"event_type": "earnings"}), embedding=_unit_vec(7))
-        thesis, prediction, driver = _thesis_prediction_driver(db)
-        second_driver, second_prediction = _driver(db, prediction), _prediction(db, thesis)
+        thesis, other = _thesis(db), _thesis(db, "ent_a2")
+        catalyst, second, kept = _catalyst(db, thesis), _catalyst(db, thesis), _catalyst(db, other)
+        for target in ((thesis, None), (thesis, catalyst), (thesis, second), (other, kept)):
+            _evidence(db, *target)
+        assert db.claims.remove_catalyst(catalyst) and not db.claims.remove_catalyst(catalyst)
+        assert {e[1] for e in _stored_evidence(db)} == {None, second, kept}
+        assert db.claims.remove_thesis(thesis) and not db.claims.remove_thesis(thesis)
+        assert [e[:2] for e in _stored_evidence(db)] == [(other, kept)]
+        assert {str(r[0]) for r in db.conn.execute("SELECT id FROM claim_catalysts")} == {kept}
+
+
+def _record(db: OntologyDB, node_id: str, about: str | None = "ent_a", doc: str | None = None, **facets: str) -> None:
+    node_type = "view" if "view_type" in facets else "event"
+    db.upsert_node(Node(id=node_id, node_type=node_type, name=node_id, summary="s", facets=facets, source_doc_id=doc),
+                   embedding=_unit_vec(len(node_id)))
+    if about:
+        db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=about, relation="ABOUT",
+                            facets={"basis": "extracted"}))
+
+
+def test_eligible_records_are_dated_external_and_about_the_company(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        for kind in ("news", "earnings", "meeting", "fact", "catalyst"):
+            _record(db, f"e_{kind}", event_type=kind, status="occurred", event_date="2027-02-10")
+        for kind in ("analyst_report", "channel_check", "rumor", "pm_view", "consensus"):
+            _record(db, f"v_{kind}", view_type=kind, as_of="2027-02-11")
+        _record(db, "e_early", event_type="news", status="occurred", event_date="2027-02-09")
+        _record(db, "e_rumored", event_type="news", status="rumored", event_date="2027-02-10")
+        _record(db, "e_upcoming", event_type="news", status="upcoming", event_date="2027-02-10")
+        _record(db, "e_no_status", event_type="news", event_date="2027-02-10")
+        _record(db, "e_undated", event_type="news", status="occurred")
+        _record(db, "v_undated", view_type="rumor")
+        _record(db, "e_other", "ent_a2", event_type="news", status="occurred", event_date="2027-02-10")
+        _record(db, "e_unlinked", None, event_type="news", status="occurred", event_date="2027-02-10")
+        # Written outside the registry's rules: not a day, so not a date.
+        db.conn.execute("UPDATE nodes SET facets_json = json_set(facets_json, '$.event_date', 'Q3 2027') WHERE id = 'e_undated'")
+        db.conn.commit()
+
+        evidence = {"e_news", "e_earnings", "e_meeting", "e_fact", "e_catalyst", "e_early", "v_analyst_report",
+                    "v_channel_check", "v_rumor"}
+        assert {r["id"] for r in db.claims.evidence_records("ent_a")} == evidence
+        assert {r["id"]: (r["node_type"], r["date"]) for r in db.claims.evidence_records("ent_a")}["v_rumor"] == (
+            "view", "2027-02-11")
+        assert {r["id"] for r in db.claims.evidence_records("ent_a", since="2027-02-10")} == evidence - {"e_early"}
+        assert {r["id"] for r in db.claims.evidence_records("ent_a", since="2027-02-11")} == {
+            "v_analyst_report", "v_channel_check", "v_rumor"}
+        triggers = {"e_news", "e_earnings", "e_meeting"}
+        assert {r["id"] for r in db.claims.trigger_events("ent_a", "2027-02-10", "2027-02-10")} == triggers
+        assert {r["id"] for r in db.claims.trigger_events("ent_a", "2027-02-09", "2027-02-10")} == {*triggers, "e_early"}
+        assert db.claims.trigger_events("ent_a", "2027-02-11", "2027-03-01") == []
+        assert {r["id"] for r in db.claims.evidence_records("ent_a2")} == {"e_other"}
+
+
+def test_open_theses_lists_the_companies_open_theses_with_their_catalysts(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        thesis, settled, other = _thesis(db), _thesis(db), _thesis(db, "ent_a2")
+        catalyst = _catalyst(db, thesis)
         with db.transaction():
-            db.claims.add_links([
-                _link("evt_q", driver_id=driver), _link("evt_q2", driver_id=second_driver),
-                _link("evt_q", prediction_id=prediction), _link("evt_q2", prediction_id=second_prediction),
-            ], "2026-11-28")
-        db.merge_node_into("evt_q2", "evt_q")
-        assert {(link["driver_id"], link["prediction_id"], link["event_id"]) for link in db.claims.thesis_links(thesis)} == {
-            (driver, None, "evt_q"), (second_driver, None, "evt_q"),
-            (None, prediction, "evt_q"), (None, second_prediction, "evt_q"),
-        }
+            db.claims.set_thesis_status(settled, "accept", "R", NOW)
+            db.claims.set_occurred(catalyst, "occurred", "evt_q", NOW)
+            db.claims.set_followed(catalyst, "did_not_follow", NOW)
+        (row,) = db.claims.open_theses(["ent_a"])
+        assert (row["id"], [(c["id"], c["occurred"], c["followed"], c["event_id"]) for c in row["catalysts"]]) == (
+            thesis, [(catalyst, "occurred", "did_not_follow", "evt_q")])
+        assert {t["id"] for t in db.claims.open_theses(["ent_a", "ent_a2"])} == {thesis, other}
+        assert db.claims.open_theses([]) == []
 
 
-def test_merge_node_into_moves_theses_and_predictions_to_the_survivor(tmp_path: Path) -> None:
+def test_a_notes_records_are_its_events_and_views(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        (loser,) = db.claims.add_theses("thm_dc2", ["ent_a2"], "T", "candidate", "")
-        (survivor,) = db.claims.add_theses("thm_dc", ["ent_a"], "T", "in", "Ships in volume.")
-        prediction = _prediction(db, loser)
+        _record(db, "e_1", doc="doc_1", event_type="news", status="occurred")
+        _record(db, "v_1", doc="doc_1", view_type="rumor")
+        _record(db, "e_2", doc="doc_2", event_type="news", status="occurred")
+        assert db.claims.note_record_ids("doc_1") == ["e_1", "v_1"]
+        assert db.claims.about_pairs(["e_1", "v_1"]) == {("e_1", "ent_a"), ("v_1", "ent_a")}
+
+
+def test_merge_node_into_moves_theses_and_catalysts_to_the_survivor(tmp_path: Path) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        loser = _thesis(db, "ent_a2", "thm_dc2")
+        survivor = _thesis(db)
+        with db.transaction():
+            db.claims.set_thesis_status(survivor, "accept", "Ships in volume.", NOW)
+        catalyst = _catalyst(db, loser)
 
         db.merge_node_into("thm_dc2", "thm_dc")
         db.merge_node_into("ent_a2", "ent_a")
-        rows = db.claims.list_theses("thm_dc")
-        assert [(t["id"], t["company_id"], t["status"]) for t in rows] == [
-            (loser, "ent_a", "candidate"), (survivor, "ent_a", "in"),
-        ], "both theses survive; there is no uniqueness rule on theme and company"
-        assert [p["id"] for p in rows[0]["predictions"]] == [prediction]
+        rows = {t["id"]: t for t in db.claims.list_theses("thm_dc")}
+        assert {i: (t["company_id"], t["status"]) for i, t in rows.items()} == {
+            loser: ("ent_a", "open"), survivor: ("ent_a", "accept"),
+        }, "both theses survive; there is no uniqueness rule on theme and company"
+        assert [c["id"] for c in rows[loser]["catalysts"]] == [catalyst]
 
 
-def test_merge_node_into_repoints_a_driver_event_and_an_outcome_event(tmp_path: Path) -> None:
+def test_merge_node_into_repoints_a_matched_event(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        db.upsert_node(Node(id="evt_q2", node_type="event", name="Qualification dup", summary="s",
-                            facets={"event_type": "earnings"}),
-                       embedding=_unit_vec(7))
-        _thesis, prediction, driver = _thesis_prediction_driver(db)
+        catalyst = _catalyst(db, _thesis(db))
         with db.transaction():
-            db.claims.set_driver_verdict(driver, "occurred", "evt_q2", "now")
-            db.claims.set_outcome_verdict(prediction, "happened", event_id="evt_q2", now="now")
+            db.claims.set_occurred(catalyst, "occurred", "evt_q2", NOW)
         db.merge_node_into("evt_q2", "evt_q")
-        assert db.claims.get_driver(driver)["event_id"] == "evt_q"
-        assert db.claims.get_prediction(prediction)["event_id"] == "evt_q"
+        assert db.claims.get_catalyst(catalyst)["event_id"] == "evt_q"
+
+
+@pytest.mark.parametrize(("loser", "survivor", "kept"), [
+    ("suggested", "suggested", "contradicts"), ("suggested", "confirmed", "contradicts"),
+    ("confirmed", "suggested", "supports"), ("confirmed", "confirmed", "contradicts"),
+])
+def test_merge_node_into_keeps_one_evidence_row_per_target_and_a_confirmed_one_first(
+    tmp_path: Path, loser: str, survivor: str, kept: str
+) -> None:
+    with _claim_db(tmp_path / "claims.db") as db:
+        thesis, other = _thesis(db), _thesis(db)
+        catalyst, second = _catalyst(db, thesis), _catalyst(db, thesis)
+        for target in ((thesis, None), (thesis, catalyst)):
+            _evidence(db, *target, "evt_q2", "supports", loser)
+            _evidence(db, *target, "evt_q", "contradicts", survivor)
+        _evidence(db, thesis, second, "evt_q2")  # alone on its target
+        _evidence(db, other, None, "evt_q")  # another thesis's row is not its duplicate
+        db.merge_node_into("evt_q2", "evt_q")
+        basis = "confirmed" if "confirmed" in (loser, survivor) else "suggested"
+        assert _stored_evidence(db) == sorted([
+            (thesis, None, "evt_q", kept, basis), (thesis, catalyst, "evt_q", kept, basis),
+            (thesis, second, "evt_q", "supports", "suggested"), (other, None, "evt_q", "supports", "suggested"),
+        ], key=repr)
+        assert db.conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 def test_a_node_a_claim_points_at_cannot_be_deleted_out_from_under_it(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        _thesis, prediction, _driver_id = _thesis_prediction_driver(db)
+        thesis = _thesis(db)
+        catalyst = _catalyst(db, thesis)
+        _evidence(db, thesis, None, "evt_q2")
         with db.transaction():
-            db.claims.set_outcome_verdict(prediction, "happened", event_id="evt_q", now="now")
-        for node_id in ("thm_dc", "ent_a", "evt_q"):
+            db.claims.set_occurred(catalyst, "occurred", "evt_q", NOW)
+        for node_id in ("thm_dc", "ent_a", "evt_q", "evt_q2"):
             with pytest.raises(sqlite3.IntegrityError):
                 db.conn.execute("DELETE FROM nodes WHERE id = ?", (node_id,))
             db.conn.rollback()
-
-
-def _link(
-    event_id: str = "evt_q", *, driver_id: str | None = None, prediction_id: str | None = None,
-    role: str | None = None, same_as: str | None = None,
-) -> dict[str, Any]:
-    return {"driver_id": driver_id, "prediction_id": prediction_id, "event_id": event_id,
-            "role": role or ("occurred" if driver_id else "happened"), "reason": "Matches.",
-            "same_as_event_id": same_as}
-
-
-def test_claim_links_and_history_round_trip(tmp_path: Path) -> None:
-    with _claim_db(tmp_path / "fresh.db") as db:
-        thesis, prediction, driver = _thesis_prediction_driver(db)
-        links = [_link(driver_id=driver), _link(prediction_id=prediction),
-                 _link(prediction_id=prediction, role="did_not_happen")]
-        with db.transaction():
-            assert db.claims.add_links([*links, *links], "2026-11-28T09:00:00+00:00") == 3, (
-                "a repeated suggestion for one target, event, and role is stored once")
-            db.claims.record(thesis, prediction, driver, "link_accepted", "Qualification", "2026-11-28T09:01:00+00:00")
-            db.claims.record(thesis, prediction, driver, "occurred", "Qualification", "2026-11-28T09:01:00+00:00")
-            db.claims.record(thesis, prediction, None, "status", "earlier", "2026-11-28T08:00:00+00:00")
-        stored = db.claims.thesis_links(thesis)
-        assert {(link["driver_id"], link["prediction_id"], link["of_prediction_id"], link["role"], link["state"])
-                for link in stored} == {
-            (driver, None, prediction, "occurred", "suggested"),
-            (None, prediction, prediction, "happened", "suggested"),
-            (None, prediction, prediction, "did_not_happen", "suggested"),
-        }
-        assert db.claims.get_link(stored[0]["id"]) == stored[0]
-        assert db.claims.prediction_links(prediction) == stored
-        assert [(h["change"], h["driver_id"]) for h in db.claims.thesis_history(thesis)] == [
-            ("status", None), ("link_accepted", driver), ("occurred", driver)]
-
-
-@pytest.mark.parametrize("bad", [
-    {"driver_id": None, "prediction_id": None, "role": "occurred"},  # no target
-    {"both": True, "role": "occurred"},
-    {"both": True, "role": "happened"},
-    {"target": "driver", "role": "happened"},
-    {"target": "prediction", "role": "occurred"},
-    {"target": "prediction", "role": "rumored"},
-    {"target": "driver", "role": "occurred", "event_id": "evt_missing"},
-    {"target": "driver", "role": "occurred", "same_as": "evt_missing"},
-    {"driver_id": "drv_missing", "role": "occurred"},
-    {"prediction_id": "prd_missing", "role": "happened"},
-])
-def test_a_claim_link_names_exactly_one_target_and_a_role_it_takes(tmp_path: Path, bad: dict[str, Any]) -> None:
-    with _claim_db(tmp_path / "claims.db") as db:
-        thesis, prediction, driver = _thesis_prediction_driver(db)
-        values = dict(bad)
-        target, both = values.pop("target", ""), values.pop("both", False)
-        if both or target == "driver":
-            values["driver_id"] = driver
-        if both or target == "prediction":
-            values["prediction_id"] = prediction
-        with pytest.raises(sqlite3.IntegrityError), db.transaction():
-            db.claims.add_links([_link(**values)], "2026-11-28")
-        assert db.claims.thesis_links(thesis) == []
-
-
-def test_claim_link_role_state_and_history_change_are_closed_sets(tmp_path: Path) -> None:
-    with _claim_db(tmp_path / "claims.db") as db:
-        thesis, prediction, driver = _thesis_prediction_driver(db)
-        with pytest.raises(sqlite3.IntegrityError), db.transaction():
-            db.claims.add_links([_link(driver_id=driver, role="rumored")], "2026-11-28")
-        with db.transaction():
-            db.claims.add_links([_link(driver_id=driver)], "2026-11-28")
-        (link,) = db.claims.thesis_links(thesis)
-        with pytest.raises(sqlite3.IntegrityError), db.transaction():
-            db.claims.set_link_state(link["id"], "maybe", "2026-11-28")
-        for change in ("edited", "followed"):
-            with pytest.raises(sqlite3.IntegrityError), db.transaction():
-                db.claims.record(thesis, prediction, None, change, "", "2026-11-28")
-        assert db.claims.thesis_history(thesis) == []
-
-
-@pytest.mark.parametrize("target", ["driver", "outcome"])
-def test_merge_node_into_repoints_links_and_keeps_an_accepted_duplicate(tmp_path: Path, target: str) -> None:
-    with _claim_db(tmp_path / "claims.db") as db:
-        for idx, event_id in enumerate(("evt_q2", "evt_q3"), start=6):
-            db.upsert_node(Node(id=event_id, node_type="event", name=f"Qualification {event_id}", summary="s",
-                                facets={"event_type": "earnings"}), embedding=_unit_vec(idx))
-        thesis, prediction, driver = _thesis_prediction_driver(db)
-        to = {"driver_id": driver} if target == "driver" else {"prediction_id": prediction}
-        away = {"prediction_id": prediction} if target == "driver" else {"driver_id": driver}
-        with db.transaction():
-            db.claims.add_links([_link("evt_q", **to), _link("evt_q2", **to),
-                                 _link("evt_q3", same_as="evt_q2", **to), _link("evt_q2", **away)], "2026-11-28")
-        accepted = next(link["id"] for link in db.claims.thesis_links(thesis)
-                        if link["event_id"] == "evt_q2" and link["of_prediction_id"] == prediction
-                        and bool(link["driver_id"]) == (target == "driver"))
-        with db.transaction():
-            db.claims.set_link_state(accepted, "accepted", "2026-11-28")
-        with pytest.raises(sqlite3.IntegrityError):
-            db.conn.execute("DELETE FROM nodes WHERE id = 'evt_q2'")
-        db.conn.rollback()
-
-        db.merge_node_into("evt_q2", "evt_q")
-        assert {(link["id"] == accepted, link["event_id"], link["driver_id"], link["prediction_id"], link["state"],
-                 link["same_as_event_id"]) for link in db.claims.thesis_links(thesis)} == {
-            (True, "evt_q", to.get("driver_id"), to.get("prediction_id"), "accepted", None),
-            (False, "evt_q3", to.get("driver_id"), to.get("prediction_id"), "suggested", "evt_q"),
-            (False, "evt_q", away.get("driver_id"), away.get("prediction_id"), "suggested", None),
-        }, "the accepted duplicate survives, the other target's link moves, and a repeat names the survivor"
-        assert len(db.claims.thesis_links(thesis)) == 3
-        assert db.claims.event_repeats() == [("evt_q3", "evt_q")]
-        assert db.conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 # --- old notes' entity lists (proposal catalyst-resolution): rebuilt from their edges on a writable open

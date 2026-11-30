@@ -20,7 +20,7 @@ edges through ingestion, then refresh affected consensus.
 An ingested note is final. Its log entry is written in the transaction that
 writes its rows, so an entry means a completed extraction, and an unfinished
 one leaves none. A note with an entry is never re-extracted or removed, because
-drivers, outcomes and their suggested links point at its event nodes. When its
+matched events and evidence point at its nodes. When its
 file changes, `process_note` and `run` keep its facts and record
 `ingestion_log.disk_state = 'changed'` with the file's size and mtime. When
 its file is gone, `run` keeps its facts and log entry and records `missing`.
@@ -34,7 +34,7 @@ Every transaction that changes evidence advances the affected companies'
 so a rollback queues none, and calls `commit_check` with those revisions. The
 worker sets `commit_check` to refuse a lost or expired job claim. The
 transaction that logs a new note also calls `note_logged`, on every path; the
-worker sets it to queue the note's link suggestions.
+worker sets it to queue the note's evidence suggestions.
 
 `IngestionPipeline.run(force=False, rebuild_consensus=False)` does this. A note
 with a log entry is final under `force` too, so `force` reads no more than a

@@ -5,7 +5,9 @@ from __future__ import annotations
 import dataclasses
 import html
 import re
+from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 from web_support import (
@@ -14,6 +16,7 @@ from web_support import (
     TEMPLATES_DIR,
     FakeWebLLM,
     raw_facet_paths,
+    seed_web_db,
     template_closure,
     unit_vec,
 )
@@ -636,3 +639,127 @@ def test_find_theme_companies_skips_synthesized_edges(tmp_path: Path) -> None:
     assert "vw_soft" not in via_ids, "find_theme_companies links a company through a synthesized edge"
     names = {row["company"]["name"] for row in theme_companies["companies"]}
     assert names == {"Oracle"}, names
+
+
+# --- Claim forms on the thesis page (proposal claim-contract)
+
+
+class _FormParser(HTMLParser):
+    """Each claim form's kind and the values `static/claims.js` would send: a multi-select's as a list."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.forms: list[tuple[str, dict[str, Any]]] = []
+        self._select = ""
+        self._open = False
+
+    def handle_endtag(self, tag: str) -> None:
+        self._open = self._open and tag != "form"
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag == "form" and "data-claim-kind" in values:
+            self.forms.append((str(values["data-claim-kind"]), {}))
+            self._open = True
+        if not self._open:
+            return
+        params = self.forms[-1][1]
+        if tag == "input":
+            params[str(values["name"])] = values.get("value") or ("2999-01-01" if values.get("type") == "date" else "text")
+        elif tag == "textarea":
+            params[str(values["name"])] = "text"
+        elif tag == "select":
+            self._select = str(values["name"])
+            params[self._select] = [] if "multiple" in values else ""
+        elif tag == "option":
+            chosen = params[self._select]
+            if isinstance(chosen, list):
+                chosen.append(values["value"])
+            elif not chosen:
+                params[self._select] = values["value"]
+
+
+def test_every_claim_form_sends_what_its_job_takes_and_readers_get_none(tmp_path: Path) -> None:
+    from stock_ontology.services.processing import ProcessingService, check_claim
+    from stock_ontology.worker import Worker
+
+    db_path = tmp_path / "forms.db"
+    seed_web_db(db_path)
+    settings = Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path, registry_path=tmp_path / "none.json")
+    past = "2019-12-01T00:00:00+00:00"
+    with OntologyDB(db_path, embedding_dim=DIM) as db:
+        for day, node_id in enumerate(("evt_match", "evt_a", "evt_b"), start=1):
+            db.upsert_node(Node(id=node_id, node_type="event", name=node_id, summary="s",
+                                facets={"event_type": "news", "status": "occurred", "event_date": f"2020-01-0{day}"}),
+                           embedding=unit_vec(day))
+            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="ABOUT",
+                                facets={"basis": "extracted"}))
+        (thesis,) = db.claims.add_theses("thm_power", ["ent_nvda"], "S", past)
+
+        def catalyst() -> str:
+            return db.claims.add_catalyst(thesis, event="E", by_date="2020-01-31", polarity="support", outcome="O",
+                                          settle_by="2020-01-31", reason="R", now=past)
+
+        waiting, occurred, graded = catalyst(), catalyst(), catalyst()
+        with db.transaction():
+            for row in (occurred, graded):
+                db.claims.set_occurred(row, "occurred", "evt_match", past)
+            db.claims.set_followed(graded, "followed", past)
+            db.claims.add_evidence([(thesis, graded, "evt_a", "supports"), (thesis, graded, "evt_b", "contradicts"),
+                                    (thesis, None, "evt_a", "supports")], "suggested")
+    llm = FakeWebLLM()
+    url = f"/thesis/{thesis}"
+    readers = TestClient(create_app(settings, llm=llm, agent_model=llm.model)).get(url).text
+    assert "data-claim-kind" not in readers and "claims.js" not in readers
+
+    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
+
+    def forms() -> list[tuple[str, dict[str, Any]]]:
+        parser = _FormParser()
+        parser.feed(client.get(url).text)
+        for kind, params in parser.forms:
+            check_claim(kind, params)  # every form sends a shape its job takes
+        return parser.forms
+
+    def one(kind: str, **match: Any) -> dict[str, Any]:
+        (params,) = [p for k, p in forms() if k == f"claim.{kind}" and all(p.get(x) == y for x, y in match.items())]
+        return params
+
+    def send(kind: str, params: dict[str, Any]) -> None:
+        response = client.post("/api/claims", json={"kind": f"claim.{kind}", "params": params})
+        assert response.status_code == 202, response.text
+        Worker(settings, llm_factory=lambda _s: None).run_once(scan=False)
+        status = ProcessingService(settings).get_status(response.json()["job_id"])
+        assert status["state"] == "succeeded", (kind, params, status)
+
+    assert {kind for kind, _ in forms()} == {f"claim.{kind}" for kind in (
+        "thesis.reword", "thesis.settle", "thesis.remove", "catalyst.add", "catalyst.remove", "event.match",
+        "event.did_not_occur", "prediction.grade", "evidence.link", "evidence.confirm", "evidence.remove")}
+    # A grade with records lists them; one by hand is its own form, offered only with no record linked.
+    grades = [p for k, p in forms() if k == "claim.prediction.grade"]
+    by_records = [p for p in grades if "node_ids" in p]
+    assert [(p["catalyst_id"], sorted(p["node_ids"])) for p in by_records] == [
+        (occurred, ["evt_a", "evt_b", "evt_match", "evt_q3", "vw_analyst"])]
+    assert sorted((p["catalyst_id"], p["followed"]) for p in grades if "node_ids" not in p) == sorted([
+        (occurred, "followed"), (graded, "followed")]), "by hand on the Waiting one, and the question asked again"
+    assert all("multiple" in tag and "required" in tag for tag in re.findall(
+        r'<select name="node_ids"[^>]*>', client.get(url).text)), "records are a required multi-select"
+
+    send("prediction.grade", by_records[0])
+    assert [p["catalyst_id"] for k, p in forms() if k == "claim.prediction.grade"] == [graded]
+    send("evidence.confirm", one("evidence.confirm", catalyst_id=graded))
+    send("prediction.grade", one("prediction.grade"))
+    send("event.match", one("event.match", catalyst_id=waiting))
+    send("evidence.remove", one("evidence.remove"))
+    send("evidence.link", one("evidence.link", catalyst_id=waiting))
+    # The thesis's own link form names no catalyst.
+    own = [p for k, p in forms() if k == "claim.evidence.link" and "catalyst_id" not in p]
+    assert len(own) == 1
+    send("evidence.link", own[0])
+    send("catalyst.add", one("catalyst.add"))
+    send("thesis.reword", one("thesis.reword"))
+    send("thesis.settle", one("thesis.settle"))
+    assert {k for k, _ in forms()} & {"claim.thesis.settle", "claim.event.match", "claim.prediction.grade"} == set()
+    send("thesis.reopen", one("thesis.reopen"))
+    send("thesis.remove", one("thesis.remove"))
+    assert client.get(url).status_code == 404

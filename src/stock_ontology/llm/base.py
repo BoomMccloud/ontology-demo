@@ -12,20 +12,20 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from stock_ontology.llm.prompts import (
-    CATALYST_LINK_SYSTEM_PROMPT,
     CONSENSUS_SYSTEM_PROMPT,
+    EVIDENCE_SYSTEM_PROMPT,
     EXTRACTION_SYSTEM_PROMPT,
-    build_catalyst_link_prompt,
     build_consensus_prompt,
+    build_evidence_prompt,
     STAGE_SCHEMAS,
     STAGE_SYSTEM_PROMPTS,
     build_extraction_prompt,
     build_stage_prompt,
 )
 from stock_ontology.models import (
-    CatalystLinkAnswer,
-    CatalystLinkSuggestions,
     ConsensusSynthesis,
+    EvidenceAnswer,
+    EvidenceSuggestions,
     ExtractionResult,
     Node,
 )
@@ -219,9 +219,9 @@ class LLMClient(Protocol):
         prior_consensus: Node | None,
     ) -> ConsensusSynthesis: ...
 
-    def suggest_catalyst_links(
-        self, *, predictions: list[dict[str, Any]], events: list[dict[str, Any]]
-    ) -> CatalystLinkSuggestions: ...
+    def suggest_evidence(
+        self, *, theses: list[dict[str, Any]], records: list[dict[str, Any]]
+    ) -> EvidenceSuggestions: ...
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]: ...
 
@@ -319,16 +319,16 @@ class BaseLLMProvider(ABC):
             schema=ConsensusSynthesis,
         )
 
-    def suggest_catalyst_links(
-        self, *, predictions: list[dict[str, Any]], events: list[dict[str, Any]]
-    ) -> CatalystLinkSuggestions:
-        """Suggest which of a note's new events bear on which drivers and outcomes."""
+    def suggest_evidence(
+        self, *, theses: list[dict[str, Any]], records: list[dict[str, Any]]
+    ) -> EvidenceSuggestions:
+        """Suggest which of a note's new records are evidence on which theses and outcomes."""
         answer = self.generate_structured(
-            system_instruction=CATALYST_LINK_SYSTEM_PROMPT,
-            prompt=build_catalyst_link_prompt(predictions=predictions, events=events),
-            schema=CatalystLinkAnswer,
+            system_instruction=EVIDENCE_SYSTEM_PROMPT,
+            prompt=build_evidence_prompt(theses=theses, records=records),
+            schema=EvidenceAnswer,
         )
-        return answer.suggestions()
+        return answer.suggestions(theses)
 
     def describe(self) -> dict[str, Any]:
         """Return safe diagnostic metadata (never includes API keys)."""
