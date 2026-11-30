@@ -29,6 +29,18 @@ _PUBLISH_DATE_RULES = """Publish date of the document (not of an event or view):
 - When the document says it's internal or private, use null.
 """
 
+_OBSERVATION_RULES = """Observations (numbers for a listed metric):
+- In `observations`, return every number the document states for a metric listed under "Metrics" at the end of the catalog. Return an empty list when there is none or no metric is listed. Other numbers, growth rates and changes aren't observations.
+- `metric`: the listed name, exactly. `company_ref`: the company's ID, as in edges. Only for a company the metric covers.
+- `kind`: `actual` is what the company reported. `guidance` is what the company itself said it expects. `street_estimate` is the market's consensus, or the average of analysts' estimates.
+- Skip the team's own numbers, one analyst's or one firm's estimate, and rumors.
+- `period`: the period the number is for. Use `FY2027 Q1` or `FY2027` for a quarter or year of the company's own fiscal year, `2026-11` for a month, and `2026-10/2026-12` for a range of months. Skip a number with no period.
+- `low` and `high`: the number in whole units (`140000000000` for `$140B`) or percent points (`47.9` for `47.9%`). A single number is both. Never calculate or convert a number.
+- `currency`: the 3-letter code of the currency the document states, such as `USD` for `US$` and `TWD` for `NT$`. Use null for a plain `$` or none.
+- `as_of`: the exact ISO date (YYYY-MM-DD) the document gives for that number, or null. Never guess a day.
+- `words`: the shortest passage, copied verbatim, that states the whole number with its sign, currency and scale, and any label such as "Non-GAAP", "underlying" or "per ADR". GAAP and non-GAAP numbers are separate observations.
+"""
+
 EXTRACTION_SYSTEM_PROMPT = f"""You are an investment research ontology extractor for a stock fund.
 Extract structured knowledge strictly using the 4 ontology node types and directed edges:
 
@@ -63,7 +75,8 @@ Resolution & linking rules:
   - Entity -> Entity: `buyer --BUY--> seller` (use `BUY` for all supply-chain/customer links, never `SUPPLIES_TO`/`CUSTOMER_OF`), `company --COMPETE--> company`, `parent --OWNS--> child/institution`, `person --WORKS_AT--> company/institution`.
   - Entity -> Theme: `entity --EXPOSED_TO--> theme` with a `sentiment` facet ({_SENTIMENTS}) instead of emitting `BENEFITS_FROM`, `HURT_BY`, or duplicate `RELATES_TO`.
 
-{_PUBLISH_DATE_RULES}"""
+{_PUBLISH_DATE_RULES}
+{_OBSERVATION_RULES}"""
 
 EXTRACTION_STAGES: tuple[str, ...] = ("entities", "events", "views")
 """Extraction runs for one note, in order. Each run links to what the earlier runs resolved."""
@@ -107,7 +120,7 @@ Edges (use only these relations in this run):
 {_STAGE_LINKING}"""
 
 EVENT_STAGE_PROMPT = f"""You are an investment research ontology extractor for a stock fund.
-This is run 2 of 3. Extract ONLY events and their edges, and the passage that gives the document's publish date. Entities and themes are already resolved and listed in the prompt; do not create any.
+This is run 2 of 3. Extract ONLY events and their edges, the numbers stated for listed metrics, and the passage that gives the document's publish date. Entities and themes are already resolved and listed in the prompt; do not create any.
 
 event: Any objective observation, fact, news item, earnings release, meeting, or upcoming catalyst.
 - Give each event a `temp_id` like `ev1`.
@@ -125,6 +138,7 @@ Edges (use only these relations in this run):
 - `event --AUTHORED_BY--> person|institution`.
 
 {_PUBLISH_DATE_RULES}
+{_OBSERVATION_RULES}
 {_STAGE_LINKING}"""
 
 VIEW_STAGE_PROMPT = f"""You are an investment research ontology extractor for a stock fund.

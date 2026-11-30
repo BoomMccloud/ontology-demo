@@ -412,6 +412,39 @@ def test_the_schema_sent_to_a_model_makes_it_name_the_publish_date_passage_or_nu
         assert "published_text" not in other.model_json_schema()["properties"]
 
 
+@pytest.mark.parametrize("model", ["EventStageResult", "ExtractionResult"])
+def test_the_schema_sent_to_a_model_makes_it_list_the_numbers(model: str) -> None:
+    import stock_ontology.models as models
+
+    result = getattr(models, model)
+    schema = result.model_json_schema()
+    assert "observations" in schema["required"] and "default" not in schema["properties"]["observations"]
+    item = schema["$defs"]["ExtractedObservation"]
+    assert set(item["required"]) == set(item["properties"])
+    kinds = {name: {o.get("type") for o in prop.get("anyOf", [prop])} for name, prop in item["properties"].items()}
+    assert kinds == {
+        **dict.fromkeys(("metric", "company_ref", "kind", "period", "words"), {"string"}),
+        **dict.fromkeys(("low", "high"), {"number"}), **dict.fromkeys(("currency", "as_of"), {"string", "null"}),
+    }
+    assert item["properties"]["kind"]["enum"] == ["actual", "guidance", "street_estimate"]
+    assert result.model_validate({}).observations == [], "an answer without it still validates"
+    for other in (models.EntityStageResult, models.ViewStageResult):
+        assert "observations" not in other.model_json_schema()["properties"]
+
+
+@pytest.mark.parametrize(("answer", "kept"), [
+    (None, 0), ("none", 0), ({}, 0), ([], 0), (["x", None, 5], 0), ([{}], 1),
+    ([{"metric": 5, "kind": {}, "low": "a lot", "high": True, "words": ["x"], "as_of": 2027}, "x"], 1),
+])
+def test_an_unreadable_number_does_not_lose_the_answer(answer: Any, kept: int) -> None:
+    from stock_ontology.models import EventStageResult
+
+    event = {"temp_id": "ev1", "name": "n", "summary": "s", "event_type": "news"}
+    result = EventStageResult.model_validate({"events": [event], "edges": [], "observations": answer})
+    assert len(result.events) == 1 and len(result.observations) == kept
+    assert all(item.metric is item.kind is item.low is item.words is None for item in result.observations)
+
+
 def test_the_generic_endpoint_sends_an_output_limit_and_other_providers_do_not() -> None:
     """Without one, a local model's repeated answer ran to its context size and blocked the server."""
     from stock_ontology.llm.providers.openai_compat import (

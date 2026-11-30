@@ -78,6 +78,29 @@ def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_note_entities_entity ON note_entities(entity_id);
 
+            -- The actual, guidance and street-estimate numbers notes state for a listed metric. They sit outside
+            -- the ontology: ingestion adds them with their note, and only the company page reads them. `currency`
+            -- is NULL for a percent. A company can't be deleted while one points at it; `merge_node_into`
+            -- repoints it to the survivor first.
+            CREATE TABLE IF NOT EXISTS observations (
+                id TEXT PRIMARY KEY,
+                company_id TEXT NOT NULL REFERENCES nodes(id),
+                source_doc_id TEXT NOT NULL,
+                metric TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('actual', 'guidance', 'street_estimate')),
+                period_start TEXT NOT NULL,
+                period_end TEXT NOT NULL,
+                low REAL NOT NULL,
+                high REAL NOT NULL,
+                currency TEXT,
+                words TEXT NOT NULL CHECK(words <> ''),
+                as_of TEXT,
+                CHECK (period_start <= period_end),
+                CHECK (low <= high)
+            );
+            CREATE INDEX IF NOT EXISTS idx_observations_company ON observations(company_id);
+            CREATE INDEX IF NOT EXISTS idx_observations_doc ON observations(source_doc_id);
+
             CREATE TABLE IF NOT EXISTS db_metadata (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL

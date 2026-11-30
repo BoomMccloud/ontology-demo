@@ -30,8 +30,10 @@ search bar.
   `/entity/{id}`, `/theme/{id}`, `/thesis/{id}`, and `POST /api/claims`. `views.py` turns graph results into template
   contexts. The entity page context holds only frozen presentation models
   (`EntityHeader`, `ConsensusSummary`, `EventRow`, `ViewRow`, `ThemeLinkRow`,
-  `RelatedEntityRow`, and so on) and prepared label/value pairs, so its
-  templates never read `facets`. The theme page context does the same with
+  `RelatedEntityRow`, `ObservationGroup`, and so on) and prepared label/value pairs, so its
+  templates never read `facets`. Its Numbers section shows every Observation by
+  metric and period, newest period first, with its kind, stored value, words and
+  source, and calculates nothing. The theme page context does the same with
   `ThemeHeader`, `ThemeCompanyRow` (with its `ExposureNote`s and
   `ThemeEvidenceItem`s), `EventRow` and `ViewRow`. The theme page also lists
   the theme's theses (`ThesisLinkRow`: company, status, reason, `new_evidence`

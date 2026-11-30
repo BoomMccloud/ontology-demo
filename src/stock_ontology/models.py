@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 NodeType = Literal["entity", "event", "view", "theme"]
 SentimentSource = Literal["edge", "node", "stance"]
+ObservationKind = Literal["actual", "guidance", "street_estimate"]
 STANCE_TO_SENTIMENT: dict[str, Sentiment] = {
     "bullish": "positive",
     "bearish": "negative",
@@ -104,6 +105,23 @@ class Edge(BaseModel):
     facets: dict[str, Any] = Field(default_factory=dict)
     source_doc_id: str | None = None
     created_at: datetime = Field(default_factory=utc_now)
+
+
+class Observation(BaseModel):
+    """One note putting one value on one metric, for one company and period. Not a node."""
+
+    id: str
+    company_id: str
+    source_doc_id: str
+    metric: str
+    kind: ObservationKind
+    period_start: str
+    period_end: str
+    low: float
+    high: float
+    currency: str | None
+    words: str
+    as_of: str | None
 
 
 # ---------------------------------------------------------------------------
@@ -350,16 +368,76 @@ class ExtractedEdge(BaseModel):
     )
 
 
+def _string_or_none(value: Any) -> Any:
+    return value if isinstance(value, str) else None
+
+
+def _number_or_none(value: Any) -> Any:
+    try:
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _readable_observations(value: Any) -> Any:
+    """Keep an answer whose `observations` holds an unreadable item, without that item."""
+    items = value if isinstance(value, list) else []
+    kept = [item for item in items if isinstance(item, (dict, BaseModel))]
+    if len(kept) != len(items) or value is not items:
+        logger.warning("Dropping unreadable extracted observations")
+    return kept
+
+
+_ReadString = Annotated[str | None, BeforeValidator(_string_or_none)]
+_ReadNumber = Annotated[float | None, BeforeValidator(_number_or_none)]
+
+
+class ExtractedObservation(BaseModel):
+    """A number the document states for a listed metric. A bad value reads as None, so the pipeline refuses
+    this number and keeps the rest of the answer."""
+
+    model_config = _sent_as_required(
+        "metric", "company_ref", "kind", "period", "low", "high", "words", nullable=("currency", "as_of"),
+    )
+
+    metric: _ReadString = Field(default=None, description="Exact name of a metric listed in the catalog.")
+    company_ref: _ReadString = Field(
+        default=None, description="Existing company ID from catalog OR a company's temp_id from this extraction."
+    )
+    kind: Annotated[
+        ObservationKind | None,
+        BeforeValidator(lambda value: value if value in get_args(ObservationKind) else None),
+    ] = Field(default=None, description=f"Kind of number: {_choices(get_args(ObservationKind))}.")
+    period: _ReadString = Field(
+        default=None, description="Period the number is for: `FY2027`, `FY2027 Q1`, `2026-11` or `2026-10/2026-12`."
+    )
+    low: _ReadNumber = Field(default=None, description="The number, or the low end of a range, in whole units or percent points.")
+    high: _ReadNumber = Field(default=None, description="The high end of a range, or the same number as `low`.")
+    currency: _ReadString = Field(
+        default=None, description="3-letter code of the currency the document states. Null for a plain `$` or none."
+    )
+    as_of: _ReadString = Field(
+        default=None, description="ISO date YYYY-MM-DD the number was stated as of. Null when the document gives no exact day."
+    )
+    words: _ReadString = Field(
+        default=None, description="Shortest passage, copied verbatim from the document, that states the number."
+    )
+
+
+ExtractedObservations = Annotated[list[ExtractedObservation], BeforeValidator(_readable_observations)]
+
+
 class ExtractionResult(BaseModel):
     """Full structured extraction output for a single unstructured document."""
 
-    model_config = _sent_as_required(nullable=("published_text",))
+    model_config = _sent_as_required("observations", nullable=("published_text",))
 
     entities: list[ExtractedEntity] = Field(default_factory=list)
     events: list[ExtractedEvent] = Field(default_factory=list)
     views: list[ExtractedView] = Field(default_factory=list)
     themes: list[ExtractedTheme] = Field(default_factory=list)
     edges: list[ExtractedEdge] = Field(default_factory=list)
+    observations: ExtractedObservations = Field(default_factory=list)
     published_text: str | None = Field(
         default=None,
         description="Shortest passage, copied verbatim from the document with its label, that gives the exact day the "
@@ -376,12 +454,14 @@ class EntityStageResult(BaseModel):
 
 
 class EventStageResult(BaseModel):
-    """Extraction run 2: the note's events and their edges to resolved nodes, and the passage that dates it."""
+    """Extraction run 2: the note's events and their edges to resolved nodes, its numbers for listed metrics, and
+    the passage that dates it."""
 
-    model_config = _sent_as_required(nullable=("published_text",))
+    model_config = _sent_as_required("observations", nullable=("published_text",))
 
     events: list[ExtractedEvent] = Field(default_factory=list)
     edges: list[ExtractedEdge] = Field(default_factory=list)
+    observations: ExtractedObservations = Field(default_factory=list)
     published_text: str | None = Field(
         default=None,
         description="Shortest passage, copied verbatim from the document with its label, that gives the exact day the "

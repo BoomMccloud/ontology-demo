@@ -19,7 +19,7 @@ from stock_ontology.models import (
     ViewStageResult,
 )
 from stock_ontology.pipeline import MAX_EXTRACTION_ATTEMPTS, IngestionPipeline, _merge_stages
-from stock_ontology.registry import load_registry
+from stock_ontology.registry import MetricSpec, load_registry
 
 DIM = 8
 SHIPPED = Path(__file__).resolve().parents[1] / "ontology_registry.json"
@@ -129,7 +129,7 @@ def test_same_temp_id_in_different_runs_does_not_collide(tmp_path: Path) -> None
 
 def test_stage_schemas_only_allow_the_node_types_each_run_owns() -> None:
     assert set(EntityStageResult.model_fields) == {"entities", "themes", "edges"}
-    assert set(EventStageResult.model_fields) == {"events", "edges", "published_text"}
+    assert set(EventStageResult.model_fields) == {"events", "edges", "observations", "published_text"}
     assert set(ViewStageResult.model_fields) == {"views", "edges"}
     assert list(STAGE_SCHEMAS) == list(EXTRACTION_STAGES) == list(STAGE_SYSTEM_PROMPTS)
 
@@ -340,3 +340,74 @@ def test_a_retried_view_run_keeps_the_passage_and_a_repeated_event_run_replaces_
         assert report.errors == [] and llm.calls == calls
         assert stored == "2027-01-30", name
         assert "publish_date" not in report.invalid_facets_dropped, "a refused extraction's passage is not counted"
+
+
+@pytest.mark.parametrize("prompt", [EXTRACTION_SYSTEM_PROMPT, STAGE_SYSTEM_PROMPTS["events"]], ids=["single", "events"])
+def test_the_prompt_states_which_numbers_are_observations(prompt: str) -> None:
+    """A fake model can't show that a live one follows these rules, so each must at least be stated."""
+    rules = prompt[prompt.index("Observations (numbers"):]
+    for stated in (
+        "`observations`", "listed under \"Metrics\"", "empty list", "`actual` is what the company reported",
+        "`guidance` is what the company itself said it expects", "`street_estimate` is the market's consensus",
+        "Skip the team's own numbers, one analyst's or one firm's estimate, and rumors",
+        "`FY2027 Q1`", "`2026-10/2026-12`", "Skip a number with no period", "whole units", "A single number is both",
+        "Never calculate or convert", "null for a plain `$` or none", "copied verbatim", "Never guess a day",
+        "GAAP and non-GAAP numbers are separate",
+    ):
+        assert stated in rules, stated
+
+
+def test_only_the_run_that_owns_numbers_asks_for_them() -> None:
+    assert "observations" not in (STAGE_SYSTEM_PROMPTS["entities"] + STAGE_SYSTEM_PROMPTS["views"]).lower()
+
+
+def test_the_catalog_lists_the_applied_registrys_metrics(tmp_path: Path) -> None:
+    applied = load_registry(SHIPPED).model_copy(update={"version": 1, "metrics": [
+        MetricSpec(name="Backlog", definition="Orders not yet delivered.", unit="money", companies=["Vertiv"]),
+    ]})
+    with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=applied) as db:
+        db.record_registry_adoption(applied, None, "test")
+    for registry in (load_registry(SHIPPED), None):  # the published file doesn't decide
+        with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=load_registry(SHIPPED)) as db:
+            catalog = IngestionPipeline(db, _StageLLM(), tmp_path, registry=registry)._build_existing_catalog()
+        assert "- Backlog (money; only for Vertiv): Orders not yet delivered." in catalog
+        assert "Gross margin" not in catalog
+    bare = load_registry(SHIPPED).model_copy(update={"metrics": []})
+    with OntologyDB(tmp_path / "bare.db", embedding_dim=DIM, registry=bare) as db:
+        assert "Metrics" not in IngestionPipeline(db, _StageLLM(), tmp_path, registry=bare)._build_existing_catalog()
+
+
+def _number(**overrides: Any) -> dict[str, Any]:
+    return {"metric": "Revenue", "company_ref": "e1", "kind": "actual", "period": "FY2027 Q1", "low": 5e9, "high": 5e9,
+            "currency": None, "as_of": None, "words": "took $5B", **overrides}
+
+
+def test_numbers_survive_namespacing_and_merging(tmp_path: Path) -> None:
+    """A company's temp ID is renamed with its run, as an edge's is."""
+    named = ExtractionResult.model_validate(_entities(observations=[_number(), _number(company_ref="r1.e1"), _number(company_ref=None)]))
+    with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=load_registry(SHIPPED)) as db:
+        kept = IngestionPipeline(db, _StageLLM(), tmp_path)._namespace_temp_ids(named, 1)
+    assert [item.company_ref for item in kept.observations] == ["r1.e1", "r1.e1", None]
+    assert [item.words for item in kept.observations] == ["took $5B"] * 3
+    assert _merge_stages([ExtractionResult.model_validate(_events()), kept]).observations == kept.observations
+    assert _merge_stages([]).observations == []
+
+
+def test_a_refused_number_is_counted_and_does_not_repeat_the_extraction(tmp_path: Path) -> None:
+    apple = _entities()["entities"][0] | {"name": "Apple"}
+    good, data = _number(company_ref="r1.e1"), tmp_path / "data"
+    llm = _StageLLM(
+        entities=[_entities(entities=[apple, _entities()["entities"][1]])],
+        events=[_events(observations=[
+            good, good,  # named twice, stored once
+            {**good, "low": 6e9, "high": 6e9}, {**good, "kind": "rumor"}, {**good, "company_ref": "r2.e1"}, {},
+        ])],
+    )
+    data.mkdir()
+    (data / "note.md").write_text("Apple took $5B.", encoding="utf-8")
+    reg = load_registry(SHIPPED)
+    with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=reg) as db:
+        report = IngestionPipeline(db, llm, data, registry=reg).run()
+        assert [(r["low"], r["words"]) for r in db.list_observations(db.find_by_name_or_alias("Apple").id)] == [(5e9, "took $5B")]
+    assert (report.errors, report.invalid_facets_dropped, report.extraction_retries) == ([], {"observations": 4}, {})
+    assert llm.calls == list(EXTRACTION_STAGES)

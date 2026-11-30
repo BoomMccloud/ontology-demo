@@ -119,6 +119,8 @@ class CompanySpec(BaseModel):
     # Fiscal year-end history, oldest first. Publishing requires at least one entry
     # (`fiscal_year_problems`); loading does not, so registries stored before it existed still load.
     fiscal_year: list[FiscalYearEntry] = Field(default_factory=list)
+    # The 3-letter currency the company reports in, for a number whose note states none.
+    reporting_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
     @field_validator("fiscal_year")
     @classmethod
@@ -132,11 +134,12 @@ class CompanySpec(BaseModel):
         return value
 
     @model_serializer(mode="wrap")
-    def _omit_empty_fiscal_year(self, handler: Any) -> dict[str, Any]:
-        # An empty history serializes as before the field existed, so a stored registry keeps its revision.
+    def _omit_empty_added_fields(self, handler: Any) -> dict[str, Any]:
+        # An empty field serializes as before it existed, so a stored registry keeps its revision.
         data = handler(self)
-        if not self.fiscal_year:
-            data.pop("fiscal_year", None)
+        for field in ("fiscal_year", "reporting_currency"):
+            if not getattr(self, field):
+                data.pop(field, None)
         return data
 
     def fiscal_year_end_month(self, on: date) -> int | None:
@@ -146,6 +149,15 @@ class CompanySpec(BaseModel):
             if entry.effective_from is None or entry.effective_from <= on:
                 month = entry.year_end_month
         return month
+
+
+class MetricSpec(BaseModel):
+    """A recurring number notes state about a company. It applies to every company, or only to `companies`."""
+
+    name: str
+    definition: str
+    unit: Literal["money", "money_per_share", "percent"]
+    companies: list[str] = Field(default_factory=list)
 
 
 class ThemeSpec(BaseModel):
@@ -378,6 +390,7 @@ class OntologyRegistry(BaseModel):
     relations: list[RelationSpec] = Field(default_factory=list)
     companies: list[CompanySpec] = Field(default_factory=list)
     themes: list[ThemeSpec] = Field(default_factory=list)
+    metrics: list[MetricSpec] = Field(default_factory=list)
     facet_aliases: dict[str, dict[str, str]] = Field(default_factory=dict)
     # The official facet vocabularies. The registry is the source and must declare them; `vocab.py`
     # holds code's typed copy, and loading a registry that differs from it fails, naming each difference.
@@ -390,6 +403,14 @@ class OntologyRegistry(BaseModel):
     metadata_max_length: dict[str, int]
     suggestions: RegistrySuggestions = Field(default_factory=RegistrySuggestions)
     publications: list[RegistryPublication] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_metrics(self, handler: Any) -> dict[str, Any]:
+        # As `CompanySpec._omit_empty_added_fields`.
+        data = handler(self)
+        if not self.metrics:
+            data.pop("metrics", None)
+        return data
 
     def official_definitions(self) -> dict[str, Any]:
         """Versioned definitions, with review records kept outside their identity."""

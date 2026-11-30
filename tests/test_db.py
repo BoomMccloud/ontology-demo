@@ -10,7 +10,7 @@ import pytest
 import sqlite_vec
 
 from stock_ontology.db import OntologyDB
-from stock_ontology.models import Edge, ExtractedEdge, ExtractedEntity, ExtractionResult, Node
+from stock_ontology.models import Edge, ExtractedEdge, ExtractedEntity, ExtractionResult, Node, Observation
 from stock_ontology.pipeline import IngestionPipeline
 from stock_ontology.registry import create_minimal_registry, save_registry
 
@@ -935,6 +935,73 @@ def test_a_log_from_before_publish_dates_reads_empty_and_gains_the_column_once(t
         with OntologyDB(db_path, embedding_dim=4, read_only=False) as db:
             assert db.get_note_state("a.md")["publish_date"] is None
             assert [row[1] for row in db.conn.execute("PRAGMA table_info(ingestion_log)")].count("publish_date") == 1
+
+
+def _observation(oid: str, company: str, doc: str, **fields: Any) -> Observation:
+    return Observation.model_validate({
+        "id": oid, "company_id": company, "source_doc_id": doc, "metric": "Revenue", "kind": "actual",
+        "period_start": "2026-10-01", "period_end": "2026-12-31", "low": 4.92, "high": 4.92, "currency": "USD",
+        "words": "$4.92", "as_of": None, **fields,
+    })
+
+
+def _observed_db(tmp_path: Path) -> OntologyDB:
+    """Two companies with two notes' Observations each."""
+    db = OntologyDB(tmp_path / "observed.db", embedding_dim=4, read_only=False)
+    for company in ("ent_a", "ent_b"):
+        db.upsert_node(Node(id=company, node_type="entity", name=company, summary="", facets={
+            "entity_type": "company", "sector": "Tech"}))
+    for doc in ("doc_1", "doc_2"):
+        db.upsert_ingestion_log(f"{doc}.md", doc, "h", f"2026-11-0{doc[-1]}T00:00:00+00:00", entity_ids=("ent_a", "ent_b"))
+        for company in ("ent_a", "ent_b"):
+            db.insert_observation(_observation(f"{doc}.{company}", company, doc))
+    return db
+
+
+def test_observations_are_listed_by_metric_then_newest_period_kind_and_newest_note(tmp_path: Path) -> None:
+    with _observed_db(tmp_path) as db:
+        for oid, fields in (
+            ("eps", {"metric": "EPS"}), ("later", {"period_start": "2027-01-01", "period_end": "2027-03-31"}),
+            ("street", {"kind": "street_estimate"}), ("guide", {"kind": "guidance"}),
+            ("year", {"period_start": "2026-01-01"}),
+        ):
+            db.insert_observation(_observation(oid, "ent_a", "doc_1", **fields))
+        rows = db.list_observations("ent_a")
+        assert [row["id"] for row in rows] == [
+            "eps", "later", "doc_2.ent_a", "doc_1.ent_a", "guide", "street", "year"]
+        assert rows[2]["file_path"] == "doc_2.md" and rows[2]["low"] == 4.92
+        db.relink_document("doc_2", "doc_2.md", "moved.md", size=1, mtime_ns=1)
+        assert db.list_observations("ent_a")[2]["file_path"] == "moved.md"
+        db.conn.execute("DROP TABLE observations")
+        assert db.list_observations("ent_a") == [], "as on an older read-only database"
+
+
+def test_observations_count_as_artifacts_and_as_rollout_rows(tmp_path: Path) -> None:
+    import json
+
+    with _observed_db(tmp_path) as db:
+        assert db.list_artifact_doc_ids() == {"doc_1", "doc_2"}
+        assert db.count_document_artifacts("doc_1") == (0, 0, 2)
+        rows = [row for row in map(json.loads, db.registry_rollout_rows()) if row["table"] == "observations"]
+        assert [row["id"] for row in rows] == ["doc_1.ent_a", "doc_1.ent_b", "doc_2.ent_a", "doc_2.ent_b"]
+        db.delete_document_artifacts("doc_1")
+        assert [row["id"] for row in db.list_observations("ent_a")] == ["doc_2.ent_a"]
+        assert db.list_artifact_doc_ids() == {"doc_2"} and db.count_document_artifacts("doc_1") == (0, 0, 0)
+
+
+def test_a_merge_removal_and_relink_move_or_drop_only_the_named_observations(tmp_path: Path) -> None:
+    with _observed_db(tmp_path) as db:
+        with pytest.raises(sqlite3.IntegrityError):
+            db.conn.execute("DELETE FROM nodes WHERE id = 'ent_a'")
+        assert db.remove_note_entity("doc_1", "ent_b")
+        assert [row["id"] for row in db.list_observations("ent_b")] == ["doc_2.ent_b"]
+        db.relink_note_entity("doc_2", "ent_b", "ent_a")
+        assert db.list_observations("ent_b") == []
+        assert [row["id"] for row in db.list_observations("ent_a")] == ["doc_2.ent_a", "doc_2.ent_b", "doc_1.ent_a"]
+        db.insert_observation(_observation("b", "ent_b", "doc_1"))
+        db.merge_node_into("ent_a", "ent_b")  # both hold numbers
+        assert {row["id"] for row in db.list_observations("ent_b")} == {
+            "doc_2.ent_a", "doc_2.ent_b", "doc_1.ent_a", "b"}
 
 
 def test_get_nodes_preserves_order_and_skips_missing(tmp_path: Path) -> None:
