@@ -1,6 +1,6 @@
 ---
 proposal_id: "claim-contract"
-state: BUILT
+state: REVISING
 witness: independent
 candidate: "c55dfe4 @ .claude/worktrees/merge-catalysts"
 ---
@@ -249,5 +249,64 @@ Choices made inside the contract, for Audit:
 - Frame lists records without a date as not choosable. They are left out of the forms, and the contract's "Needs a date" list is not shown, per open choice 5.
 
 ## Audit
+
+Candidate: `c55dfe4` (tree `374fe02435a52923c5fb76def01735be09bf808a`, branch `proposal/catalyst-resolution`), audited from a `git archive` export. HEAD `37da688` differs only in `docs/proposals/claim-contract.md`.
+
+Independence: fresh-context — the auditor wrote none of the Frame, Proof or Build. It had seen the ledger, the two contract blobs, the repository and the git history. The only scratchpad contents it opened were in its own `audit-cc/` folder. It opened no ledger-cited log and reran the evidence instead.
+
+Primary-claim verdict: PROVED — evidence:
+- The witness `tests/test_claim_contract.py` is blob `633d8a7a` at `c55dfe4` and at HEAD, the same as the protected revision. It was authored in Proof and is in its permanent owner.
+- RED reproduced: that blob on an export of `3cb8502` gives 35 failed, 4 passed. GREEN on the candidate: 39 passed.
+- Spool probe (`audit-cc/probe.py`): 172 bad payloads written straight to the spool, past submission checks. They covered every rule only the job can enforce, wrong types and missing fields, wrong-thesis targets, and retired kinds. None succeeded or changed a claim or ontology row. 171 failed as `invalid` or `not_found`, and one is the last residual risk. On a settled thesis, a spooled match, Did not occur, grade, regrade and second settle were also refused. A spooled catalyst add carrying `occurred`, `followed`, `event_id` and `created_at` stored a Waiting row.
+- Eligibility probe: across all 30 nodes of one database, the records the page offers for match, link and grade are exactly the ones the job takes. This held on a Waiting, an occurred and a did-not-occur catalyst, and for links on the thesis itself.
+- Form probe: 314 submissions covered every single-select option on the theme page and on an Open and a settled thesis page. Each multi-select was sent with all its options. All succeeded in the job. The company page has no forms.
+- Mutants: 33 single-rule mutants of production code were run against the witness and five of Build's test files, and 30 were caught. Survivors are under residual risks.
+- Source scan: only the worker's claim and suggestion jobs and merge repointing write claim rows.
+
+Limit: offline with a fake LLM, through `TestClient`. `claims.js` was not run in a browser. Match and by-date days are the worker's UTC days.
+
+Guardrail verdicts:
+- A note's facts, matched event and evidence survive its file changing or disappearing, and later ingestion works: PROVED — evidence: `test_a_notes_facts_match_and_evidence_survive_its_file_changing_or_disappearing` (2 cases) is RED on the base and green here. The note cases in `tests/test_catalyst_resolution.py` keep their assertions with claims in the new shape, and are green. Limit: one edit or one delete per note.
+- A merge repoints matches and evidence without losing a confirmed link, and deleting a linked node is refused: PROVED — evidence: `test_a_merge_repoints_matches_and_evidence_and_a_linked_node_cannot_be_deleted` is RED on the base and green here. The auditor's company merge kept grades and evidence, passed `foreign_key_check`, and allowed a later link. Removing the confirmed-wins rule is caught. Limit: a merge does not recheck whether the survivor event is still eligible.
+- An empty Phase 1, main or prediction database opens in the new shape, which reopening keeps, and any claim row refuses and drops nothing: PROVED — evidence: the three empty-shape cases and two prediction-row refusal cases are RED on the base and green here. The four Phase 1 and main row refusals are passing regression guards, as Proof says. Dropping the `settle_by` detection is caught. Limit: those three shapes, and the one-event shape with links in `tests/test_catalyst_resolution.py`.
+
+Scope and duty verdict: scope EXPANDED; duties HELD — evidence:
+- Every changed file is in Frame's Include list. `docs/prototypes`, `docs/proposals/epics`, `AGENTS.md`, the registry, extraction and consensus are untouched, and nothing was added to the tables, kinds or history that Frame bars. The reuse Frame named is extended.
+- Four existing invariants changed with no entry under `Invariants changed`. Line numbers are at `49e4cf8`.
+  - `README.md:185`, rule text: "so no combination of target and role exists that the worker drops" became a narrower promise about naming a wrong thesis or leaving the target out. This follows from replacing `CatalystLinkAnswer`, but it narrows a stated rule.
+  - `README.md:183`, Why: "claim links keep their events" became "matched events and evidence keep their records".
+  - `README.md:187` and `:211`, Guarded by: the guards now name the replacement tests. Frame lists the test replacements, but not these entries.
+  - `docs/architecture/README.md:135-144`, repoint claims: Why and both guards changed.
+- All four edits look right and necessary. Frame listed the equivalent wording change at `README.md:159`, and its "Docs: README constraints" obligation does not replace the listing. The audit in `registry-schema-v2` treated unlisted README invariant edits the same way.
+- The listed invariant changes were made: `README.md:159`, `:203`, `:206`, and `:212` removed. The changed and removed claim tests match listed entries. `tests/test_web_research.py` only gains tests.
+- Constraint capture is held. The "offer the model only the targets each record can take" entry has its Why and three existing guards. Every `::test_` name cited in README and `docs/architecture` exists.
+
+Limit: the judgment is textual. No unlisted code behavior was found.
+
+Test homes:
+- `tests/test_claim_contract.py`: the witness's permanent owner, unchanged from Proof.
+- `tests/test_db.py`: closed sets, uniqueness, eligibility reads and merge at the store.
+- `tests/test_worker.py`: job-only rules, spool bypass, suggestion rechecks and the clock.
+- `tests/test_llm_router.py`: answer schema, prompt and fallback.
+- `tests/test_claims.py`: theses and labels on the theme, company and thesis pages, and old shapes.
+- `tests/test_i18n.py`: fixed words and six languages.
+- `tests/test_web_research.py`: forms against jobs, and read-only pages.
+- `tests/test_ontology_mutations.py`: operator and claim mutation cases.
+- `tests/test_catalyst_resolution.py`: final notes and the linked one-event shape. Its listed claim cases were removed in favor of the witness.
+
+Full gates: PASS — `uv run --frozen pytest -q` on the export: 913 passed. `uv run --frozen ruff check .`: clean. All required decisive witnesses are valid. Limit: offline.
+
+Residual risks:
+- Three mutants survive Build's tests: dropping `offered &` in `_run_suggest`, offering already linked records in the link form, and showing the by-hand form while a record is linked. The job refuses the last two, and the auditor's form probe passes on the real code. The first could only let a link through that became eligible during the call.
+- A merge can leave a catalyst matched to a survivor that is undated or not eligible. It then takes no further evidence and can't be graded with records.
+- A prediction whose only linked record later loses its date can't be graded until that New link is removed. If the link is Considered, it can't be removed.
+- Regrading after "Back to waiting" with a Considered record changes that record's polarity. This follows the contract's "Records: Supports" and "Records: Contradicts", and Build tests it.
+- On a settled thesis, adding and removing catalysts, linking, confirming and removing evidence stay allowed. The contract is silent, and Build disclosed it.
+- Past due labels use the page's real day, while the job uses the worker's clock. The job refuses any early answer.
+- Suggestion quality on a live model is unmeasured, and five translations are unreviewed.
+- A spooled payload that isn't an object (a string) is retried as transient instead of refused as `invalid`. It writes nothing.
+
+Recommendation: REVISE
+Packet: no code or test change is needed. List the four unlisted entries under Frame's `Invariants changed`, with their before and after and the human's approval: `README.md:185` including the narrowed promise, `README.md:183`, the guards at `README.md:187` and `:211`, and `docs/architecture/README.md:135-144`. Or restore any the human doesn't approve. Affected paths: `docs/proposals/claim-contract.md`, plus `README.md` or `docs/architecture/README.md` only if something is restored. To re-audit: the amended Frame compared with the diff of those entries, witness blob `633d8a7a` unchanged, and, if the candidate tree changes, `uv run pytest -q` and `uv run ruff check` rerun on it.
 
 ## Revisions
