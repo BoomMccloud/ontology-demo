@@ -2,7 +2,7 @@
 proposal_id: "measurable-predictions"
 state: FRAMED
 witness: independent
-candidate: "3634e37 @ worktree/measurable-predictions, on dependency tree 97ac9074"
+candidate: "d049f8b @ worktree/measurable-predictions (tree 97ac9074 plus docs/proposals)"
 ---
 
 # Proposal: Measurable Predictions
