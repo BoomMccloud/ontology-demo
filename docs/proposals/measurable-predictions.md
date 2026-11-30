@@ -2,7 +2,7 @@
 proposal_id: "measurable-predictions"
 state: PROVED
 witness: independent
-candidate: "d049f8b @ worktree/measurable-predictions (tree 97ac9074 plus docs/proposals)"
+candidate: "d9345ac @ worktree/measurable-predictions"
 ---
 
 # Proposal: Measurable Predictions
