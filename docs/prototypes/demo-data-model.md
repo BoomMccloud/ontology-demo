@@ -118,9 +118,10 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 
 | Field | Stored value | Shown as | Meaning |
 | --- | --- | --- | --- |
-| `claim_theses.status` | `open` (today `candidate`) | **Open** | Not settled |
+| `claim_theses.status` | `open` (today `candidate`) | **Undecided** | We haven't accepted or rejected it |
 | | `accept` (today `in`) | **Accept** | Settled. We believe the thesis holds for this company. It isn't a trade |
 | | `reject` (today `out`) | **Reject** | Settled. We don't believe it |
+| `claim_theses.sentiment`, planned | `positive`, `negative` | **Positive**, **Negative** | What the thesis means for its company. The PM sets it when adding the thesis. It isn't a trade, and the app never sets it |
 | `claim_catalysts.polarity` | `support`, `detract` | **Supports**, **Detracts** | What it means for the thesis if the prediction comes true, not if the event occurs |
 | `claim_catalysts.occurred` | `open`, `occurred`, `did_not_occur` | **Waiting**, **Occurred**, **Did not occur** | Whether the event we watch for occurred |
 | `claim_catalysts.followed` | `open`, `followed`, `did_not_follow` | **Waiting**, **Came true**, **Did not come true** | Whether our prediction came true |
@@ -150,14 +151,14 @@ There is one default user until login exists, so nothing stores who predicted, g
 [questions.md](questions.md) lists every question, the one state that asks it, its buttons, and the state each leads to. It's generated from the `connections` table in `ontolog-signal.html`, and that table is the only place they're written.
 
 - A question belongs to one state. Each possible state asks one question or none.
-- Every question is about a catalyst's event (C4) or its prediction (C5). It needs the thesis to be Open, and can be left undecided.
+- Every question is about a catalyst's event (C4) or its prediction (C5). It needs the thesis to be Undecided, and can be left undecided.
 - The question says what the records already show. It never asks the PM to repeat it.
 - A button is a stored value, or a fixed name for a link or for keeping a value. Hovering or focusing it shows the state it leads to. On touch, the state sits in the button.
 - Event match is raised only for a suggested record, and suggestions aren't built. Each suggested record is its own question.
 - By hand is offered only when no record is linked to the prediction.
 - Each linked event is its own question, such as "Does this show our prediction came true?" Views linked to the same prediction are listed under it.
 
-**The app never asks about a thesis.** Only a PM accepts, rejects or reopens one, from the company page. New evidence is shown and raises nothing about the thesis.
+**The app never asks about a thesis.** Only a PM accepts, rejects or reopens one, from the thesis itself. New evidence is shown and raises nothing about the thesis.
 
 **New evidence on a thesis** is a C6 link on the thesis itself (`catalyst_id` null) with basis `suggested`. Accept or Reject takes it in as `confirmed`. A grade isn't copied to the thesis as evidence. The grade is shown beside it, right or wrong.
 
@@ -165,18 +166,18 @@ There is one default user until login exists, so nothing stores who predicted, g
 
 **A grade by hand** is shown as "Graded by hand, no record". The label is computed: no linked record agrees with the grade.
 
-### Actions on the company page
+### Actions on a thesis
 
 | Action | Choices | Stored |
 | --- | --- | --- |
-| Settle an Open thesis | Accept, Reject. With a reason | `status`, `reason`. It takes in any new evidence |
-| Reopen a settled thesis | Open. With a reason | `status`, `reason` |
+| Settle an Undecided thesis | Accept, Reject. With a reason | `status`, `reason`. It takes in any new evidence |
+| Reopen a settled thesis | Undecided. With a reason | `status`, `reason` |
 | Match an event to a Waiting catalyst | An eligible event | `occurred`, `event_id` |
 | Link evidence | An eligible record. Supports or Contradicts. The thesis, or a catalyst whose event occurred | C6, `suggested` |
 | Confirm a new link on a catalyst whose grade it agrees with | Confirm | C6, `confirmed` |
 | Remove a link no answer has taken in | Remove | The link is deleted. The node and its edges stay |
 | Reword or remove a thesis | New wording, or Remove | `statement`, or the rows are deleted. See Parked |
-| Add or remove a catalyst | A new catalyst, or Remove one that is Waiting. A saved one isn't edited, so its added date always fits its event | A `claim_catalysts` row is added or deleted. The built app can still edit one. See Parked |
+| Add or remove a catalyst | A new catalyst in the Supports or Detracts column, which sets `polarity`, or Remove one that is Waiting. A saved one isn't edited, so its added date always fits its event | A `claim_catalysts` row is added or deleted. The built app can still edit one. See Parked |
 
 A settled thesis with new evidence shows "New evidence for" or "New evidence against". The label is computed and raises no question.
 
@@ -217,7 +218,7 @@ A passed date has no event, so Past due and Settle by come last, one row for eac
 
 ### The component
 
-Needs review is one component. It loads suggestions from the states of the records, fills the question, lists the choices and runs the writes of the one chosen. It doesn't know which question it is showing, and the company page uses the same component. It shows claim suggestions only. Registry suggestions (companies, themes, relations, merges) stay with operators.
+Needs review is one component. It loads suggestions from the states of the records, fills the question, lists the choices and runs the writes of the one chosen. It doesn't know which question it is showing, and the company page and the thesis use the same component. It shows claim suggestions only. Registry suggestions (companies, themes, relations, merges) stay with operators.
 
 ---
 
@@ -230,6 +231,11 @@ Needs review is one component. It loads suggestions from the states of the recor
 | Watched trigger event & deadline | `claim_catalysts.event`, `claim_catalysts.by_date` | Team |
 | Expected outcome, settle by & why it matters | `claim_catalysts.outcome`, `settle_by`, `reason` | Team |
 | Graded by hand, no record | Computed: no C6 link agrees with `followed` | |
+| House view ring | Computed: records with a C6 link to the company's theses, each counted once, by `sentiment` | |
+| Evidence for and evidence against | Computed: C6 links on the thesis and its outcomes, counted by record. A link that supports a detracting outcome counts against | |
+| Predictions graded | Computed: count of `followed` that is not `open` | |
+| Evidence over time on the market consensus page | `SUPPORTS` and `CONTRADICTS` edges to the active `view:consensus` | Synthesis |
+| Support and Conviction on market consensus | `support_strength`, `conviction` | Synthesis |
 | New evidence for, New evidence against | Computed from C6 on the thesis itself, when it's settled | |
 | Linked trigger event | `nodes.{name, summary}`, `event_date`, `source_doc_id` via `claim_catalysts.event_id` | Ingestion |
 | Evidence item & summary | `nodes.{name, summary}`, `event_date` or `as_of`, `source_doc_id` via `claim_evidence.node_id` | Ingestion |
@@ -244,12 +250,15 @@ If a field is null/empty on the record, the UI omits it — never backfills a pl
 
 | Screen | Deterministic query | Excluded / non-ontology items |
 | --- | --- | --- |
-| **Home, Needs review** | The questions in questions.md, on Open theses, grouped by the event they're about. Passed dates last | No thesis questions. No items from settled theses. No `Due soon` cards. No link-by-link prompts |
-| **Home, New evidence** | `suggested` C6 links on an Open thesis or its outcome, dated in the last 30 days, with no question on that outcome. One row per record, with everything it bears on. A rumor shows what backs or contradicts it | No buttons. Opens the thesis |
-| **Home, Coming up** | Next 30 days: `by_date` of a Waiting event, and `settle_by` of a Waiting prediction whose event occurred. Open theses | No buttons. Opens the thesis |
+| **Home, Needs review** | The questions in questions.md, on Undecided theses, grouped by the event they're about. Passed dates last | No thesis questions. No items from settled theses. No `Due soon` cards. No link-by-link prompts |
+| **Home, New evidence** | `suggested` C6 links on an Undecided thesis or its outcome, dated in the last 30 days, with no question on that outcome. One row per record, with everything it bears on. A rumor shows what backs or contradicts it | No buttons. Opens the thesis |
+| **Home, Coming up** | Next 30 days: `by_date` of a Waiting event, and `settle_by` of a Waiting prediction whose event occurred. Undecided theses | No buttons. Opens the thesis |
 | **Recently changed** (left nav, under Home) | Last 30 days: events and views by `created_at`, market consensus versions, and theses and catalysts by `updated_at` with their current state | What a value was before. No history is stored |
-| **Company page** | 1. `entity:company` header (`name`, `ticker`, `sector`)<br>2. `EXPOSED_TO` themes (`sentiment`) + `BUY` / `COMPETE` / `OWNS` peer edges<br>3. **Market consensus** (active `view:consensus` `ABOUT` company, `pillars`, synthesized evidence edges excluding `pm_view`)<br>4. **House view** (`claim_theses` for company, nested `claim_catalysts`, C4 linked events, C6 evidence on the thesis and its catalysts, and the company page actions)<br>5. **Signals** (`ABOUT` `event` and `view` nodes sorted by `event_date` or `as_of`, undated last, including `pm_view` and `rumor`) | No cross-note synthetic event deduplication; two notes = two event rows. |
-| **Theme page** | 1. `theme` header (`name`, `description`, `stage` with O4 edit)<br>2. `claim_theses` grouped by Open, Accept and Reject<br>3. **Uncovered companies** (`entity:company` with `EXPOSED_TO -> theme` or `ABOUT + RELATES_TO` evidence, minus `covered_company_ids(theme_id)`) → O4 `Add thesis` / `Leave uncovered`<br>4. Theme `event` & `view` feed (`RELATES_TO` / `ABOUT` theme) | — |
+| **Company page** | 1. `entity:company` header (`name`, `ticker`, `sector`)<br>2. `EXPOSED_TO` themes (`sentiment`) + `BUY` / `COMPETE` / `OWNS` peer edges<br>3. **Market consensus** (`stance` and `summary` of the active `view:consensus` `ABOUT` company)<br>4. **House view** (`claim_theses` for company, nested `claim_catalysts`, C4 linked events, C6 evidence on the thesis and its catalysts. Actions are on the thesis)<br>5. **Signals** (`ABOUT` `event` and `view` nodes sorted by `event_date` or `as_of`, undated last, including `pm_view` and `rumor`) | No cross-note synthetic event deduplication; two notes = two event rows. |
+| **Market consensus page** (under a company) | The active `view:consensus` and its `pillars`, every `SUPPORTS` and `CONTRADICTS` record in full excluding `pm_view`, each record's C6 links to our theses and predictions, and earlier versions by `SUPERSEDES` | Which pillar a record supports. Edges point to the whole consensus |
+| **House view page** (under a company) | `claim_theses` for the company, with computed evidence counts and predictions graded | Any score |
+| **Thesis** (opens over the page) | One `claim_theses` row with its waiting questions, C6 evidence, catalysts, verdicts and matched events, its actions, and the active market consensus | — |
+| **Theme page** | 1. `theme` header (`name`, `description`, `stage` with O4 edit)<br>2. `claim_theses` grouped by Undecided, Accept and Reject<br>3. **Uncovered companies** (`entity:company` with `EXPOSED_TO -> theme` or `ABOUT + RELATES_TO` evidence, minus `covered_company_ids(theme_id)`) → O4 `Add thesis` / `Leave uncovered`<br>4. Theme `event` & `view` feed (`RELATES_TO` / `ABOUT` theme) | — |
 | **Catalyst detail** | Single `claim_catalysts` row + parent `claim_theses` + linked `event_id` node (if Occurred) + its C6 rows + eligible C4 events + grading by hand | Never shows thesis-level pre-event facts as C4 matches; shows thesis-level C6 clearly on the parent thesis. |
 | **Rumor card (`view:rumor`)** | `nodes.{name, summary, as_of}` + `AUTHORED_BY -> entity:person.{name, role, organization, accuracy}` (+ O3 edit) + incoming `SUPPORTS` / `CONTRADICTS` edges (+ O2 edit) | Never shows a document-level reliability score or a "Confirm with another source" button. |
 | **Process note** | `pipeline.ingest` output: created/matched `nodes` + `extracted` `edges` + updated `view:consensus` + suggested C4 and C6 links, once suggestions are built | No invented "source reliability" dropdown or cross-note duplicate-event merge toggle. |
@@ -260,7 +269,7 @@ If a field is null/empty on the record, the UI omits it — never backfills a pl
 
 ### Theses and catalysts
 
-Demo date: **1 Feb 2027**. Every thesis is Open and every catalyst was added on 1 Nov 2026. IDs match the traces.
+Demo date: **1 Feb 2027**. Every thesis is Undecided and every catalyst was added on 1 Nov 2026. IDs match the traces.
 
 | Catalyst | Thesis | Polarity | Event to watch | By | Outcome we predict | Settle by | Why | At the start |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -282,7 +291,7 @@ Demo date: **1 Feb 2027**. Every thesis is Open and every catalyst was added on 
 | TSMC | TSMC, Edge AI | On-device AI packaging ramps TSMC WMCM pricing power |
 | Groq | Groq, SRAM Latency | LPU inference margins justify fab expansion |
 
-The sample idea on the Add thesis form isn't a record. Saved, it makes one Open Apple thesis under Edge AI with two catalysts added on 1 Feb 2027.
+The sample idea isn't a record. Saved, it makes one Undecided Apple thesis under Edge AI, and each sample card saved adds one catalyst dated 1 Feb 2027.
 
 **Needs review opens with two items:** Past due on `cat_battery`, and Prediction on `cat_holiday` (from `ev_q1_earnings`). Event match on the two iOS catalysts joins them once suggestions are built, which makes four. **New evidence** opens with four records: the rumor, the battery test, the survey (it contradicts Apple Bull and supports Apple Bear), and Groq's channel check.
 
@@ -328,7 +337,7 @@ Every edge below complies strictly with `ontology_registry.json` v2 (`from_types
 #### Trace 3. Past due, and a fact that can't resolve it
 
 1. `ev_battery_test` is a `fact`, so it can't resolve `cat_battery`. It's linked to Apple Bull.
-2. `by_date` was 31 Jan, so Past due is raised. Five events are eligible, and three are already matched. The PM chooses Did not occur. The outcome is never graded, and the thesis stays Open.
+2. `by_date` was 31 Jan, so Past due is raised. Five events are eligible, and three are already matched. The PM chooses Did not occur. The outcome is never graded, and the thesis stays Undecided.
 
 #### Trace 4. Rejected, then quiet
 
@@ -338,7 +347,7 @@ Every edge below complies strictly with `ontology_registry.json` v2 (`from_types
 
 #### Trace 5. Q1 great, Q3 not selling
 
-1. Q1 is graded Came true on a supporting catalyst. The thesis stays Open.
+1. Q1 is graded Came true on a supporting catalyst. The thesis stays Undecided.
 2. Q3 earnings are weak, and someone links them to the thesis as Contradicts. They're listed under New evidence and ask nothing. The Q1 grade stands.
 3. Had the PM accepted after Q1, the thesis would show "New evidence against". The PM decides whether to reopen it.
 
@@ -359,7 +368,7 @@ No other field or table is added, and nothing is added to the ontology.
 
 ### Decisions (29 Nov 2026)
 
-1. **Open, Accept, Reject.** Accept and Reject are settled. Only an Open thesis's catalysts ask, and only about new events.
+1. **Undecided, Accept, Reject.** Accept and Reject are settled. Only an Undecided thesis's catalysts ask, and only about new events.
 2. **Evidence is an external record,** never our own analyst's note. The PM's judgment goes in the thesis reason.
 3. **Grading by hand is allowed and labeled.** One default user until login exists.
 4. **Every prediction has a Settle by date.** Passing it only asks.
