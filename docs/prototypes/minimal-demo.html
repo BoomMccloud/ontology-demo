@@ -1,0 +1,1547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>OntoLog — Minimalist Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #FFFFFF;
+  --bg-subtle: #F8F8F6;
+  --bg-hover: #F2F2EE;
+  --ink: #161615;
+  --ink-2: #575652;
+  --ink-3: #8A8983;
+  --rule: #E8E7E2;
+  --rule-2: #CFCEC7;
+  --accent: #161615;
+  --on-accent: #FFFFFF;
+  --link: #24478F;
+  --pos: #166534;
+  --pos-bg: #EEF7F1;
+  --neg: #9F1239;
+  --neg-bg: #FDF1F3;
+  --warn: #92400E;
+  --warn-bg: #FEF8E8;
+  --info: #1E40AF;
+  --info-bg: #EFF4FF;
+  --ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bar: 48px;
+  --rail: 208px;
+  --tabs: 0px;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.55 var(--ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+main:focus, h1:focus, .detail h2:focus { outline: 0; }
+h1, h2, h3, p, ul { margin: 0; }
+h1 { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.muted { color: var(--ink-2); }
+.subtle { color: var(--ink-3); }
+.small { font-size: 12.5px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; }
+.push { margin-left: auto; flex-wrap: nowrap; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 8px; top: 8px; z-index: 30; background: var(--bg); border: 1px solid var(--rule-2); padding: 6px 10px; border-radius: 6px; }
+
+/* Buttons & Links */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--rule-2); background: var(--bg); color: var(--ink);
+  border-radius: 6px; padding: 6px 12px; font-size: 13px; font-weight: 500;
+  white-space: nowrap; transition: background 120ms ease, border-color 120ms ease;
+}
+.btn:hover { background: var(--bg-subtle); border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: #2D2D2B; border-color: #2D2D2B; }
+.btn.danger { background: var(--neg); border-color: var(--neg); color: #fff; }
+.btn.danger:hover { filter: brightness(0.92); }
+.btn.sm { padding: 4px 10px; font-size: 12.5px; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+.btn.ghost:hover { background: var(--bg-hover); color: var(--ink); }
+
+.link {
+  border: 0; background: none; padding: 0; color: var(--link);
+  text-decoration: none; text-align: left; font-weight: 500;
+}
+.link:hover, .link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Chips & Counters */
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 7px; border-radius: 4px;
+  background: var(--bg-subtle); color: var(--ink-2);
+  border: 1px solid var(--rule);
+  font-size: 11.5px; font-weight: 500; white-space: nowrap; line-height: 1.5;
+}
+.chip.Accept, .chip.support, .chip.supports, .chip.followed { background: var(--pos-bg); color: var(--pos); border-color: transparent; }
+.chip.detract, .chip.contradicts, .chip.did_not_follow, .chip.did_not_occur, .chip.Reject { background: var(--neg-bg); color: var(--neg); border-color: transparent; }
+.chip.occurred { background: var(--info-bg); color: var(--info); border-color: transparent; }
+.chip.Open, .chip.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+
+.count {
+  display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 4px;
+  background: var(--bg-hover); color: var(--ink);
+  font-family: var(--mono); font-size: 11px; font-weight: 500;
+  line-height: 1.55; text-align: center; font-variant-numeric: tabular-nums;
+}
+
+/* Header */
+header {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 16px;
+  height: calc(var(--bar) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
+}
+.logo {
+  border: 0; background: none; padding: 0; text-align: left;
+  width: calc(var(--rail) - 20px); flex: none;
+  font-size: 15px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink);
+}
+.backbtn {
+  display: none; align-items: center; gap: 4px; border: 0; background: none;
+  padding: 6px 8px 6px 0; color: var(--link); font-size: 13.5px; font-weight: 500;
+}
+.cmdk {
+  flex: 0 1 320px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 5px 10px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--bg-subtle); color: var(--ink-3); font-size: 13px; text-align: left;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+.cmdk:hover { border-color: var(--rule-2); background: var(--bg); color: var(--ink-2); }
+.cmdk-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap; }
+kbd {
+  font-family: var(--mono); font-size: 11px; padding: 1px 5px;
+  border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink-3);
+}
+
+/* App Shell */
+.shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: calc(100vh - var(--bar)); }
+nav.left {
+  position: sticky; top: var(--bar); align-self: start;
+  height: calc(100vh - var(--bar)); overflow-y: auto;
+  padding: 18px 12px 24px;
+  border-right: 1px solid var(--rule);
+  background: var(--bg-subtle);
+  display: flex; flex-direction: column;
+}
+nav.left h2 {
+  font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink-3); margin: 20px 10px 4px;
+}
+nav.left > h2:first-child { margin-top: 0; }
+.item {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%;
+  border: 0; background: none; border-radius: 6px; padding: 6px 10px;
+  text-align: left; font-size: 13.5px; color: var(--ink-2);
+  transition: background 100ms ease, color 100ms ease;
+}
+.item:hover { background: var(--bg-hover); color: var(--ink); }
+.item[aria-current="page"], .item[aria-selected="true"] { background: var(--bg-hover); color: var(--ink); font-weight: 600; }
+.item > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.none { margin: 4px 10px; }
+.reset { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid var(--rule); }
+#tabs { display: none; }
+
+main {
+  min-width: 0;
+  padding: 28px 36px 96px;
+}
+.page { max-width: 1040px; }
+main .page > section { margin-top: 32px; }
+section > h2, section > .row { margin-bottom: 12px; }
+section[id], .thesis, .todo .toggle { scroll-margin-top: calc(var(--bar) + 20px); }
+
+/* Hairline Surfaces & Sections */
+.sheet { border-top: 1px solid var(--rule); }
+.sheet.boxy { border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); }
+.sheet.pad { padding: 14px 0; }
+.sheet.pad > * + * { margin-top: 12px; }
+.pad > * + * { margin-top: 10px; }
+.box { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg-subtle); }
+.box > * + * { margin-top: 4px; }
+
+/* Inline Section Jump Strip (for long detail pages, no 3rd column) */
+.jump-strip {
+  display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  margin-top: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--rule);
+}
+.jump-strip::-webkit-scrollbar { display: none; }
+.jump-strip button {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  border: 0; background: none; padding: 4px 10px; border-radius: 5px;
+  font-size: 12.5px; color: var(--ink-2); white-space: nowrap;
+}
+.jump-strip button:hover { background: var(--bg-subtle); color: var(--ink); }
+.jump-strip button[aria-current="location"] { background: var(--bg-hover); color: var(--ink); font-weight: 500; }
+
+/* Breadcrumbs & Star */
+.crumbs { align-items: center; margin-bottom: 12px; }
+.path { font-size: 13px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.star {
+  flex: none; width: 32px; height: 32px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--bg); color: var(--ink-3); font-size: 16px; line-height: 1;
+  display: inline-grid; place-items: center;
+}
+.star:hover { border-color: var(--rule-2); color: var(--ink); }
+.star[aria-pressed="true"] { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
+
+/* Filter Bars (Underline Tabs + Inline Search) */
+.filters {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
+  margin-top: 14px; border-bottom: 1px solid var(--rule); padding-bottom: 2px;
+}
+.filters button {
+  flex: none; border: 0; background: none; padding: 7px 10px; margin-bottom: -3px;
+  border-bottom: 2px solid transparent; font-size: 13px; font-weight: 500; color: var(--ink-2);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.filters button:hover { color: var(--ink); }
+.filters button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.filters button span { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.filters button[aria-pressed="true"] span { color: var(--ink-2); }
+.sep { flex: none; width: 1px; height: 14px; background: var(--rule); margin: 0 4px; }
+
+.search, .big {
+  padding: 6px 11px; width: 220px; border: 1px solid var(--rule-2);
+  border-radius: 6px; background: var(--bg); font-size: 13.5px;
+}
+.big { width: 100%; max-width: 580px; padding: 10px 14px; font-size: 15px; margin-top: 14px; }
+#sr { max-width: 580px; margin-top: 12px; }
+
+/* Home Review Queue */
+.queue {
+  display: grid; grid-template-columns: minmax(260px, 0.78fr) 1.22fr;
+  border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--bg);
+}
+.queue.list-only { grid-template-columns: 1fr; }
+.queue > .list { border-right: 1px solid var(--rule); background: var(--bg-subtle); }
+.q {
+  display: block; width: 100%; border: 0; border-bottom: 1px solid var(--rule);
+  background: none; padding: 12px 14px; text-align: left;
+  transition: background 100ms ease;
+}
+.q:last-child { border-bottom: 0; }
+.q:hover { background: var(--bg-hover); }
+.q[aria-current="true"] { background: var(--bg); box-shadow: inset 2px 0 0 var(--ink); }
+.q b { display: block; font-size: 13.5px; line-height: 1.35; font-weight: 600; margin: 3px 0 2px; color: var(--ink); }
+.q > .small:not(.row) { display: block; }
+
+.detail { padding: 22px 24px; background: var(--bg); }
+.detail > * + * { margin-top: 14px; }
+.detail h2 { font-size: 17px; line-height: 1.3; font-weight: 600; }
+.detail h3 { font-size: 14.5px; font-weight: 600; }
+
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.said { white-space: pre-line; font-size: 14.5px; line-height: 1.45; font-weight: 500; color: var(--ink); }
+.chain { margin: 0; }
+.chain > div { display: grid; grid-template-columns: 128px 1fr; gap: 10px; padding: 3px 0; }
+.chain dt { font-size: 12.5px; color: var(--ink-2); }
+.chain dd { margin: 0; font-size: 13px; color: var(--ink); }
+.affects > p { flex-wrap: nowrap; align-items: flex-start; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.affects .chip { flex: none; }
+
+.evline { display: block; padding: 4px 0; font-size: 13px; }
+.evline .chip { margin-right: 5px; }
+.cat .evline, .thesis .evline { font-size: 12.5px; }
+
+.answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.ans {
+  border: 1px solid var(--rule-2); border-radius: 6px; background: var(--bg); color: var(--ink);
+  padding: 7px 14px; font-size: 13px; font-weight: 500; min-height: 36px;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+.ans:hover { background: var(--bg-subtle); border-color: var(--ink); }
+.ans:first-child { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ans:first-child:hover { background: #2D2D2B; }
+.statebar { min-height: 1.5em; font-size: 12px; color: var(--ink-2); margin-top: 6px !important; }
+.ans .st { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (hover: none) {
+  .statebar { display: none; }
+  .ans { white-space: normal; text-align: left; }
+  .ans .st { position: static; display: block; width: auto; height: auto; clip-path: none; font-size: 11.5px; font-weight: 400; opacity: 0.78; margin-top: 2px; }
+}
+
+.askbar > * + *, .detail h3 + form { margin-top: 10px; }
+.whyform { padding: 14px; border-radius: 6px; border: 1px solid var(--rule-2); background: var(--bg-subtle); }
+.whyform > * + * { margin-top: 10px; }
+.picklist label { display: flex; gap: 8px; align-items: flex-start; padding: 7px 0; border-top: 1px solid var(--rule); font-size: 13px; }
+.picklist label:first-child { border-top: 0; }
+.picklist input { margin-top: 3px; }
+.pickbtn {
+  display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--rule);
+  border-radius: 6px; background: var(--bg); text-align: left; margin-top: 6px;
+}
+.pickbtn:hover { border-color: var(--ink-3); background: var(--bg-subtle); }
+.pickbtn > * { display: flex; }
+
+/* Activity & Changes Stream */
+.change {
+  display: grid; grid-template-columns: 96px 116px 1fr; gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--rule); align-items: baseline; font-size: 13.5px;
+}
+.change:first-child { border-top: 0; }
+
+/* What Changed Inline Strip */
+.last {
+  padding: 14px 16px; border: 1px solid var(--rule); border-left: 3px solid var(--ink);
+  border-radius: 6px; background: var(--bg-subtle); margin-top: 16px;
+}
+.impact { margin: 8px 0 0; }
+.impact > div { display: grid; grid-template-columns: 136px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--rule); font-size: 13px; }
+.impact > div:first-child { border-top: 0; }
+.impact dt { color: var(--ink-2); font-weight: 500; }
+.impact dd { margin: 0; }
+
+/* Tables */
+.wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 11px 14px 11px 0; border-top: 1px solid var(--rule); font-weight: 400; }
+thead th { border-top: 0; color: var(--ink-3); font-size: 11.5px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+tbody tr:hover td { background: var(--bg-subtle); }
+
+/* Company Market Consensus vs House View */
+.views { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.views > div { padding: 18px 20px; }
+.views > div:first-child { background: var(--bg-subtle); border-right: 1px solid var(--rule); }
+.views > div:last-child { background: var(--bg); }
+.views > div > * + h3 { margin-top: 12px; }
+.views .row { align-items: flex-start; }
+.view-kicker { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); display: block; margin-bottom: 4px; }
+.pillars { margin: 6px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
+.pillars li { margin: 3px 0; }
+.consev { margin-top: 10px; font-size: 13px; }
+.consev summary { cursor: pointer; color: var(--ink-2); font-weight: 500; }
+.consev > * + * { margin-top: 6px; }
+.hv-row { padding: 8px 0; border-top: 1px solid var(--rule); }
+.hv-row:first-of-type { border-top: 0; padding-top: 2px; }
+
+/* Accordions (To do & Theses) */
+.todo, .thesis { border-top: 1px solid var(--rule); }
+.todo:first-child, .thesis:first-child { border-top: 0; }
+.toggle {
+  display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; width: 100%;
+  border: 0; background: none; padding: 13px 2px; text-align: left; align-items: start;
+}
+.toggle:hover b { color: var(--link); }
+.toggle b { font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.todo-body { margin-bottom: 16px; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg-subtle); max-width: 820px; }
+.todo-body > * + * { margin-top: 12px; }
+.todo-body .box { background: var(--bg); }
+.expanded { padding: 2px 0 22px 26px; }
+.expanded > * + * { margin-top: 14px; }
+
+.map { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cat {
+  border: 1px solid var(--rule); border-left: 2px solid var(--pos);
+  border-radius: 6px; padding: 12px 14px; margin-top: 8px; background: var(--bg);
+}
+.cat.detract { border-left-color: var(--neg); }
+.cat > * + * { margin-top: 6px; }
+.cat.focus { outline: 2px solid var(--ink); outline-offset: 2px; scroll-margin-block: 100px; }
+.next {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg-subtle); font-size: 13px;
+}
+
+/* Forms (Add Source & Thesis Form) */
+textarea, input[type="text"], input[type="date"], input[type="search"], select {
+  padding: 7px 10px; border: 1px solid var(--rule-2); border-radius: 6px; background: var(--bg); font-size: 13.5px;
+}
+textarea { display: block; width: 100%; min-height: 82px; margin-top: 5px; resize: vertical; }
+.err { color: var(--neg); font-size: 13px; font-weight: 500; }
+.warnline { color: var(--warn); font-size: 12.5px; font-weight: 500; }
+.warnline:empty { display: none; }
+
+.addform { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; margin-top: 18px; align-items: start; }
+.addform textarea { min-height: 240px; }
+.fields > label { display: block; font-size: 13px; }
+.fields > * + * { margin-top: 14px; }
+.fields input:not([type="radio"]) { display: block; width: 100%; margin-top: 5px; }
+fieldset { border: 0; padding: 0; margin: 0; }
+.radio { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; font-size: 13.5px; cursor: pointer; }
+.radio input { width: 15px; height: 15px; accent-color: var(--ink); }
+.filebtn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.sample { display: block; width: 100%; border: 0; border-top: 1px solid var(--rule); background: none; padding: 11px 0; text-align: left; }
+.sample:first-child { border-top: 0; }
+.sample span { display: block; }
+.sample:hover b { color: var(--link); }
+
+.thform { max-width: 780px; margin-top: 18px; }
+.thform > * + * { margin-top: 18px; }
+.thform label:not(.radio) { display: block; font-size: 13px; }
+.thform input:not([type="radio"]), .thform select { display: block; width: 100%; margin-top: 5px; }
+.thform [aria-invalid] { border-color: var(--neg); }
+.cochips:not(:empty) { margin-top: 8px; }
+.cochip { border: 1px solid var(--rule-2); border-radius: 5px; padding: 4px 10px; background: var(--bg-subtle); color: var(--ink); font-size: 12.5px; font-weight: 500; }
+#co-list { max-width: 420px; margin-top: 4px; }
+.mkts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.mkts > div { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg-subtle); }
+.mkts h3 { margin-bottom: 4px; }
+.cosec { padding-top: 18px; border-top: 1px solid var(--rule); }
+.cosec > * + * { margin-top: 12px; }
+.catcard { padding: 14px 16px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg-subtle); }
+.catcard.locked { opacity: 0.85; }
+.catcard > * + * { margin-top: 10px; }
+.two { display: grid; grid-template-columns: 200px 1fr; gap: 16px; }
+.confirm { padding: 14px 16px; border: 1px solid var(--neg); border-radius: 6px; background: var(--neg-bg); }
+.confirm .row { margin-top: 10px; }
+
+/* Source Result Page */
+.outcome { padding: 16px 18px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--bg-subtle); margin-top: 16px; }
+.outcome .acts { margin-top: 14px; }
+.findgroup { margin-top: 16px; }
+.finding { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--rule); border-left: 2px solid var(--ink-3); border-radius: 6px; background: var(--bg); }
+.finding.hit { border-left-color: var(--info); }
+.finding.contra { border-left-color: var(--neg); }
+.finding.confirm { border-left-color: var(--pos); }
+.finding.gap { border-left-color: var(--warn); }
+.finding > * + * { margin-top: 5px; }
+.ba { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ba + .ba { margin-top: 12px; }
+.ba > div { padding: 14px 16px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg-subtle); }
+.ba > div:last-child { background: var(--bg); border-color: var(--rule-2); }
+.ba h3 { margin-bottom: 5px; }
+.fulltext summary { cursor: pointer; font-weight: 500; padding: 8px 0; color: var(--ink-2); }
+.quote { font-size: 14.5px; line-height: 1.55; max-width: 66ch; color: var(--ink); }
+.working { margin-top: 20px; font-size: 16px; color: var(--ink-2); }
+
+/* Events & Views Feed & Related */
+.evrow { padding: 11px 0; border-top: 1px solid var(--rule); }
+.evrow:first-child { border-top: 0; padding-top: 0; }
+.evrow > * + * { margin-top: 4px; }
+
+/* Command Palette & Ask Slide-over Drawer */
+dialog { padding: 0; border: 1px solid var(--rule-2); background: var(--bg); color: var(--ink); }
+dialog::backdrop { background: rgba(22, 22, 21, 0.25); }
+#palette {
+  width: min(560px, 92vw); margin: 12vh auto 0; border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(22, 22, 21, 0.16);
+}
+#pq { width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; font-size: 15px; }
+#pq:focus { outline: 0; }
+#pr { max-height: 52vh; overflow: auto; padding: 6px 8px 10px; }
+#pr h3 { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); margin: 12px 10px 4px; }
+
+#ask {
+  position: fixed; inset: var(--bar) 0 0 auto; width: 380px; max-width: none; height: auto; max-height: none;
+  margin: 0; border: 0; border-left: 1px solid var(--rule); z-index: 15;
+  box-shadow: -8px 0 28px rgba(22, 22, 21, 0.06);
+}
+#ask[open] { display: flex; flex-direction: column; }
+.askhead { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+#thread { flex: 1; overflow-y: auto; padding: 12px 16px 16px; overscroll-behavior: contain; }
+.askform { display: flex; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); background: var(--bg-subtle); }
+.askform input { flex: 1; min-width: 0; }
+.qa { padding: 6px 0 14px; border-bottom: 1px solid var(--rule); }
+.qa:last-of-type { border-bottom: 0; }
+.qa > h3 {
+  margin: 4px 0 10px auto; width: fit-content; max-width: 90%; padding: 7px 12px;
+  border-radius: 8px 8px 2px 8px; background: var(--bg-hover); color: var(--ink); font-weight: 500; font-size: 13px;
+}
+.qa > * + p { margin-top: 6px; }
+.qa ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.qa li { padding: 8px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; font-size: 13px; }
+.nextq { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 10px; }
+.nextq .btn { text-align: left; white-space: normal; font-size: 12.5px; }
+
+/* Toast */
+#toast {
+  position: fixed; z-index: 25; left: 50%; bottom: calc(var(--tabs) + 18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
+  width: max-content; max-width: calc(100vw - 28px); padding: 8px 14px; border-radius: 6px;
+  background: var(--ink); color: #fff; font-size: 13px; opacity: 0; visibility: hidden;
+  box-shadow: 0 8px 24px rgba(22, 22, 21, 0.22); transition: opacity 140ms ease;
+}
+#toast.on { opacity: 1; visibility: visible; }
+#toast button { border: 0; background: none; color: #D4D4CE; font-weight: 500; padding: 2px 4px; font-size: 12.5px; }
+#toast button:hover { color: #fff; text-decoration: underline; }
+
+/* Responsive Breakpoints */
+@media (min-width: 1024px) {
+  .asking .shell { margin-right: 380px; }
+}
+@media (max-width: 1023px) {
+  :root { --rail: 68px; }
+  .shell { grid-template-columns: var(--rail) minmax(0, 1fr); }
+  nav.left, .cmdk, .logo { display: none; }
+  .logo-short { display: inline-block; }
+  #tabs {
+    position: sticky; top: var(--bar); align-self: start;
+    display: flex; flex-direction: column; gap: 8px;
+    height: calc(100vh - var(--bar)); padding: 12px 6px;
+    border-right: 1px solid var(--rule); background: var(--bg-subtle);
+  }
+  #tabs button {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    border: 0; background: none; padding: 8px 2px; border-radius: 6px;
+    font-size: 11px; color: var(--ink-2); position: relative;
+  }
+  #tabs button[aria-current="page"] { background: var(--bg-hover); color: var(--ink); font-weight: 600; }
+  .ico { position: relative; display: grid; place-items: center; }
+  .ico .count { position: absolute; top: -6px; right: -12px; font-size: 10px; min-width: 15px; padding: 0 3px; }
+  main { padding: 20px 22px 72px; }
+  .deep .backbtn { display: inline-flex; }
+}
+@media (max-width: 839px) {
+  .queue, .queue.list-only { grid-template-columns: 1fr; }
+  .queue > .list { border-right: 0; }
+  .queue:not(.list-only) > .list { display: none; }
+  .item-open > .page > h1, .item-open > .page > p, .item-open > .page > .filters,
+  .item-open > .page > section:nth-of-type(n+2), .item-open > .page > section > .row { display: none; }
+  .item-open > .page > section { margin-top: 0; }
+  .views, .map, .addform, .ba, .versus { grid-template-columns: 1fr; }
+  .views > div:first-child { border-right: 0; border-bottom: 1px solid var(--rule); }
+  #ask { inset: 0; width: 100%; height: 100dvh; border-left: 0; padding-top: env(safe-area-inset-top); }
+}
+@media (max-width: 599px) {
+  :root { --tabs: 58px; --bar: 48px; }
+  header { padding-inline: 14px; gap: 10px; }
+  .shell { display: block; }
+  #tabs {
+    position: fixed; z-index: 12; inset: auto 0 0; top: auto; height: auto;
+    flex-direction: row; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    border-right: 0; border-top: 1px solid var(--rule); background: var(--bg);
+  }
+  #tabs button { flex: 1; padding: 4px 2px; min-height: 46px; justify-content: center; }
+  main { padding: 14px 14px calc(var(--tabs) + 84px + env(safe-area-inset-bottom)); }
+  .detail { padding: 16px 14px; }
+  .two { grid-template-columns: 1fr; gap: 10px; }
+  .impact > div, .chain > div { grid-template-columns: 1fr; gap: 2px; }
+  .change { grid-template-columns: 1fr auto; gap: 2px 10px; }
+  .change > :last-child { grid-column: 1 / -1; }
+  .expanded { padding-left: 0; }
+  .todo-body { padding: 14px; }
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .filters::-webkit-scrollbar { display: none; }
+  .search { width: 100%; }
+  .long { display: none; }
+  .ans { width: 100%; }
+  .answers { flex-direction: column; }
+
+  table, tbody, tr, td { display: block; }
+  thead { display: none; }
+  tr { position: relative; padding: 12px 0; border-top: 1px solid var(--rule); }
+  tr:first-child { border-top: 0; }
+  td { border: 0; padding: 2px 0; }
+  td.blank { display: none; }
+  td:not(:first-child)[data-label]::before { content: attr(data-label); display: block; font-size: 11.5px; color: var(--ink-3); }
+  table.index tr { padding: 10px 24px 10px 0; }
+  table.index td:not(:first-child) { display: inline-block; color: var(--ink-2); padding-right: 10px; font-size: 12.5px; }
+  table.index td:not(:first-child)::before { content: none; }
+  table.index td.blank, table.index td[data-label="Market consensus"], table.index td[data-label="Latest"] { display: none; }
+  table.index td:first-child .link::after { content: ""; position: absolute; inset: 0; }
+  table.index tr::after { content: "›"; position: absolute; right: 4px; top: 10px; font-size: 18px; color: var(--ink-3); }
+  table.index tr:has(td[colspan])::after { content: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main" onclick="event.preventDefault(); document.querySelector('#main').focus()">Skip to content</a>
+<header>
+  <button class="backbtn" data-a="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>Back</button>
+  <button class="logo" data-a="home" data-v="all">OntoLog</button>
+  <button class="cmdk" data-a="search"><span class="cmdk-left"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></svg><span>Find company, theme, or thesis</span></span><kbd>⌘K</kbd></button>
+  <span class="row push">
+    <span class="small muted mono long" id="hdr-date"></span>
+    <button class="btn" data-a="ask" aria-haspopup="dialog">Ask</button>
+    <button class="btn primary" data-a="add" aria-label="Add source">+ Add<span class="long"> source</span></button>
+  </span>
+</header>
+<div class="shell" id="shell">
+  <nav id="tabs" aria-label="Main"></nav>
+  <nav class="left" id="left" aria-label="Main"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<dialog id="palette" aria-label="Find">
+  <input type="search" id="pq" placeholder="Company, theme, thesis, or source" aria-label="Find company, theme, or thesis" role="combobox" aria-expanded="true" aria-controls="pr">
+  <div id="pr" role="listbox"></div>
+</dialog>
+<dialog id="ask" aria-label="Ask">
+  <div class="askhead">
+    <h2 tabindex="-1">Ask</h2>
+    <span class="row"><button class="btn sm ghost" data-a="askclear" id="askclear">Clear</button><button class="btn sm" data-a="askclose">Close</button></span>
+  </div>
+  <div id="thread" aria-live="polite"></div>
+  <form class="askform" data-form="ask">
+    <label class="vh" for="askq">Your question</label>
+    <input id="askq" name="q" autocomplete="off" placeholder="Ask about theses, watch dates, consensus...">
+    <button class="btn primary">Ask</button>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<!-- Canonical question-state contract copied verbatim from ontolog-signal.html -->
+<script type="application/json" id="connections">
+{
+  "words": {
+    "occurred":{"open": "Waiting", "occurred": "Occurred", "did_not_occur": "Did not occur"},
+    "followed":{"open": "Waiting", "followed": "Came true", "did_not_follow": "Did not come true"},
+    "status":{"open": "Open", "accept": "Accept", "reject": "Reject"},
+    "evidence":{"supports": "Supports", "contradicts": "Contradicts"},
+    "polarity":{"support": "Supports", "detract": "Detracts"},
+    "basis":{"suggested": "New", "confirmed": "Considered"}
+  },
+  "questions": {
+    "match":{ "state":{"status": "open", "occurred": "open", "by": "ahead", "suggested": "some"}, "connection":"C4", "target":"catalyst", "group":"match", "name":"Event match", "title":"{record_title}", "when":"{record_date}", "ask":"Is this the event we watch for?", "left":["What we watch for", "{event}", "By {by}"], "right":["What happened", "{record_text}"], "each":"suggested",
+      "choices":[ {"label": "Yes, this is it", "set": {"occurred": "occurred", "event_id": "{record}"}}, {"label": "Leave waiting"} ] },
+    "due_some":{ "state":{"status": "open", "occurred": "open", "by": "passed", "eligible": "some"}, "connection":"C4", "target":"catalyst", "group":"due", "name":"Past due", "title":"{event}", "when":"Was due {by}", "ask":"The date has passed. Is one of our records the event?", "left":["What we watch for", "{event}", "By {by}"], "right":["Event linked to it", "None"],
+      "choices":[ {"label": "Choose the event", "set": {"occurred": "occurred", "event_id": "{event_id}"}, "need": "event"}, {"set": {"occurred": "did_not_occur"}}, {"label": "Leave waiting"} ] },
+    "due_none":{ "state":{"status": "open", "occurred": "open", "by": "passed", "eligible": "none"}, "connection":"C4", "target":"catalyst", "group":"due", "name":"Past due", "title":"{event}", "when":"Was due {by}", "ask":"The date has passed and we have no record of it. Mark it Did not occur?", "left":["What we watch for", "{event}", "By {by}"], "right":["Event linked to it", "None"],
+      "choices":[ {"set": {"occurred": "did_not_occur"}}, {"label": "Leave waiting"} ] },
+    "prediction_event":{ "state":{"status": "open", "occurred": "occurred", "followed": "open", "event_link": "some"}, "connection":"C5", "target":"catalyst", "group":"outcome", "name":"Prediction", "title":"{record_title}", "when":"{record_date}", "each":"event_links", "ask":"Does this show our prediction came true?", "left":["What we predict", "{outcome}", "Settle by {settle}"], "right":["What happened", "{record_text}"], "also":["Also linked", "{others}"],
+      "choices":[ {"label": "Yes, it came true", "set": {"followed": "followed"}, "record": true, "link": "supports", "take": "catalyst"}, {"label": "No, it did not", "set": {"followed": "did_not_follow"}, "record": true, "link": "contradicts", "take": "catalyst"}, {"label": "Leave waiting"} ] },
+    "prediction_due":{ "state":{"status": "open", "occurred": "occurred", "followed": "open", "event_link": "none", "settle": "passed"}, "connection":"C5", "target":"catalyst", "group":"outcome", "name":"Prediction", "title":"{outcome}", "when":"Settle by {settle}", "ask":"The settle by date has passed. Did our prediction come true?", "left":["What we predict", "{outcome}", "Settle by {settle}"], "right":["Evidence linked to it", "{evidence}"],
+      "choices":[ {"set": {"followed": "followed"}, "need": "records", "when": "records", "link": "supports", "take": "catalyst"}, {"set": {"followed": "did_not_follow"}, "need": "records", "when": "records", "link": "contradicts", "take": "catalyst"}, {"set": {"followed": "followed"}, "suffix": ", by hand", "when": "nolinks"}, {"set": {"followed": "did_not_follow"}, "suffix": ", by hand", "when": "nolinks"}, {"label": "Leave waiting"} ] },
+    "again_followed":{ "state":{"status": "open", "occurred": "occurred", "followed": "followed", "against": "some"}, "connection":"C5", "target":"catalyst", "group":"outcome", "name":"Prediction", "title":"{outcome}", "when":"Graded {grade}", "ask":"We graded this Came true, and a new event contradicts it. Change the grade?", "left":["What we predict", "{outcome}", "Settle by {settle}"], "right":["New evidence against the grade", "{against}"],
+      "choices":[ {"label": "Keep Came true", "set": {"followed": "followed"}, "take": "catalyst"}, {"label": "Change to Did not come true", "set": {"followed": "did_not_follow"}, "take": "catalyst"}, {"label": "Back to waiting", "set": {"followed": "open"}, "take": "catalyst"} ] },
+    "again_not":{ "state":{"status": "open", "occurred": "occurred", "followed": "did_not_follow", "against": "some"}, "connection":"C5", "target":"catalyst", "group":"outcome", "name":"Prediction", "title":"{outcome}", "when":"Graded {grade}", "ask":"We graded this Did not come true, and a new event supports it. Change the grade?", "left":["What we predict", "{outcome}", "Settle by {settle}"], "right":["New evidence against the grade", "{against}"],
+      "choices":[ {"label": "Keep Did not come true", "set": {"followed": "did_not_follow"}, "take": "catalyst"}, {"label": "Change to Came true", "set": {"followed": "followed"}, "take": "catalyst"}, {"label": "Back to waiting", "set": {"followed": "open"}, "take": "catalyst"} ] },
+    "thesis_for":{ "state":{"status": "open", "new": "for"}, "connection":"C7", "target":"thesis", "group":"thesis", "name":"Thesis", "title":"{statement}", "when":"Status: {status}", "ask":"A new event supports this thesis. Accept it?", "left":["Our thesis", "{statement}"], "right":["New evidence", "{new}"],
+      "choices":[ {"set": {"status": "accept", "reason": "{reason}"}, "need": "reason", "take": "thesis"}, {"label": "Leave open", "take": "thesis"} ] },
+    "thesis_against":{ "state":{"status": "open", "new": "against"}, "connection":"C7", "target":"thesis", "group":"thesis", "name":"Thesis", "title":"{statement}", "when":"Status: {status}", "ask":"A new event contradicts this thesis. Reject it?", "left":["Our thesis", "{statement}"], "right":["New evidence", "{new}"],
+      "choices":[ {"set": {"status": "reject", "reason": "{reason}"}, "need": "reason", "take": "thesis"}, {"label": "Leave open", "take": "thesis"} ] },
+    "thesis_both":{ "state":{"status": "open", "new": "both"}, "connection":"C7", "target":"thesis", "group":"thesis", "name":"Thesis", "title":"{statement}", "when":"Status: {status}", "ask":"New events point both ways. Accept or reject this thesis?", "left":["Our thesis", "{statement}"], "right":["New evidence", "{new}"],
+      "choices":[ {"set": {"status": "accept", "reason": "{reason}"}, "need": "reason", "take": "thesis"}, {"set": {"status": "reject", "reason": "{reason}"}, "need": "reason", "take": "thesis"}, {"label": "Leave open", "take": "thesis"} ] },
+    "page_event":{ "page":"A Waiting event on an Open thesis", "connection":"C4", "target":"catalyst", "name":"Event", "title":"{event}", "ask":"Which event is it?",
+      "choices":[ {"label": "Match an event", "set": {"occurred": "occurred", "event_id": "{event_id}"}, "need": "event"} ] },
+    "page_grade":{ "page":"An event that occurred, a prediction that is Waiting, and no question raised", "connection":"C5", "target":"catalyst", "name":"Prediction", "title":"{outcome}", "ask":"Did our prediction come true?",
+      "choices":[ {"set": {"followed": "followed"}, "need": "records", "when": "records", "link": "supports", "take": "catalyst"}, {"set": {"followed": "did_not_follow"}, "need": "records", "when": "records", "link": "contradicts", "take": "catalyst"}, {"set": {"followed": "followed"}, "suffix": ", by hand", "when": "nolinks"}, {"set": {"followed": "did_not_follow"}, "suffix": ", by hand", "when": "nolinks"} ] },
+    "page_settle":{ "page":"An Open thesis", "connection":"C7", "target":"thesis", "name":"Thesis", "title":"{statement}", "ask":"Accept or reject this thesis?",
+      "choices":[ {"set": {"status": "accept", "reason": "{reason}"}, "need": "reason", "take": "thesis"}, {"set": {"status": "reject", "reason": "{reason}"}, "need": "reason", "take": "thesis"} ] },
+    "page_reopen":{ "page":"A thesis at Accept or Reject", "connection":"C7", "target":"thesis", "name":"Thesis", "title":"{statement}", "ask":"Reopen this thesis?",
+      "choices":[ {"label": "Reopen", "set": {"status": "open", "reason": "{reason}"}, "need": "reason"} ] },
+    "page_link":{ "page":"A New evidence link", "connection":"C6", "target":"link", "name":"Evidence", "title":"{record_text}", "ask":"Keep this link?",
+      "choices":[ {"label": "Confirm", "set": {"basis": "confirmed"}, "when": "agrees"}, {"label": "Remove", "delete": true} ] }
+  }
+}
+</script>
+<script>
+const TODAY = "1 Feb 2027";
+const THEMES = {
+  edge:{ name:"Edge AI", companies:["apple","samsung","tsmc"], view:"On-device AI combines 2nm silicon, more memory and private cloud execution. It creates upgrade demand without hyperscaler spending.", latest:"Apple Q1 iPhone units grew 11%" },
+  sram:{ name:"SRAM latency", companies:["groq","cerebras"], view:"On-chip SRAM gives a durable latency edge for inference. Benchmarks cover one model size, and packaging cost affects the economics.", latest:"Supplier sees Groq margin near 52%" }
+};
+const COS = {
+  apple:{ name:"Apple", cons:{ stance:"Bullish", text:"The market expects an upgrade cycle, with iPhone units up about 5% in FY27. Cheaper ways to get AI on older iPhones are the main risk.", pillars:["Device age at upgrade stays below 40 months","iPhone units grow more than 5% in FY27","AI use doesn't cut battery life enough to delay upgrades"], sup:["ev_q1_earnings","vw_retail_check","ev_battery_test","vw_ms_note"], con:["ev_eu_delay","ev_cirp_survey","vw_build_rumor"] } },
+  samsung:{ name:"Samsung" },
+  tsmc:{ name:"TSMC", cons:{ stance:"Bullish", text:"Anchor 2nm and WMCM packaging partner for leading mobile AI chips.", pillars:["2nm and WMCM ramps stay on schedule","No second foundry wins top 2nm volume"], sup:["vw_tsmc_ramp"], con:[] } },
+  groq:{ name:"Groq", cons:{ stance:"Neutral", text:"Leads on low-latency inference. The market doubts gross margin above 65%.", pillars:["The latency lead holds on 70B models","Gross margin stays above 60%"], sup:[], con:["vw_groq_channel"] } },
+  cerebras:{ name:"Cerebras", cons:{ stance:"Neutral", text:"Competes on wafer-scale inference throughput. Customer concentration is the main risk.", pillars:["Pilots convert to volume orders","No customer is more than half of revenue"], sup:["ev_cerebras_pilot"], con:[] } }
+};
+// Filler coverage for realistic navigation density. No claims are made about these names.
+[["HBM memory",["SK Hynix","Micron","Samsung"]],["Optical interconnect",["Coherent","Lumentum","Innolight","Fabrinet"]],["Liquid cooling",["Vertiv","Schneider Electric"]],["Data center power",["GE Vernova","Siemens Energy","Eaton","Constellation"]],["Advanced packaging",["ASE","Amkor","TSMC"]],["Custom silicon",["Broadcom","Marvell","MediaTek","Alchip"]],["Cloud spending",["Microsoft","Amazon","Alphabet","Meta","Oracle"]],["Foundry",["Intel","UMC","SMIC"]],["Humanoid robots",["Tesla","Fanuc","Harmonic Drive"]],["Autonomous driving",["Mobileye","Horizon Robotics"]]].forEach(([name, list]) => {
+  const id = v => v.toLowerCase().replace(/[^a-z]+/g, "-");
+  list.forEach(c => { COS[id(c)] ||= { name:c }; });
+  THEMES[id(name)] = { name, companies:list.map(id), view:"No consensus built yet.", latest:"" };
+});
+const TABLE = JSON.parse(document.getElementById("connections").textContent);
+const W = { ...TABLE.words.occurred, ...TABLE.words.followed };
+const MEAN = { Open:"Not settled", Accept:"Settled. We believe the thesis holds for this company. It isn't a trade.", Reject:"Settled. We don't believe it." };
+const POL = TABLE.words.evidence, SAYS = TABLE.words.polarity;
+const cat = (id, p, event, by, settle, outcome, why, occ = "open", evt = null, fol = "open") => ({ id, p, name:event, event, by, settle, outcome, why, occ, fol, evt, added:"1 Nov 2026" });
+const RECS = { "event:news":"News","event:fact":"Fact","event:earnings":"Earnings","event:meeting":"Meeting","view:rumor":"Rumor","view:analyst_report":"Analyst report","view:channel_check":"Channel check","view:pm_view":"PM view" };
+const isEvent = rec => rec.startsWith("event:");
+const isAct = rec => isEvent(rec) && rec !== "event:fact";
+const recChip = rec => chip(RECS[rec], rec === "view:rumor" ? "warn" : "");
+let D, R, toastTimer, quiet = 0;
+function fresh() {
+  D = {
+    theses:[
+      { id:"bull", co:"apple", theme:"edge", text:"Apple Intelligence will drive an iPhone upgrade cycle", status:"Open", reason:"", cats:[
+        cat("cat_gate","support","Apple limits new Siri AI features to iPhone 18 / A20 Pro","30 Nov 2026","31 Jan 2027","Replacement cycle shortens below 40 months","Feature gating forces the installed base onto new silicon","occurred","ev_siri_gate","followed"),
+        cat("cat_holiday","support","US carriers launch holiday family-plan iPhone offers","31 Dec 2026","31 Jan 2027","iPhone units beat +5% baseline","Subsidized multi-line promos pull upgrades into Q1","occurred","ev_carrier_promo"),
+        cat("cat_delay","detract","Apple confirms a Siri AI delay in the EU or China","31 Dec 2026","31 Mar 2027","International unit demand slips","Regional unavailability removes a key upgrade reason","occurred","ev_eu_delay"),
+        cat("cat_battery","detract","Apple issues a fix, throttle, or advisory on AI battery drain","31 Jan 2027","30 Apr 2027","Buyers delay upgrades or turn AI off","Thermal and battery issues kill daily utility"),
+        cat("cat_bull_ios","detract","Apple enables third-party default AI assistant in iOS","28 Feb 2027","31 Jul 2027","iPhone units stay at or below +5%","Standalone assistants work as well on older iPhones") ] },
+      { id:"bear", co:"apple", theme:"edge", text:"Apple Intelligence will not shorten the replacement cycle", status:"Open", reason:"", cats:[
+        cat("cat_bear_ios","support","Apple enables third-party default AI assistant in iOS","28 Feb 2027","31 Jul 2027","Standalone AI apps substitute for OS upgrades","Equal third-party access removes OS lock-in") ] },
+      { id:"sam", co:"samsung", theme:"edge", text:"Galaxy AI subscription monetization offsets smartphone plateau", status:"Open", reason:"", cats:[
+        cat("cat_samsung","detract","Samsung announces a paid tier for Galaxy AI","31 Mar 2027","30 Sep 2027","Upgrade demand softens across mid and high tiers","Paywalling core AI features lowers consumer pull") ] },
+      { id:"tsm", co:"tsmc", theme:"edge", text:"On-device AI packaging ramps TSMC WMCM pricing power", status:"Open", reason:"", cats:[
+        cat("cat_tsmc","support","Second mobile customer books WMCM packaging at TSMC","30 Jun 2027","31 Dec 2027","Advanced mobile packaging ASP rises","Multi-customer demand tightens WMCM capacity") ] },
+      { id:"grq", co:"groq", theme:"sram", text:"LPU inference margins justify fab expansion", status:"Open", reason:"", cats:[
+        cat("cat_groq_gm","detract","Groq guides gross margin below 60%","15 Feb 2027","31 May 2027","Long-term margin target is withdrawn","Packaging and HBM inflation breaks unit economics") ] }
+    ],
+    ev:[["bull","cat_gate","ev_q1_earnings","supports","confirmed"],["bull","cat_holiday","vw_retail_check","supports","suggested"],["bull","cat_holiday","ev_q1_earnings","supports","suggested"],["bull",null,"ev_cirp_survey","contradicts","suggested"],["bull",null,"ev_battery_test","supports","suggested"],["bull",null,"vw_build_rumor","contradicts","suggested"],["bear",null,"ev_cirp_survey","supports","suggested"],["grq",null,"vw_groq_channel","contradicts","suggested"]].map(([t, c, n, pol, basis]) => ({ t, c, n, pol, basis })),
+    sug:[{ c:"cat_bull_ios", n:"ev_ios203_default" },{ c:"cat_bear_ios", n:"ev_ios203_default" }],
+    queue:[],
+    changes:[["31 Jan 2027","Analyst report","apple","Morgan Stanley says March-quarter iPhone builds are unchanged.","vw_ms_note"],["30 Jan 2027","Rumor","apple","Heard Apple cut iPhone 18 builds 10%.","vw_build_rumor"],["29 Jan 2027","Fact","apple","A20 Pro battery use is within 4% of baseline.","ev_battery_test"],["28 Jan 2027","Earnings","apple","iPhone units grew 11%. Device age at upgrade fell to 37 months.","ev_q1_earnings"],["25 Jan 2027","News","apple","iOS 20.3 enables a third-party default AI assistant.","ev_ios203_default"],["25 Jan 2027","Fact","apple","68% of iOS users open a standalone AI app daily.","ev_cirp_survey"],["22 Jan 2027","Channel check","groq","Supplier sees gross margin near 52%.","vw_groq_channel"]],
+    facts:{}, cons:JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(COS).map(([k, c]) => [k, c.cons || { stance:"", text:"No consensus built yet.", pillars:[], sup:[], con:[] }])))),
+    latest:{}, last:null, extra:{}, uid:1,
+    sources:Object.fromEntries([
+      ["ev_siri_gate","iOS 20 beta release notes","event:news","20 Nov 2026","apple","Apple limits new Siri AI features to iPhone 18 and A20 Pro."],
+      ["ev_eu_delay","EU and China compliance filing","event:news","28 Nov 2026","apple","Apple delays Siri AI in the EU and Greater China, pending regulatory sign-off."],
+      ["ev_carrier_promo","Carrier holiday promo filings","event:news","12 Dec 2026","apple","US carriers launch holiday family-plan iPhone offers."],
+      ["vw_retail_check","Verizon and Best Buy retail check","view:channel_check","15 Dec 2026","apple","Multi-line family-plan iPhone upgrades rose 19%, led by buyers adding flagship devices for parents."],
+      ["ev_q1_earnings","Apple Q1 FY27 earnings","event:earnings","28 Jan 2027","apple","iPhone units grew 11%. Average device age at upgrade fell from 41 to 37 months."],
+      ["ev_ios203_default","iOS 20.3 release announcement","event:news","25 Jan 2027","apple","iOS 20.3 enables a third-party default AI assistant."],
+      ["ev_cirp_survey","CIRP retention survey","event:fact","25 Jan 2027","apple","68% of iOS users open ChatGPT or Gemini daily, against 21% using built-in Siri AI."],
+      ["ev_battery_test","TechInsights A20 Pro battery lab test","event:fact","29 Jan 2027","apple","iPhone 18 Pro holds full-day battery within 4% of baseline under continuous AI load."],
+      ["vw_build_rumor","Forwarded chat message","view:rumor","30 Jan 2027","apple","Heard Apple cut iPhone 18 builds 10% on weak AI demand. No first-hand source.","Unrated contact"],
+      ["vw_ms_note","Morgan Stanley supply-chain note","view:analyst_report","31 Jan 2027","apple","Assemblers say March-quarter iPhone builds are unchanged.","Erik Woodring, accuracy high"],
+      ["vw_tsmc_ramp","TSMC supplier call","view:channel_check","20 Nov 2026","tsmc","2nm A20 Pro and WMCM packaging ramps remain on schedule."],
+      ["vw_groq_channel","Packaging supplier call","view:channel_check","22 Jan 2027","groq","Interposer costs could take Groq's gross margin to about 52% through the next production cycle."],
+      ["ev_cerebras_pilot","Cerebras customer pilot","event:fact","18 Nov 2026","cerebras","WSE-3 beat GPU latency on 70B inference in a customer pilot."]
+    ].map(([id, title, rec, date, co, text, who]) => [id, { id, title, rec, date, cos:[co], text, who, backed:[], against:id === "vw_build_rumor" ? ["ev_q1_earnings","vw_ms_note"] : [] }]))
+  };
+  Object.keys(COS).forEach(k => { D.facts[k] = Object.values(D.sources).filter(x => x.cos.includes(k)).sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).map(x => [x.date, x.text, x.id, 0, x.rec]); });
+  sync();
+}
+
+const SAMPLES = {
+  builds:{ title:"Supplier call: iPhone builds", text:"Two assemblers say Apple trimmed iPhone 18 builds by about 8% for the March quarter. Apple's retail sell-through is holding.",
+    findings:[
+      { kind:"confirm", rec:"view:channel_check", cos:["apple"], text:"Two assemblers say Apple trimmed iPhone 18 builds by about 8% for the March quarter.", confirms:"vw_build_rumor", ev:[{ t:"bull", pol:"contradicts" }], cons:{ apple:{ con:1 } } },
+      { kind:"new", rec:"view:channel_check", cos:["apple"], text:"Apple's retail sell-through is holding.", cons:{ apple:{ sup:1 } } } ] },
+  broker:{ title:"Broker note: Apple after Q1", text:"The Street now models +9% iPhone unit growth for FY27, up from +5%. Apple's iPhone units grew 11% in Q1. Assemblers say March-quarter iPhone builds are unchanged. Micron and SK Hynix are quoting 12GB memory modules 20% higher.",
+    findings:[
+      { kind:"new", rec:"view:analyst_report", cos:["apple"], text:"The Street now models +9% iPhone unit growth for FY27, up from +5%.", cons:{ apple:{ sup:1, text:"The market now expects iPhone units up about 9% in FY27, so less is left to surprise. Cheaper ways to get AI on older iPhones are the main risk.", pillars:["Device age at upgrade stays below 40 months","iPhone units grow at least 9% in FY27","AI use doesn't cut battery life enough to delay upgrades"] } } },
+      { kind:"new", rec:"event:earnings", cos:["apple"], text:"iPhone units grew 11% in Q1.", cons:{ apple:{ sup:1 } } },
+      { kind:"contra", rec:"view:analyst_report", cos:["apple"], text:"Assemblers say March-quarter iPhone builds are unchanged.", vs:"vw_build_rumor" },
+      { kind:"gap", rec:"event:fact", cos:["micron","sk-hynix"], text:"Micron and SK Hynix are quoting 12GB memory modules 20% higher." } ] },
+  guide:{ title:"Apple guidance update", text:"Apple guides March-quarter iPhone units down 5% from last year.",
+    findings:[
+      { kind:"new", rec:"event:earnings", cos:["apple"], text:"Apple guides March-quarter iPhone units down 5% from last year.", ev:[{ t:"bull", pol:"contradicts" }], cons:{ apple:{ con:1 } } } ] },
+  galaxy:{ title:"Samsung press release: Galaxy AI Plus", text:"Samsung announced Galaxy AI Plus, a paid tier that starts on 1 April 2027. Core Galaxy AI features stay free on new Galaxy phones.",
+    findings:[
+      { kind:"hit", rec:"event:news", cos:["samsung"], text:"Samsung announced a paid Galaxy AI tier, starting 1 April 2027. Core features stay free.", hits:["cat_samsung"], cons:{ samsung:{ con:1, stance:"Neutral", text:"Galaxy AI adds a paid tier in April, with core features free on new phones. Few records so far.", pillars:["Core Galaxy AI features stay free","Paid features don't slow upgrades"] } } },
+      { kind:"new", rec:"event:fact", cos:["samsung"], text:"Core Galaxy AI features stay free on new Galaxy phones.", cons:{ samsung:{ sup:1 } } } ] },
+  groq:{ title:"Groq Q4 FY26 earnings call", text:"Groq guides gross margin to 54% and withdraws its 65% long-term target. Groq's latency lead on 70B inference is unchanged.",
+    findings:[
+      { kind:"hit", rec:"event:earnings", cos:["groq"], text:"Groq guides gross margin to 54% and withdraws its 65% long-term target.", hits:["cat_groq_gm"], ev:[{ c:"cat_groq_gm", pol:"supports" }], cons:{ groq:{ con:1, stance:"Neutral", text:"Leads on low-latency inference. The market now expects margin near 54%.", pillars:["The latency lead holds on 70B models","Gross margin doesn't fall further in 2027"] } } },
+      { kind:"new", rec:"event:fact", cos:["groq"], text:"Groq's latency lead on 70B inference is unchanged.", cons:{ groq:{ sup:1 } } } ] }
+};
+
+const DRAFT = {};
+const toDate = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" });
+const names = text => Object.keys(COS).filter(k => new RegExp("\\b" + COS[k].name.replace(/[^\w ]/g, "\\$&") + "\\b").test(text));
+function simpleFindings(text) {
+  return (text.match(/[^.!?\n]+[.!?]*/g) || []).map(v => v.trim()).filter(Boolean).slice(0, 12).map(t => {
+    const cos = names(t);
+    return { rec:/\b(heard|rumou?rs?|reportedly|unconfirmed|chatter)\b/i.test(t) ? "view:rumor" : /\b(expects?|thinks?|believes?|estimates?|models|rates|target)\b/i.test(t) ? "view:analyst_report" : "event:fact", kind:!cos.length ? "none" : cos.some(c => by(x => x.co === c).length) ? "new" : "gap", cos, text:t };
+  });
+}
+function processSource(id) {
+  const s = D.sources[id];
+  s.findings.forEach((f, i) => {
+    if (f.kind === "known" || f.kind === "none") return;
+    f.cos.forEach(co => { D.facts[co].unshift([s.date, f.text, id, i, f.rec]); D.changes.unshift([TODAY, RECS[f.rec], co, f.text, id]); Object.keys(THEMES).forEach(t => { if (f.rec !== "view:rumor" && by(x => x.co === co && x.theme === t).length) D.latest[t] = f.text; }); });
+    Object.entries(f.cons || {}).forEach(([co, next]) => applyCons(f, id, co, next));
+    const n = `${id}#${i}`;
+    (f.hits || []).filter(hasCat).forEach(c => D.sug.push({ c, n }));
+    (f.ev || []).forEach(x => { if (x.c ? hasCat(x.c) : D.theses.some(t => t.id === x.t)) D.sug.push({ ...x, n, t:x.c ? thesisOf(x.c).id : x.t }); });
+    if (f.confirms) D.sources[f.confirms].backed.push(id);
+    if (f.vs) D.sources[f.vs].against.push(id);
+  });
+  sync();
+}
+function applyCons(f, id, co, next) {
+  if (f.rec === "view:pm_view") return;
+  const c = D.cons[co], had = JSON.parse(JSON.stringify(c));
+  if (next.sup && !c.sup.includes(id)) c.sup.push(id);
+  if (next.con && !c.con.includes(id)) c.con.push(id);
+  if (next.text) { Object.assign(c, { text:next.text, pillars:next.pillars, stance:next.stance || c.stance }); f.before = { ...f.before, [co]:had }; D.changes.unshift([TODAY, "Market consensus", co, consText(co), id]); }
+}
+const consText = co => [D.cons[co].stance, D.cons[co].text].filter(Boolean).join(". ");
+const consEv = co => {
+  const c = D.cons[co];
+  const row = id => `<p class="row">${[...new Set((D.sources[id].findings || [D.sources[id]]).map(f => f.rec))].map(recChip).join("")}${srcLink(id)}</p>`;
+  const col = (l, t) => l.length ? `<h3 style="margin-top:8px">${t}</h3>${l.map(row).join("")}` : "";
+  return c.stance ? `<details class="consev"><summary>${c.sup.length} supporting and ${c.con.length} contradicting</summary>${col(c.sup, "Supports")}${col(c.con, "Contradicts")}</details>` : "";
+};
+const rumorLine = id => {
+  const x = D.sources[id], list = (l, w) => l.length ? `${w} ${l.map(srcLink).join(" and ")}. ` : "";
+  return x && x.rec === "view:rumor" ? (x.who ? `From: ${esc(x.who)}. ` : "") + list(x.backed, "Backed by") + list(x.against, "Contradicted by") : "";
+};
+const recOf = (id, i) => { const x = D.sources[id]; return x.findings && i !== undefined ? x.findings[i].rec : x.rec || x.findings?.[0]?.rec || "event:fact"; };
+const ms = d => Date.parse(d), past = d => ms(d) < ms(TODAY);
+
+function nodeOf(id) {
+  const [sid, i] = id.split("#"), x = D.sources[sid], f = i === undefined ? x : x.findings[i];
+  return { id, src:sid, rec:f.rec, text:f.text, cos:f.cos, date:x.date, status:f.status || "occurred" };
+}
+const nodes = () => Object.values(D.sources).filter(x => x.state !== "processing").flatMap(x => x.findings ? x.findings.map((f, i) => ["known","none"].includes(f.kind) ? null : `${x.id}#${i}`).filter(Boolean) : [x.id]).map(nodeOf);
+const canMatch = c => nodes().filter(n => isAct(n.rec) && n.status === "occurred" && n.date && n.cos.includes(thesisOf(c.id).co) && ms(n.date) >= ms(c.added) && ms(n.date) <= ms(c.by));
+const isEv = n => n.date && (isEvent(n.rec) ? n.status === "occurred" : ["view:analyst_report","view:channel_check","view:rumor"].includes(n.rec));
+const canBack = (t, c) => nodes().filter(n => isEv(n) && n.cos.includes(t.co) && (!c || (c.evt && ms(n.date) >= ms(nodeOf(c.evt).date))));
+const linksOn = (t, c) => D.ev.filter(e => e.t === t && e.c === c);
+const agrees = fol => fol === "followed" ? "supports" : "contradicts", flip = { supports:"contradicts", contradicts:"supports" };
+
+function newEv(t) {
+  const key = e => e.n + e.pol, took = linksOn(t.id, null).filter(e => e.basis === "confirmed").map(key), out = linksOn(t.id, null).filter(e => e.basis === "suggested").map(e => ({ n:e.n, pol:e.pol }));
+  t.cats.forEach(c => {
+    const good = c.p === "support" ? "supports" : "contradicts", on = D.ev.filter(e => e.c === c.id);
+    on.filter(e => e.basis === "confirmed").forEach(e => {
+      if (c.fol === "followed" && e.pol === "supports") out.push({ n:e.n, pol:good });
+      if (c.fol === "did_not_follow" && e.pol === "contradicts" && on.some(u => u.pol === "supports" && took.includes(u.n + good))) out.push({ n:e.n, pol:flip[good] });
+    });
+  });
+  return out.filter((e, i, l) => !took.includes(key(e)) && l.findIndex(x => key(x) === key(e)) === i);
+}
+const takeIn = t => newEv(t).forEach(e => { D.ev = D.ev.filter(x => !(x.t === t.id && x.c === null && x.n === e.n && x.pol === e.pol)); D.ev.push({ t:t.id, c:null, ...e, basis:"confirmed" }); });
+const byHand = c => c.fol !== "open" && !D.ev.some(e => e.c === c.id && e.pol === agrees(c.fol));
+const isOpen = t => t.status === "Open";
+const some = l => l.length ? "some" : "none", suggested = c => D.sug.filter(x => !x.pol && x.c === c.id && canMatch(c).some(k => k.id === x.n)).map(x => x.n);
+const isEvNode = e => isEvent(nodeOf(e.n).rec), eventLinks = (t, c) => linksOn(t.id, c.id).filter(e => e.basis === "suggested" && isEvNode(e)).map(e => e.n);
+const EACH = { suggested:(t, c) => suggested(c), event_links:eventLinks };
+
+function factsC(t, c) {
+  const on = linksOn(t.id, c.id);
+  return { status:t.status.toLowerCase(), occurred:c.occ, followed:c.fol, by:past(c.by) ? "passed" : "ahead", suggested:some(suggested(c)), eligible:some(canMatch(c)), settle:past(c.settle) ? "passed" : "ahead", event_link:some(c.fol === "open" ? eventLinks(t, c) : []), against:some(c.fol === "open" ? [] : on.filter(e => e.basis === "suggested" && isEvNode(e) && e.pol !== agrees(c.fol))) };
+}
+function factsT(t) { const p = new Set(newEv(t).filter(isEvNode).map(e => e.pol)); return { status:t.status.toLowerCase(), new:p.size > 1 ? "both" : p.has("supports") ? "for" : p.has("contradicts") ? "against" : "none" }; }
+const asked = f => Object.keys(TABLE.questions).find(k => { const st = TABLE.questions[k].state; return st && Object.entries(st).every(([a, v]) => f[a] === v); });
+
+function sync() {
+  D.ev = D.ev.filter(e => D.theses.some(t => t.id === e.t) && (!e.c || hasCat(e.c)));
+  D.sug = D.sug.filter(x => x.c ? hasCat(x.c) : D.theses.some(t => t.id === x.t));
+  D.sug.filter(x => x.pol && !x.done).forEach(x => { const t = D.theses.find(k => k.id === x.t), c = x.c ? catOf(x.c) : null; if (canBack(t, c).some(n => n.id === x.n) && !linksOn(t.id, x.c || null).some(e => e.n === x.n)) { D.ev.push({ t:t.id, c:x.c || null, n:x.n, pol:x.pol, basis:"suggested" }); x.done = 1; } });
+  const next = [];
+  D.theses.forEach(t => {
+    t.cats.forEach(c => { const type = asked(factsC(t, c)); if (type) (kind({ type }).each ? EACH[kind({ type }).each](t, c) : [null]).forEach((n, i) => next.push({ id:`${type}-${c.id}${i ? "-" + n : ""}`, type, co:t.co, thesis:t.id, cats:[c.id], ...(n && { n }) })); });
+    const type = asked(factsT(t)); if (type) next.push({ id:`${type}-${t.id}`, type, co:t.co, thesis:t.id, cats:[] });
+  });
+  const order = Object.keys(TABLE.questions); next.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  const raised = next.filter(q => !D.queue.some(k => k.id === q.id));
+  D.queue = [...D.queue.map(q => next.find(k => k.id === q.id)).filter(Boolean), ...raised];
+  return raised;
+}
+
+const raisedText = list => list.map(q => `${kind(q).name}: ${view(q).title}`).join(". ");
+const impact = rows => `<dl class="impact">${rows.map(([k, text, a, v]) => `<div><dt>${k}</dt><dd>${a ? `<button class="link" data-a="${a}" data-v="${v}">${esc(text)}</button>` : esc(text)}</dd></div>`).join("")}</dl>`;
+function lastChange(co, theme) {
+  if (!D.last || (co && D.last.co !== co) || (theme && D.last.theme !== theme)) return "";
+  return `<section class="last" id="last" aria-label="What changed"><div class="row between"><h2>What changed</h2><button class="btn sm ghost" data-a="clearlast">Dismiss</button></div>${impact(D.last.rows)}</section>`;
+}
+
+const srcLink = id => D.sources[id] ? `<button class="link" data-a="source" data-v="${id}">${esc(D.sources[id].title)}</button>` : "";
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const members = k => [...THEMES[k].companies, ...(D.extra[k] || [])];
+const hasCat = id => D.theses.some(t => t.cats.some(c => c.id === id));
+const thesisOf = id => D.theses.find(t => t.cats.some(c => c.id === id));
+const catOf = id => thesisOf(id).cats.find(c => c.id === id);
+const by = f => D.theses.filter(f);
+const waiting = f => D.queue.filter(f).length;
+const chip = (v, cls = v) => `<span class="chip ${cls}"${MEAN[v] ? ` title="${MEAN[v]}"` : ""}>${esc(v)}</span>`;
+const n = v => v ? `<span class="count" aria-label="${v} to review">${v}</span>` : "";
+const plural = (v, one, many = one + "s") => `${v} ${v === 1 ? one : many}`;
+const verdicts = c => `<span class="row"><span class="chip ${c.occ}">Event: ${W[c.occ]}</span><span class="chip ${c.fol}">${c.occ === "did_not_occur" ? "Prediction: never graded" : "Prediction: " + W[c.fol]}</span>${byHand(c) ? chip("Graded by hand, no record", "warn") : ""}</span>`;
+const newLabel = t => isOpen(t) ? "" : ["supports","contradicts"].filter(p => newEv(t).some(e => e.pol === p)).map(p => chip(p === "supports" ? "New evidence for" : "New evidence against", "warn")).join(" ");
+const evLine = (e, more = "") => { const n = nodeOf(e.n); return `<span class="evline">${chip(POL[e.pol], e.pol === "supports" ? "support" : "detract")}${recChip(n.rec)}${esc(n.text)} <span class="small muted">${n.date}.</span> ${srcLink(n.src)}${more}</span>`; };
+const coLink = (id, label) => `<button class="link" data-a="company" data-v="${id}">${esc(label || COS[id].name)}</button>`;
+const tOf = q => D.theses.find(t => t.id === q.thesis), inTheme = q => [tOf(q).theme];
+function log(t) { D.changes = D.changes.filter(c => !(c[0] === TODAY && c[1] === "Thesis" && c[3] === `${t.text}: updated.`)); D.changes.unshift([TODAY, "Thesis", t.co, `${t.text}: updated.`]); }
+
+const item = (a, v, label, on, extra = "", more = "") => `<button class="item" data-a="${a}" data-v="${v}" ${on ? 'aria-current="page"' : ""} ${more}><span>${label}</span>${extra}</button>`;
+const ALL = kind => kind === "themes" ? THEMES : COS;
+const one = kind => kind === "themes" ? "theme" : "company";
+const num = v => `<span class="muted small mono">${v}</span>`;
+let FAVS, RECENT, L, allFavs = false;
+const isFav = (kind, k) => FAVS.some(f => f[0] === kind && f[1] === k);
+
+function left() {
+  const link = ([kind, k]) => item(one(kind), k, esc(ALL(kind)[k].name), R.tab === kind && R.v === k, n(waitFor(kind, k)));
+  const recent = RECENT.filter(r => !isFav(...r)).slice(0, 4), favs = allFavs ? FAVS : FAVS.slice(0, 8);
+  return `${item("home", "all", "Home", R.tab === "home", n(waiting(() => true)))}
+  <h2>Coverage</h2>${["themes","companies"].map(k => item("tab", k, k === "themes" ? "Themes" : "Companies", R.tab === k && !R.v, num(Object.keys(ALL(k)).length))).join("")}
+  <h2>Favorites</h2>${favs.map(link).join("") || `<p class="small muted none">Star a company or theme to keep it here.</p>`}${FAVS.length > 8 ? `<button class="item" data-a="favs"><span>${allFavs ? "Show fewer" : `Show all ${FAVS.length}`}</span></button>` : ""}
+  ${recent.length ? `<h2>Recent</h2>${recent.map(link).join("")}` : ""}<div class="reset small muted"><p>Simulated data</p><button class="link small" data-a="reset">Reset demo</button></div>`;
+}
+
+const waitFor = (kind, k) => waiting(q => kind === "themes" ? inTheme(q).includes(k) : q.co === k);
+const WORK = [["review","Needs review"],["due","Due in 30 days"],["split","We disagree"],["changed","Recently changed"]];
+const LENS = {
+  companies:[[["all","All"]],WORK,[["Open","Open"],["Accept","Accept"],["Reject","Reject"],["none","No thesis yet"]]],
+  themes:[[["all","All"]],WORK,[["Open","Has Open"],["Accept","Has Accept"],["gap","Uncovered company"]]]
+};
+function lensKeys(kind, lens) {
+  return Object.keys(ALL(kind)).filter(k => {
+    const ts = by(t => kind === "themes" ? t.theme === k : t.co === k);
+    if (lens === "review") return waitFor(kind, k);
+    if (lens === "due") return dueList(ts).some(d => Date.parse(d.c.by) - Date.parse(TODAY) <= 30 * 864e5);
+    if (lens === "split") return ts.some(x => x.cats.some(c => ts.some(y => y.co === x.co && y.cats.some(d => d.event === c.event && d.p !== c.p))));
+    if (lens === "changed") return D.changes.some(c => kind === "themes" ? members(k).includes(c[2]) && by(t => t.co === c[2] && t.theme === k).length : c[2] === k);
+    if (lens === "none") return !ts.length;
+    if (lens === "gap") return members(k).some(c => !ts.some(t => t.co === c));
+    if (lens === "all") return true;
+    return ts.some(t => t.status === lens);
+  });
+}
+const listed = kind => lensKeys(kind, L[kind]).sort((x, y) => kind === "themes" ? 0 : COS[x].name.localeCompare(COS[y].name));
+const filterBar = (a, groups, current, count) => `<div class="filters" role="group" aria-label="Filter">${groups.map(g => g.map(([k, label]) => `<button data-a="${a}" data-v="${k}" aria-pressed="${current === k}">${label} <span>${count(k)}</span></button>`).join("")).join(`<i class="sep"></i>`)}</div>`;
+const indexHead = kind => `<div class="row between"><h1>${kind === "themes" ? "Themes" : "Companies"}</h1><input type="search" class="search" id="filter" placeholder="Filter list..." aria-label="Filter list"></div>${filterBar("lens", LENS[kind], L[kind], k => lensKeys(kind, k).length)}`;
+const noRows = kind => listed(kind).length ? "" : `<tr><td colspan="4" class="muted">Nothing matches this filter.</td></tr>`;
+
+function crumbs(kind) {
+  let up = `<button class="link" data-a="tab" data-v="themes">Themes</button>`;
+  if (kind === "companies") {
+    const has = t => members(t).includes(R.v), t = R.up && has(R.up) ? R.up : by(x => x.co === R.v)[0]?.theme || Object.keys(THEMES).find(has);
+    up = `<button class="link" data-a="theme" data-v="${t}">${esc(THEMES[t].name)}</button>`;
+  }
+  const on = isFav(kind, R.v), name = ALL(kind)[R.v].name;
+  return `<div class="row between crumbs" id="s-top"><div><span class="path"><span aria-hidden="true">‹</span> ${up}</span><h1>${esc(name)}</h1></div><button class="star" data-a="star" data-v="${R.v}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(name)} ${on ? "from" : "to"} favorites">${on ? "★" : "☆"}</button></div>`;
+}
+function jumpStrip() {
+  if (!["themes","companies"].includes(R.tab) || !R.v) return "";
+  const w = waitFor(R.tab, R.v);
+  const secs = R.tab === "themes"
+    ? [["s-top","Overview"], ...(w ? [["s-todo","Needs review",w]] : []), ["s-compare","Companies"], ["s-coming","Coming up"], ["s-past","Past calls"]]
+    : [["s-top","Overview"], ...(w ? [["s-todo","To do",w]] : []), ["s-theses","Theses",by(t => t.co === R.v).length], ["s-facts","Events & views"], ["s-related","Related"]];
+  return `<div class="jump-strip" role="navigation" aria-label="On this page">${secs.map(([id, label, c], i) => `<button data-a="jump" data-v="${id}" ${i === 0 ? 'aria-current="location"' : ""}><span>${label}</span>${c ? `<span class="mono small subtle">${c}</span>` : ""}</button>`).join("")}</div>`;
+}
+const mark = id => document.querySelectorAll(".jump-strip button").forEach(b => {
+  if (b.dataset.v !== id) return b.removeAttribute("aria-current");
+  b.setAttribute("aria-current", "location");
+});
+
+/* Generic table-driven decision component */
+const kind = q => TABLE.questions[q.type], TYPE = Object.fromEntries(Object.values(TABLE.questions).filter(k => k.group).map(k => [k.group, k.name]));
+const groupOf = q => kind(q).group, onCo = q => ["outcome","thesis"].includes(groupOf(q));
+const waitingOn = t => t.cats.filter(c => c.occ === "open" || (c.occ === "occurred" && c.fol === "open")).length;
+const onCat = (type, id) => hasCat(id) ? { id:`${type}:${id}`, type, co:thesisOf(id).co, thesis:thesisOf(id).id, cats:[id] } : null;
+function findQ(key) {
+  const [type, id] = (key || "").split(":");
+  return D.queue.find(q => q.id === key) || (!id ? null : type === "page_link" ? D.ev[id] && { id:key, type, link:D.ev[id], n:D.ev[id].n, thesis:D.ev[id].t, co:D.theses.find(t => t.id === D.ev[id].t).co, cats:D.ev[id].c ? [D.ev[id].c] : [] } : kind({ type }).target === "thesis" ? (t => t && { id:key, type, co:t.co, thesis:t.id, cats:[] })(D.theses.find(t => t.id === id)) : onCat(type, id));
+}
+const status = t => TABLE.words.status[t.status.toLowerCase()];
+function slots(q) {
+  const t = tOf(q), c = q.cats[0] && catOf(q.cats[0]), n = q.n && nodeOf(q.n);
+  return { statement:t.text, status:status(t), waiting:waitingOn(t), ...(c && { event:c.event, by:c.by, settle:c.settle, outcome:c.outcome, grade:TABLE.words.followed[c.fol], bears:c.p === "support" ? "supports" : "detracts from" }), ...(n && { record_title:D.sources[n.src].title, record_text:n.text, record_date:n.date }) };
+}
+const fill = (text, q) => { const x = slots(q); return text.replace(/\{(\w+)\}/g, (m, k) => x[k] ?? m); };
+const LISTS = { "{evidence}":q => linksOn(q.thesis, q.cats[0]), "{against}":q => linksOn(q.thesis, q.cats[0]).filter(e => e.basis === "suggested" && isEvNode(e) && e.pol !== agrees(catOf(q.cats[0]).fol)), "{others}":q => linksOn(q.thesis, q.cats[0]).filter(e => e.n !== q.n), "{new}":q => newEv(tOf(q)) };
+const WHEN = { nolinks:q => !linksOn(q.thesis, q.cats[0]).length, records:q => canBack(tOf(q), catOf(q.cats[0])).length, agrees:q => q.cats[0] && catOf(q.cats[0]).fol !== "open" && q.link.pol === agrees(catOf(q.cats[0]).fol) };
+const labelOf = ch => ch.label || Object.entries(ch.set).filter(([k, v]) => TABLE.words[k]?.[v]).map(([k, v]) => TABLE.words[k][v]).join(", ") + (ch.suffix || "");
+const choices = q => kind(q).choices.map((ch, i) => ({ ...ch, i, label:labelOf(ch) })).filter(ch => !ch.when || WHEN[ch.when](q));
+const writes = ch => !!(ch.set || ch.take || ch.link || ch.delete);
+function view(q) {
+  const k = kind(q), f = text => text && fill(text, q), list = k.right && LISTS[k.right[1]];
+  return { title:f(k.title), when:f(k.when), ask:f(k.ask), src:q.n && !q.link && nodeOf(q.n).src, rec:q.n && nodeOf(q.n).rec, a:k.left?.map(f), b:k.right && [k.right[0], f(k.right[1])], list:list && list(q), also:k.also && LISTS[k.also[1]](q).length ? [k.also[0], LISTS[k.also[1]](q)] : null };
+}
+const FIELD = { occurred:"occ", followed:"fol", event_id:"evt", status:"status", reason:"reason", basis:"basis" };
+function applyChoice(q, ch, put = {}) {
+  const t = tOf(q), c = q.cats[0] && catOf(q.cats[0]), target = { catalyst:c, thesis:t, link:q.link }[kind(q).target], rows = [], recs = ch.record ? [q.n] : put.records;
+  const given = { "{record}":q.n, "{event_id}":put.event, "{reason}":put.reason };
+  if (ch.take === "thesis") { const n = newEv(t).length; takeIn(t); rows.push(["Evidence", `${plural(n, "record")} considered`]); }
+  if (ch.take === "catalyst") D.ev.forEach(e => { if (e.c === c.id) e.basis = "confirmed"; });
+  if (ch.link) { D.ev = D.ev.filter(e => !(e.c === c.id && recs.includes(e.n))); recs.forEach(n => D.ev.push({ t:t.id, c:c.id, n, pol:ch.link, basis:"confirmed" })); rows.push(["Records", recs.map(n => D.sources[nodeOf(n).src].title).join(". ")]); }
+  if (ch.delete) { D.ev = D.ev.filter(e => e !== q.link); rows.push(["Evidence", "Link removed. The record stays."]); }
+  Object.entries(ch.set || {}).forEach(([k, v]) => { target[FIELD[k]] = k === "status" ? TABLE.words.status[v] : v in given ? given[v] : v; });
+  if (ch.set?.event_id) rows.push(["Record", D.sources[nodeOf(target.evt).src].title, "source", nodeOf(target.evt).src]);
+  if (c && kind(q).target === "catalyst" && byHand(c)) rows.push(["Record", "Graded by hand, no record"]);
+  log(t, put.reason || view(q).title);
+  return [[kind(q).name, `${view(q).title}: ${ch.label}`, "thesis", t.id], ...rows, ["Thesis", `${kind(q).target === "thesis" ? "Now" : "Still"} ${status(t)}`]];
+}
+function choose(q, ch, put) {
+  if (!writes(ch)) return;
+  snap(); const rows = applyChoice(q, ch, put), raised = sync();
+  D.last = { co:q.co, rows:[...rows, ["Review", raisedText(raised) || "No new question."]] };
+  R.choose = R.grading = R.move = null; done(); toast(`${kind(q).name}: ${ch.label}`, true);
+}
+function stateOf(q, ch) {
+  const t = tOf(q), c = q.cats[0] && catOf(q.cats[0]), set = ch.set || {}, w = TABLE.words, on = c ? linksOn(t.id, c.id) : [];
+  const to = (f, cur) => set[f] && set[f] !== cur ? `${w[f][cur]} → ${w[f][set[f]]}` : w[f][cur];
+  return [writes(ch) ? "" : "Nothing changes", c && `Event: ${to("occurred", c.occ)}`, c && `Prediction: ${set.occurred === "did_not_occur" ? `${w.followed[c.fol]} → Never graded` : to("followed", c.fol)}`, `Thesis: ${to("status", t.status.toLowerCase())}`,
+    ch.link && `${ch.record ? "This record" : "Records you choose"}: ${w.evidence[ch.link]}`, ch.suffix && "Record: None", (ch.take === "thesis" || (ch.take && on.some(e => e.basis === "suggested"))) && `Evidence: ${w.basis.suggested} → ${w.basis.confirmed}`, set.basis && `Link: ${w.basis.suggested} → ${w.basis[set.basis]}`, ch.delete && "Link: Removed"].filter(Boolean).join(". ");
+}
+const answers = (q, list = choices(q)) => `<div class="answers" role="group" aria-label="${esc(view(q).ask)}">${list.map(ch => `<button class="ans" data-a="choose" data-q="${q.id}" data-v="${ch.i}" data-state="${esc(stateOf(q, ch))}">${esc(ch.label)}<span class="st">${esc(stateOf(q, ch))}</span></button>`).join("")}</div><p class="statebar" aria-hidden="true"></p>`;
+
+const NEED = {
+  event:q => { const c = catOf(q.cats[0]), list = canMatch(c); return [`Which event is it?`, `<p class="small muted">News, earnings and meetings about ${esc(COS[q.co].name)}, dated ${c.added} to ${c.by}.</p>${list.map(n => `<button type="button" class="pickbtn" data-a="chooseevent" data-v="${n.id}"><span class="row between"><b>${esc(D.sources[n.src].title)}</b><span class="small muted mono">${RECS[n.rec]} · ${n.date}</span></span><span class="small muted" style="margin-top:3px">${esc(n.text)}</span></button>`).join("") || `<p class="small muted">No eligible event yet.</p>`}`]; },
+  records:(q, ch) => { const on = linksOn(q.thesis, q.cats[0]).map(e => e.n); return [`${ch.label}: which records show it?`, `<div class="picklist">${canBack(tOf(q), catOf(q.cats[0])).map(n => `<label><input type="checkbox" name="n" value="${n.id}" ${on.includes(n.id) ? "checked" : ""}><span>${recChip(n.rec)} ${linksOn(q.thesis, q.cats[0]).filter(e => e.n === n.id).map(e => chip(POL[e.pol], e.pol === "supports" ? "support" : "detract")).join("")} ${esc(n.text)} <span class="small muted mono">${n.date}</span></span></label>`).join("")}</div>`]; },
+  reason:(q, ch) => [`Reason for ${ch.label}`, `<textarea name="why" aria-label="Reason for ${esc(ch.label)}" placeholder="Write a concise reason..."></textarea>`]
+};
+function step(q) {
+  if (R.choose?.q !== q.id) return "";
+  const ch = choices(q).find(x => x.i === R.choose.i); if (!ch) return "";
+  const [head, body] = NEED[ch.need](q, ch);
+  return `<form class="whyform" id="step" data-form="choose"><b>${esc(head)}</b>${body}<p class="err" role="alert"></p><div class="row">${ch.need === "event" ? `<button type="button" class="btn sm" data-a="add">Add a source</button>` : `<button class="btn sm primary">${esc(ch.label)}</button>`}<button class="btn sm" type="button" data-a="unchoose">Cancel</button></div></form>`;
+}
+function saveStep(f) {
+  const q = findQ(R.choose.q), ch = choices(q).find(x => x.i === R.choose.i), d = new FormData(f), err = m => { f.querySelector(".err").textContent = m; };
+  if (ch.need === "records") { const records = d.getAll("n"); return records.length ? choose(q, ch, { records }) : err("Choose a record."); }
+  if (ch.need === "reason") { const reason = d.get("why").trim(); return reason ? choose(q, ch, { reason }) : err("Write a reason."); }
+}
+const chain = (c, q) => `<dl class="chain">${[["Why it matters", c.why], groupOf(q) === "outcome" ? ["Event", c.event] : ["What we predict", `${c.outcome}, by ${c.settle}`]].filter(x => x[1]).map(([k, t]) => `<div><dt>${k}</dt><dd>${esc(t)}</dd></div>`).join("")}</dl>`;
+const seeThesis = q => `Open thesis on ${COS[q.co].name} ↗`;
+function detail(q, here) {
+  const v = view(q), box = html => `<div class="box">${html}</div>`, form = step(q);
+  const side = ([label, text, more], src) => box(`<p class="small muted">${esc(label)}</p><p class="said">${esc(text)}</p>${more ? `<p class="small muted">${esc(more)}</p>` : ""}${src ? `<p class="small">${srcLink(src)}</p>` : ""}`);
+  const right = v.list ? box(`<p class="small muted">${v.b[0]}</p>${v.list.map(e => evLine(e)).join("") || `<p class="small muted">No record is linked.</p>`}`) : side(v.b).replace(/<\/div>$/, "") + (v.also ? `<p class="small muted" style="margin-top:10px">${v.also[0]}</p>${v.also[1].map(e => evLine(e)).join("")}` : "") + "</div>";
+  return `<div class="row between"><span class="row">${v.rec ? recChip(v.rec) : ""}<span class="small muted mono">${esc(v.when)}</span></span>${!here && onCo(q) && !form ? `<button class="link small" data-a="goto" data-v="${q.id}">${esc(seeThesis(q))}</button>` : ""}</div>
+  ${here && onCo(q) ? "" : `<h2>${v.src ? srcLink(v.src) : esc(v.title)}</h2>`}
+  <div class="versus">${side(v.a)}${right}</div>
+  ${q.cats.length ? `<div class="box affects">${chain(catOf(q.cats[0]), q)}<p class="row"><span class="chip ${catOf(q.cats[0]).p}">${SAYS[catOf(q.cats[0]).p]}</span><span class="small">${esc(tOf(q).text)}</span></p></div>` : ""}
+  <div class="askbar"><h3>${esc(v.ask)}</h3>${form || answers(q)}</div>`;
+}
+
+/* Home, Themes & Companies */
+function queue(filter) {
+  const list = D.queue.filter(q => !filter || groupOf(q) === filter);
+  if (!list.length) return `<div class="sheet pad"><h3>Nothing to review</h3><p class="small muted">Questions show up here when a date passes or new evidence arrives.</p></div>`;
+  const q = list.find(k => k.id === R.item) || (wide.matches ? list[0] : null);
+  return `<div class="queue ${q ? "" : "list-only"}"><div class="list">${list.map(k => `<button class="q" data-a="pick" data-v="${k.id}" ${k === q ? 'aria-current="true"' : ""}><span class="row between small"><span class="muted">${esc(COS[k.co].name)}</span><span class="subtle">${kind(k).name}</span></span><b>${esc(view(k).title)}</b><span class="small muted">${esc(view(k).when)}${!k.cats.length ? "" : ` · ${esc(tOf(k).text)}`}</span></button>`).join("")}</div>
+  ${q ? `<div class="detail">${detail(q)}</div>` : ""}</div>`;
+}
+const changes = list => `<div class="sheet">${list.map(c => `<div class="change"><span class="muted small mono">${c[0]}</span><span class="small muted">${esc(c[1])}</span><span>${coLink(c[2])}. ${esc(c[3])}${c[4] ? ` ${srcLink(c[4])}` : ""}</span></div>`).join("")}</div>`;
+function coming() {
+  const list = dueList(D.theses).filter(d => !past(d.c.by) && Date.parse(d.c.by) - Date.parse(TODAY) <= 30 * 864e5).filter((d, i, l) => l.findIndex(x => x.t.co === d.t.co && x.c.event === d.c.event) === i);
+  return `<section><div class="row between"><h2>Coming up</h2><span class="small muted">Next 30 days</span></div><div class="sheet">${list.map(({ t, c }) => `<div class="change"><span class="muted small mono">${c.by}</span><span>${esc(COS[t.co].name)}</span><span><button class="link" data-a="thesis" data-v="${t.id}">${esc(c.event)}</button></span></div>`).join("") || `<p class="small muted pad" style="padding:12px 0">No dates in the next 30 days.</p>`}</div></section>`;
+}
+function home() {
+  if (R.v === "changes") return `<div class="page"><span class="path"><span aria-hidden="true">‹</span> <button class="link" data-a="home" data-v="all">Home</button></span><h1>Recently changed</h1><section>${changes(D.changes)}</section></div>`;
+  const count = k => waiting(q => k === "all" || groupOf(q) === k);
+  return `<div class="page"><div class="row between"><h1>Home</h1><span class="small muted mono">${TODAY}</span></div>${filterBar("home", [[["all","All"], ...Object.entries(TYPE)]], R.v, count)}${R.v === "all" && (wide.matches || !R.item) ? lastChange() : ""}<section><div class="row between"><h2>Needs review</h2><span class="small muted mono">${plural(count(R.v), "item")}</span></div>${queue(R.v === "all" ? "" : R.v)}</section>${R.v === "all" ? `${coming()}<section><div class="row between"><h2>Recently changed</h2>${D.changes.length > 4 ? `<button class="link small" data-a="home" data-v="changes">See all ${D.changes.length}</button>` : ""}</div>${changes(D.changes.slice(0, 4))}</section>` : ""}</div>`;
+}
+
+const statuses = ts => ["Accept","Open","Reject"].map(s => [s, ts.filter(t => t.status === s).length]).filter(v => v[1]).map(v => chip(`${v[1]} ${v[0]}`, v[0])).join(" ") || `<span class="small muted">No thesis</span>`;
+const dueList = ts => ts.filter(isOpen).flatMap(t => t.cats.map(c => ({ t, c }))).filter(k => k.c.occ === "open").sort((a, b) => Date.parse(a.c.by) - Date.parse(b.c.by));
+
+function themes() {
+  if (!R.v) return `<div class="page">${indexHead("themes")}<section class="sheet wrap"><table class="index"><thead><tr><th>Theme</th><th>Companies</th><th>Needs review</th><th>Latest</th></tr></thead><tbody>${listed("themes").map(k => [k, THEMES[k]]).map(([k, t]) => `<tr><td><button class="link" data-a="theme" data-v="${k}">${esc(t.name)}</button></td><td class="muted">${esc(members(k).map(c => COS[c].name).join(", "))}</td><td>${n(waiting(q => inTheme(q).includes(k))) || `<span class="small muted">None</span>`}</td><td class="muted">${esc(D.latest[k] || t.latest) || `<span class="small muted">No change</span>`}</td></tr>`).join("")}${noRows("themes")}</tbody></table></section></div>`;
+  const k = R.v, t = THEMES[k], ts = by(x => x.theme === k), done = ts.flatMap(x => x.cats.map(c => ({ t:x, c }))).filter(v => v.c.occ === "did_not_occur" || v.c.fol !== "open");
+  const lesson = c => c.occ === "did_not_occur" ? "Event or timing was wrong — reasoning untested." : c.fol === "followed" ? "Call was right." : "Event occurred, but reasoning was wrong or incomplete.";
+  return `<div class="page">${crumbs("themes")}<p class="muted" style="max-width:68ch">${esc(t.view)}</p>${jumpStrip()}${lastChange(null, k)}${themeTodo(k)}
+  <section id="s-compare"><div class="row between"><h2>Companies</h2><button class="btn sm" data-a="newthesis" data-theme="${k}">Add thesis to companies</button></div><div class="sheet wrap"><table><thead><tr><th>Company</th><th>Thesis</th><th>Status</th><th>Next event to watch</th></tr></thead><tbody>${members(k).map(c => { const mine = ts.filter(x => x.co === c); return mine.length ? mine.map((x, i) => { const d = dueList([x])[0]; return `<tr><td>${i ? "" : coLink(c)}</td><td><button class="link" data-a="thesis" data-v="${x.id}">${esc(x.text)}</button></td><td>${chip(x.status)} ${newLabel(x)}${x.reason ? `<p class="small muted" style="margin-top:3px">${esc(x.reason)}</p>` : ""}</td><td>${d ? `${esc(d.c.event)}<p class="small muted mono">By ${d.c.by}</p>` : `<span class="small muted">None open</span>`}</td></tr>`; }).join("") : `<tr><td>${coLink(c)}</td><td class="small muted">No thesis yet</td><td></td><td><button class="btn sm" data-a="newthesis" data-co="${c}" data-theme="${k}">Add thesis</button></td></tr>`; }).join("")}</tbody></table></div></section>
+  <section id="s-coming"><h2>Coming up</h2><div class="sheet pad">${dueList(ts).filter(d => Date.parse(d.c.by) >= Date.parse(TODAY)).slice(0, 4).map(d => `<div class="evrow"><span class="small muted mono">${d.c.by}</span> · <b>${esc(COS[d.t.co].name)}</b><p class="muted">${esc(d.c.event)}</p></div>`).join("") || `<p class="small muted">No open events.</p>`}</div></section>
+  <section id="s-past"><h2>Past calls</h2><div class="sheet pad">${done.map(v => `<div class="evrow"><div class="row between"><b>${esc(v.c.name)}</b><span class="small muted">${esc(COS[v.t.co].name)}</span></div><p class="small muted">${esc(v.c.outcome)}</p>${verdicts(v.c)}<p class="small muted">${lesson(v.c)}</p></div>`).join("") || `<p class="small muted">No calls graded yet.</p>`}</div></section></div>`;
+}
+
+function themeTodo(k) {
+  const list = D.queue.filter(q => inTheme(q).includes(k));
+  return list.length ? `<section id="s-todo"><h2>Needs review</h2><div class="sheet">${list.map(q => `<div class="change"><span>${esc(COS[q.co].name)}</span><span class="small muted">${kind(q).name}</span><span><button class="link" data-a="work" data-v="${q.id}">${esc(view(q).title)}</button></span></div>`).join("")}</div></section>` : "";
+}
+function todo(co) {
+  const list = D.queue.filter(q => q.co === co);
+  if (!list.length) return "";
+  const c = waitFor("companies", co);
+  return `<section id="s-todo"><div class="row between"><h2>To do</h2><span class="small muted mono">${plural(c, "item")} waiting</span></div><div class="sheet">${list.map(q => `<div class="todo"><button class="toggle" data-a="todo" data-v="${q.id}" aria-expanded="${R.todo === q.id}"><span aria-hidden="true">${R.todo === q.id ? "−" : "+"}</span><b>${esc(view(q).title)}</b><span class="muted small mono">${kind(q).name} · ${view(q).when}</span></button>${R.todo === q.id ? `<div class="todo-body">${detail(q, true)}</div>` : ""}</div>`).join("")}</div></section>`;
+}
+
+function judge(c) {
+  const q = D.queue.find(x => groupOf(x) === "outcome" && x.cats.includes(c.id));
+  if (q) return `<button class="btn sm" data-a="work" data-v="${q.id}">Review prediction</button>`;
+  const p = onCat("page_grade", c.id), v = view(p);
+  return step(p) || (R.grading === c.id ? `<p class="small"><b>${esc(v.ask)}</b></p>${answers(p, choices(p).filter(writes))}<button class="btn sm ghost" data-a="grading" data-v="">Cancel</button>` : `<button class="btn sm" data-a="grading" data-v="${c.id}">Review prediction</button>`);
+}
+const evRow = e => evLine(e, ` <span class="small subtle">${TABLE.words.basis[e.basis]}</span>${e.basis === "confirmed" ? "" : choices(findQ("page_link:" + D.ev.indexOf(e))).map(ch => ` <button class="link small" data-a="choose" data-q="page_link:${D.ev.indexOf(e)}" data-v="${ch.i}">${ch.label}</button>`).join("")}`);
+function linkForm(t) {
+  const to = [["", "The thesis"], ...t.cats.filter(c => c.occ === "occurred").map(c => [c.id, c.outcome])];
+  return `<form class="whyform" data-form="link" data-t="${t.id}"><label class="small"><b>Record</b><select name="n" style="width:100%;margin-top:4px">${canBack(t).map(n => `<option value="${n.id}">${RECS[n.rec]}, ${n.date}: ${esc(n.text.slice(0, 76))}</option>`).join("")}</select></label><label class="small"><b>About</b><select name="c" style="width:100%;margin-top:4px">${to.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select></label><fieldset><legend class="small"><b>Says</b></legend>${Object.entries(POL).map(([v, l]) => `<label class="radio"><input type="radio" name="pol" value="${v}"> ${l}</label>`).join("")}</fieldset><p class="err" role="alert"></p><div class="row"><button class="btn sm primary">Link evidence</button><button class="btn sm" type="button" data-a="linking" data-v="">Cancel</button></div></form>`;
+}
+function thesisBlock(t) {
+  const open = R.open.includes(t.id), focus = R.from && D.queue.find(q => q.id === R.from && q.thesis === t.id), mine = linksOn(t.id, null), stq = findQ(`${isOpen(t) ? "page_settle" : "page_reopen"}:${t.id}`);
+  const event = c => c.evt ? `<p class="small">Event: ${srcLink(nodeOf(c.evt).src)}</p>` : c.occ === "open" && isOpen(t) ? step(onCat("page_event", c.id)) || `<button class="btn sm" data-a="choose" data-q="page_event:${c.id}" data-v="0">Match an event</button>` : "";
+  const side = p => `<div><h3 class="small muted" style="text-transform:uppercase;letter-spacing:.05em">${SAYS[p]}</h3>${t.cats.filter(c => c.p === p).map(c => `<div class="cat ${p} ${focus && focus.cats.includes(c.id) ? "focus" : ""}"><b>${esc(c.event)}</b><p class="small muted mono">By ${c.by}</p>${c.why ? `<p class="small muted">Why: ${esc(c.why)}</p>` : ""}<p class="small muted">Predicts: ${esc(c.outcome)}. Settle by <span class="mono">${c.settle}</span></p>${verdicts(c)}${event(c)}${linksOn(t.id, c.id).map(evRow).join("")}${c.occ === "occurred" && c.fol === "open" && isOpen(t) ? `<div>${judge(c)}</div>` : ""}</div>`).join("") || `<p class="small muted" style="margin-top:6px">None yet</p>`}</div>`;
+  return `<div class="thesis" id="t-${t.id}"><button class="toggle" data-a="toggle" data-v="${t.id}" aria-expanded="${open}"><span aria-hidden="true">${open ? "−" : "+"}</span><span><b>${esc(t.text)}</b><span class="small muted" style="display:block">${esc(THEMES[t.theme].name)} · ${plural(t.cats.length, "catalyst")}</span></span><span class="row">${newLabel(t)} ${chip(t.status)}</span></button>${open ? `<div class="expanded">${t.reason ? `<p class="muted">${esc(t.reason)}</p>` : ""}${mine.length ? `<div><h3 class="small muted" style="text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Evidence</h3>${mine.map(evRow).join("")}</div>` : ""}<div class="map">${side("support")}${side("detract")}</div>
+  ${R.move === t.id ? (step(stq) || `<div><h3>${esc(view(stq).ask)}</h3>${answers(stq)}<div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-a="move" data-v="">Cancel</button></div></div>`) : R.link === t.id ? linkForm(t) : R.removing === t.id ? `<div class="confirm"><p class="small"><b>Remove this thesis?</b> Its ${plural(t.cats.length, "catalyst")}, grades and evidence links go with it, and ${plural(D.queue.filter(q => q.thesis === t.id).length, "waiting question")}.</p><div class="row"><button class="btn sm danger" data-a="remove" data-v="${t.id}">Remove thesis</button><button class="btn sm" data-a="removing" data-v="">Keep it</button></div></div>` : `<div class="row"><button class="btn sm" data-a="move" data-v="${t.id}">Change status</button><button class="btn sm" data-a="linking" data-v="${t.id}">Link evidence</button><button class="btn sm" data-a="editthesis" data-v="${t.id}">Edit</button><button class="btn sm ghost" data-a="removing" data-v="${t.id}">Remove</button></div>`}</div>` : ""}</div>`;
+}
+
+function companies() {
+  if (!R.v) return `<div class="page">${indexHead("companies")}<section class="sheet wrap"><table class="index"><thead><tr><th>Company</th><th>Market consensus</th><th>House view</th><th>Needs review</th></tr></thead><tbody>${listed("companies").map(k => [k, COS[k]]).map(([k, c]) => `<tr><td>${coLink(k)}</td><td class="muted">${esc(consText(k))}</td><td>${statuses(by(t => t.co === k))}</td><td>${n(waiting(q => q.co === k)) || `<span class="small muted">None</span>`}</td></tr>`).join("")}${noRows("companies")}</tbody></table></section></div>`;
+  const k = R.v, c = COS[k], ts = by(t => t.co === k), th = Object.entries(THEMES).filter(([id]) => members(id).includes(k));
+  const left = D.queue;
+  return `<div class="page">${R.from && !R.here ? `<div class="next"><span>${D.queue.some(q => q.id === R.from) ? "Opened from Needs review" : "Settled"}. ${plural(left.length, "item")} left.</span><span class="row"><button class="btn sm" data-a="home" data-v="all">Back to Home</button>${left.length ? `<button class="btn sm primary" data-a="next">Next item</button>` : ""}</span></div>` : ""}
+  ${crumbs("companies")}
+  ${jumpStrip()}
+  <section class="views"><div class="pad"><span class="view-kicker">External signals</span><h2>Market consensus</h2><p style="margin-top:6px">${D.cons[k].stance ? chip(D.cons[k].stance, "") + " " : ""}${esc(D.cons[k].text)}</p>${D.cons[k].pillars.length ? `<h3>What it rests on</h3><ul class="pillars">${D.cons[k].pillars.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${consEv(k)}</div><div class="pad"><span class="view-kicker">Our verdicts</span><h2>House view</h2><div style="margin-top:6px">${ts.map(t => `<div class="hv-row row between"><span>${esc(t.text)}</span><span class="row">${newLabel(t)} ${chip(t.status)}</span></div>`).join("") || `<p class="small muted">No thesis yet.</p>`}</div></div></section>
+  ${lastChange(k)}${todo(k)}<section id="s-theses"><div class="row between"><h2>Theses</h2><button class="btn sm" data-a="newthesis" data-co="${k}">+ Add thesis</button></div><div class="sheet">${ts.map(thesisBlock).join("") || `<div class="pad"><p class="small muted">Add a thesis to start watching ${esc(c.name)}.</p></div>`}</div></section>
+  <section id="s-facts"><h2>Events and views</h2><div class="sheet pad">${D.facts[k].map(f => `<div class="evrow"><span class="row small">${recChip(f[4])}<span class="muted mono">${f[0]}</span></span><p>${esc(f[1])}</p><p class="small muted">${srcLink(f[2])}${f[4] === "view:rumor" && rumorLine(f[2]) ? `. ${rumorLine(f[2])}` : ""}</p></div>`).join("") || `<p class="small muted">Nothing yet. Add a source.</p>`}</div></section>
+  <section id="s-related"><h2>Related companies</h2><div class="sheet pad">${th.map(([id, t]) => `<div class="evrow"><button class="link" data-a="theme" data-v="${id}">${esc(t.name)}</button>${members(id).filter(x => x !== k).map(x => `<div style="margin-top:6px">${coLink(x)} ${statuses(by(v => v.co === x && v.theme === id))}${by(v => v.co === x && v.theme === id).map(v => `<p class="small muted">${esc(v.text)}</p>`).join("")}</div>`).join("")}</div>`).join("")}</div></section></div>`;
+}
+
+/* Add Source & Source Result Page */
+function add() {
+  return `<div class="page"><h1>Add source</h1><p class="small muted" style="margin-top:4px">Paste what you read or heard. OntoLog sorts it into events and views, and shows what they change.</p>
+  <form class="addform" data-form="add"><div><label for="a-text" class="small"><b>Text</b></label><textarea id="a-text" name="text" rows="9" placeholder="Paste a note, broker summary, transcript excerpt, or rumor...">${esc(DRAFT.text || "")}</textarea><div class="row" style="margin-top:10px"><label class="btn sm filebtn">Choose text file<input type="file" id="a-file" accept=".txt,.md,text/plain,text/markdown"></label><span class="muted small" id="a-filename">${esc(DRAFT.file || "")}</span></div></div>
+  <div class="fields"><label><b>Title</b><input name="title" value="${esc(DRAFT.title || "")}" placeholder="Uses first words if empty"></label>
+  <label><b>Source date</b><input type="date" name="date" value="${DRAFT.date || "2027-02-01"}" max="2027-02-01"></label>
+  <p class="err" role="alert"></p><button class="btn primary">Process source</button></div></form>
+  <section><h2>Try a sample</h2><p class="small muted" style="margin-bottom:8px">Samples show a full extraction. Your own text matches company names in this demo.</p><div class="sheet">${Object.entries(SAMPLES).map(([k, v]) => `<button class="sample" data-a="sample" data-v="${k}"><b>${esc(v.title)}</b><span class="small muted">${esc(v.text.slice(0, 96))}…</span></button>`).join("")}</div></section></div>`;
+}
+
+const GROUPS = [["hit","May be an event we're watching"],["contra","Contradicts a rumor"],["confirm","Supports a rumor"],["new","New"],["gap","No thesis covers this"],["none","No company found"]];
+const asks = q => [...(q.n ? [q.n] : []), ...(LISTS[kind(q).right?.[1]]?.(q) || []).filter(e => e.basis !== "confirmed").map(e => e.n)];
+function finding(s, f) {
+  const hit = (f.hits || []).filter(hasCat).map(id => `<p class="small">We watch for: <button class="link" data-a="thesis" data-v="${thesisOf(id).id}">${esc(catOf(id).event)}</button></p>`).join("");
+  return `<div class="finding ${f.kind}"><p class="row">${recChip(f.rec)}</p><p><b>${esc(f.text)}</b></p>${hit}${f.vs ? `<p class="small muted">Contradicts ${srcLink(f.vs)}: “${esc(D.sources[f.vs].text)}”</p>` : ""}${f.confirms ? `<p class="small muted">Supports ${srcLink(f.confirms)}: “${esc(D.sources[f.confirms].text)}”</p>` : ""}<div class="row between"><span class="row small">${f.cos.map(c => coLink(c)).join(" ")}</span><span class="row">${f.kind === "gap" ? `<button class="btn sm" data-a="newthesis" data-src="${s.id}" data-i="${f.i}">Start a thesis</button>` : ""}</span></div></div>`;
+}
+const pill = l => l?.length ? `<h3 class="small muted" style="margin-top:8px">Rests on</h3><ul class="pillars">${l.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : "";
+function source() {
+  const s = D.sources[R.v], linked = D.theses.flatMap(t => t.cats.map(c => ({ t, c }))).filter(k => k.c.evt && nodeOf(k.c.evt).src === s.id), used2 = D.ev.filter(e => nodeOf(e.n).src === s.id);
+  const recs = s.findings ? [...new Set(s.findings.filter(f => !f.removed && !["known","none"].includes(f.kind)).map(f => f.rec))] : [s.rec];
+  const top = `<div class="row" style="margin-bottom:6px">${s.state ? "" : recs.map(recChip).join("")}<span class="small muted mono">${s.date}</span></div><h1>${esc(s.title)}</h1>${rumorLine(s.id) ? `<p class="small muted" style="margin-top:6px">${rumorLine(s.id)}</p>` : ""}`;
+  if (s.state === "processing") return `<div class="page">${top}<p class="working" role="status">Reading the source and checking it against what we know…</p></div>`;
+  const full = open => `<details class="fulltext" ${open ? "open" : ""}><summary>Full source</summary><p class="quote">${esc(s.text)}</p></details>`;
+  const evs = Object.keys(D.cons).flatMap(co => [["sup","Supports"],["con","Contradicts"]].filter(([k]) => D.cons[co][k].includes(s.id)).map(([k, l]) => [l, co])), evsec = evs.length ? `<section><h2>Evidence on market consensus</h2><div class="sheet pad">${evs.map(([l, co]) => `<p class="row">${chip(l, l === "Supports" ? "support" : "detract")}<span>Market consensus on ${coLink(co)}</span></p>`).join("")}</div></section>` : "";
+  const used = linked.length ? `<section><h2>Used on catalysts</h2><div class="sheet pad">${linked.map(({ t, c }) => `<div class="evrow"><button class="link" data-a="thesis" data-v="${t.id}">${esc(c.name)}</button> <span class="small muted">as its event</span><p class="small muted">${esc(COS[t.co].name)}, ${esc(t.text)}</p>${verdicts(c)}</div>`).join("")}</div></section>` : "";
+  const asEv = used2.length ? `<section><h2>Evidence on our theses</h2><div class="sheet pad">${used2.map(e => { const t = D.theses.find(x => x.id === e.t); return `<p class="row">${chip(POL[e.pol], e.pol === "supports" ? "support" : "detract")}<button class="link" data-a="thesis" data-v="${t.id}">${esc(e.c ? catOf(e.c).outcome : t.text)}</button><span class="small muted">${e.basis === "confirmed" ? "Considered" : "New"}</span></p>`; }).join("")}</div></section>` : "";
+  if (!s.findings) return `<div class="page">${top}<section>${full(true)}</section>${evsec}${asEv}${used}</div>`;
+  const live = s.findings.map((f, i) => ({ ...f, i })).filter(f => !f.removed), q = D.queue.filter(x => asks(x).some(n => nodeOf(n).src === s.id));
+  const kept = live.filter(f => !["known","none"].includes(f.kind)), moved = live.flatMap(f => Object.entries(f.before || {}).map(([co, b]) => [co, b, f.cons[co]])), fed = [...new Set(live.flatMap(f => Object.keys(f.cons || {})))], rum = live.filter(f => f.confirms || f.vs);
+  const count = (l, w, ws) => l.length ? plural(l.length, w, ws) : "", what = [count(kept.filter(f => isEvent(f.rec)), "event"), count(kept.filter(f => !isEvent(f.rec)), "view")].filter(Boolean).join(" and ");
+  const rows = [["Records", kept.length ? `${what} added to ${[...new Set(kept.flatMap(f => f.cos))].map(c => COS[c].name).join(", ")}` : "Nothing new"],["Evidence", evs.length ? evs.map(([l, co]) => `${l} market consensus on ${COS[co].name}`).join(". ") : "Not used as evidence"],...(rum.length ? [["Rumors", rum.map(f => `${f.confirms ? "Backs" : "Contradicts"} ${D.sources[f.confirms || f.vs].title}`).join(". ")]] : []),["Market consensus", moved.length ? `Rewritten for ${moved.map(m => COS[m[0]].name).join(", ")}` : fed.length ? `Evidence added for ${fed.map(c => COS[c].name).join(", ")}. The view is unchanged` : "No change"],["Questions", q.length ? `${plural(q.length, "item")} waiting for you` : "None raised"],["House view", "No status changed."]];
+  return `<div class="page">${top}<section class="outcome"><h2>What changed</h2>${impact(rows)}<div class="row acts">${q.length ? `<button class="btn primary" data-a="review" data-v="${q[0].id}">Review ${plural(q.length, "item")}</button>` : ""}<button class="btn" data-a="home" data-v="all">Done</button></div></section>
+  ${s.custom ? `<p class="small muted" style="margin-top:12px">Your own text matched company names only in this demo.</p>` : ""}
+  <section><h2>What it says</h2>${GROUPS.map(([k, label]) => { const fs = live.filter(f => f.kind === k); return fs.length ? `<div class="findgroup"><h3>${label}</h3>${fs.map(f => finding(s, f)).join("")}</div>` : ""; }).join("") || `<p class="small muted">No findings left.</p>`}</section>
+  ${moved.length ? `<section><h2>Market consensus</h2>${moved.map(([co, b, a]) => `<div class="ba"><div><h3>${coLink(co)}, before</h3><p>${esc(b.text)}</p>${pill(b.pillars)}</div><div><h3>After</h3><p>${esc(a.text)}</p>${pill(a.pillars)}</div></div>`).join("")}</section>` : ""}
+  ${evsec}${asEv}<section>${full(false)}</section>${used}</div>`;
+}
+
+/* Add & Edit Thesis Form */
+let TD = null;
+const ISO = d => { const x = new Date(d + " 12:00"); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+const homeTheme = co => by(t => t.co === co)[0]?.theme || Object.keys(THEMES).find(t => members(t).includes(co));
+const blankCat = () => ({ p:"support", event:"", iso:"", settle:"", outcome:"", why:"" });
+function cantFail(text) {
+  const t = text.trim();
+  if (!t) return "";
+  if (/^(an?|the)?\s*(new\s)?(survey|poll|benchmark|test|study|data|report)\b/i.test(t)) return "That's a measurement, so it's evidence. Watch for who acts, and put the result in the expected outcome.";
+  if (/\b(reports?|guides?|publishes|discloses)\b|\b(earnings|results|guidance)\b/i.test(t)) return "A report shows a result. It doesn't cause one. Watch for the act that drives it, and put the number in the expected outcome.";
+  if (/\b(published|released|comes? out|available|reported|happens?)\W*$/i.test(t)) return "Say who does it, and put the result in the expected outcome.";
+  if (t.split(/\s+/).length < 4) return "Say who does what.";
+  if (!/\d/.test(t) && /\b(more|less|better|worse|strong|stronger|weak|weaker|improves?|good|bad|significant|grows?|rises?|falls?|higher|lower)\b/i.test(t)) return "Two people could disagree on this. Add a number.";
+  return "";
+}
+function startThesis({ co, theme, src, i, edit }) {
+  if (edit) { const t = D.theses.find(x => x.id === edit); TD = { edit, cos:[t.co], theme:t.theme, text:t.text, status:t.status, reason:t.reason, cats:{ [t.co]:t.cats.map(c => ({ id:c.id, name:c.name, p:c.p, event:c.event, iso:ISO(c.by), settle:ISO(c.settle), outcome:c.outcome, why:c.why || "", locked:c.occ !== "open" })) } }; return go("edit", edit); }
+  const f = src ? D.sources[src].findings[i] : null, cos = f ? f.cos : co ? [co] : [];
+  TD = { cos:[...cos], theme:theme || (cos[0] ? homeTheme(cos[0]) : "edge"), text:"", status:"Open", reason:"", cats:Object.fromEntries(cos.map(c => [c, []])), picked:!!theme, from:src || null, i, fact:f?.text };
+  go("draft", "");
+}
+function catCard(co, c, i) {
+  const n = f => `cat|${co}|${i}|${f}`, w = cantFail(c.event);
+  if (c.locked) return `<div class="catcard locked"><div class="row between"><b>${esc(c.event)}</b>${chip(c.p === "support" ? "Supports" : "Detracts", c.p)}</div><p class="small muted mono">By ${toDate(c.iso)}</p><p class="small muted">Its event is answered, so it stays as written.</p></div>`;
+  return `<div class="catcard" role="group" aria-label="Catalyst ${i + 1} for ${esc(COS[co].name)}"><label><b>Event to watch</b><textarea name="${n("event")}" rows="2" placeholder="Who does what">${esc(c.event)}</textarea></label><p class="warnline" id="w-${co}-${i}" aria-live="polite">${w}</p>
+  <div class="two"><label><b>By</b><input type="date" name="${n("iso")}" value="${c.iso}" ${TD.edit && c.id ? "" : `min="2027-02-02"`}></label><fieldset><legend class="small"><b>If the prediction comes true, it</b></legend><div style="margin-top:6px">${[["support","Supports"],["detract","Detracts"]].map(([v, l]) => `<label class="radio"><input type="radio" name="${n("p")}" value="${v}" ${c.p === v ? "checked" : ""}> ${l}</label>`).join("")}</div></fieldset></div>
+  <label><b>Settle by</b><input type="date" name="${n("settle")}" value="${c.settle}" ${TD.edit && c.id ? "" : `min="2027-02-02"`}></label><label><b>Why it matters</b><input name="${n("why")}" value="${esc(c.why)}" placeholder="How the act leads to the outcome"></label><label><b>What we predict</b><input name="${n("outcome")}" value="${esc(c.outcome)}" placeholder="A number someone will report, and when"></label>
+  <button type="button" class="btn sm" data-a="catdel" data-co="${co}" data-i="${i}">Remove catalyst</button></div>`;
+}
+function catSection(co) {
+  const list = TD.cats[co], have = TD.edit ? [] : by(t => t.co === co && t.theme === TD.theme);
+  return `<section class="cosec"><h2>${esc(COS[co].name)}: events to watch</h2>${have.length ? `<p class="small muted">Already under ${esc(THEMES[TD.theme].name)}: ${have.map(t => `“${esc(t.text)}” (${t.status})`).join(", ")}. This will be a separate thesis.</p>` : ""}
+  ${list.map((c, i) => catCard(co, c, i)).join("")}<button type="button" class="btn sm" data-a="catnew" data-co="${co}">+ Add an event</button></section>`;
+}
+function thesisForm() {
+  const multi = TD.cos.length > 1;
+  return `<div class="page"><h1>${TD.edit ? "Edit thesis" : "Add thesis"}</h1><form class="thform" data-form="thesis" novalidate>
+  ${TD.fact ? `<div class="box"><b>Starting from ${srcLink(TD.from)}</b><p class="small">${esc(TD.fact)}</p></div>` : ""}
+  ${TD.edit ? `<p class="small muted">${esc(COS[TD.cos[0]].name)} · ${esc(THEMES[TD.theme].name)}. To change its status, use Change status on the company page.</p>` : `<div><label for="co-find"><b>Companies</b></label><div class="row cochips">${TD.cos.map(c => `<button type="button" class="cochip" data-a="codel" data-v="${c}" aria-label="Remove ${esc(COS[c].name)}">${esc(COS[c].name)} ×</button>`).join("")}</div><input id="co-find" class="search" placeholder="${TD.cos.length ? "Add another company" : "Find a company"}" autocomplete="off"><div id="co-list"></div>${multi ? `<p class="small muted" style="margin-top:4px">The same words make ${TD.cos.length} theses. Each company qualifies on its own.</p>` : ""}</div>
+  <label><b>Theme</b><select name="theme">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}" ${TD.theme === k ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>`}
+  ${TD.cos.length ? `<div class="mkts">${TD.cos.map(c => `<div><h3>Market consensus on ${esc(COS[c].name)}</h3><p class="small muted">${esc(consText(c))}</p></div>`).join("")}</div>` : ""}
+  <label><b>Our thesis</b><textarea name="text" rows="3" placeholder="How we see it differently">${esc(TD.text)}</textarea></label>
+  ${TD.edit ? "" : `<fieldset><legend class="small"><b>Where does it stand?</b></legend><div style="margin-top:6px">${[["Open","Open"],["Accept","Accept"]].map(([v, l]) => `<label class="radio"><input type="radio" name="status" value="${v}" ${TD.status === v ? "checked" : ""}> ${l}</label>`).join("")}</div></fieldset>${TD.status === "Accept" ? `<label><b>Reason for Accept</b><textarea name="reason" rows="2">${esc(TD.reason)}</textarea></label>` : ""}`}
+  ${TD.cos.map(catSection).join("")}
+  <p class="err" role="alert"></p><div class="row"><button class="btn primary">${TD.edit ? "Save changes" : multi ? `Save ${TD.cos.length} theses` : "Save thesis"}</button><button type="button" class="btn" data-a="canceldraft">${TD.edit ? "Discard changes" : "Cancel"}</button></div></form></div>`;
+}
+function saveThesis(form) {
+  const err = form.querySelector(".err"), fail = (m, sel) => { err.textContent = m; const e = sel && form.querySelector(sel); (e || err).scrollIntoView({ block:"center" }); if (e) { e.setAttribute("aria-invalid", "true"); e.focus({ preventScroll:true }); } };
+  form.querySelectorAll("[aria-invalid]").forEach(e => e.removeAttribute("aria-invalid"));
+  if (!TD.cos.length) return fail("Pick at least one company.", "#co-find");
+  if (!TD.text.trim()) return fail("Write the thesis.", "[name=text]");
+  if (!TD.edit && TD.status === "Accept" && !TD.reason.trim()) return fail("Write a reason.", "[name=reason]");
+  for (const co of TD.cos) for (const [i, c] of TD.cats[co].entries()) {
+    if (c.locked) continue;
+    const at = f => `[name="cat|${co}|${i}|${f}"]`, who = `${COS[co].name}, catalyst ${i + 1}: `;
+    if (!c.event.trim()) return fail(who + "say what event to watch.", at("event"));
+    if (!c.iso) return fail(who + "pick a date.", at("iso"));
+    const was = c.id && catOf(c.id);
+    if (c.iso <= "2027-02-01" && !(was && ISO(was.by) === c.iso)) return fail(who + "pick a date after today.", at("iso"));
+    if (!c.settle) return fail(who + "pick a date to settle by.", at("settle"));
+    if (c.settle < c.iso) return fail(who + "the settle by date can't be before the event's date.", at("settle"));
+    if (!c.why.trim()) return fail(who + "say how the act leads to the outcome.", at("why"));
+    if (!c.outcome.trim()) return fail(who + "say what outcome you expect.", at("outcome"));
+  }
+  snap();
+  const text = TD.text.trim().replace(/\.$/, ""), name = c => c.event.trim();
+  const make = c => ({ ...cat("c" + D.uid++, c.p, name(c), toDate(c.iso), toDate(c.settle), c.outcome.trim(), c.why.trim()), added:TODAY });
+  if (TD.edit) {
+    const t = D.theses.find(x => x.id === TD.edit), list = TD.cats[t.co], said = [];
+    if (t.text !== text) { said.push("Wording changed"); t.text = text; }
+    t.cats.filter(c => !list.some(x => x.id === c.id)).forEach(c => said.push(`${c.name}: removed`));
+    t.cats = list.map(x => {
+      const old = x.id && t.cats.find(c => c.id === x.id);
+      if (!old) { const c = make(x); said.push(`${c.name}: added`); return c; }
+      if (x.locked) return old;
+      const next = { ...old, p:x.p, event:x.event.trim(), name:x.event.trim(), by:toDate(x.iso), settle:toDate(x.settle), outcome:x.outcome.trim(), why:x.why.trim() };
+      if (["p","event","by","settle","outcome"].some(k => next[k] !== old[k]) || (old.why || "") !== next.why) said.push(`${old.name}: ${old.by !== next.by ? `date moved from ${old.by} to ${next.by}` : "edited"}`);
+      if (old.event !== next.event) D.sug = D.sug.filter(x => x.c !== old.id);
+      return next;
+    });
+    sync(); said.forEach(m => log(t, m));
+    D.last = { co:t.co, rows:[["Thesis", said.join(". ") || "Nothing was changed", "thesis", t.id],["House view", `Still ${t.status}.`]] };
+    TD = null; go("companies", t.co, { open:[t.id] }, "replace"); return toast("Saved", true);
+  }
+  const { theme, status, reason, cos } = TD, made = cos.map(co => ({ id:"n" + D.uid++, co, theme, text, status, reason:status === "Accept" ? reason.trim() : "", cats:TD.cats[co].map(make) }));
+  D.theses.unshift(...made);
+  cos.forEach(co => { if (!members(theme).includes(co)) (D.extra[theme] ||= []).push(co); D.changes.unshift([TODAY, "Thesis", co, `${text}: added as ${status}.`]); });
+  const due = dueList(made);
+  D.last = { co:cos.length === 1 ? cos[0] : null, theme, rows:[["House view", `${cos.map(c => COS[c].name).join(" and ")}: added as ${status} under ${THEMES[theme].name}`],["Watching", due.length ? `${plural(due.length, "event")}. Next is ${due[0].c.by}.` : "Nothing yet. Add a catalyst so this can be tested."],["Market consensus", "No change. It comes only from sources."]] };
+  TD = null;
+  cos.length === 1 ? go("companies", cos[0], { open:[made[0].id] }, "replace") : go("themes", theme, {}, "replace");
+  scrollTo(0, 0); toast(cos.length === 1 ? "Thesis saved" : `${cos.length} theses saved`, true);
+}
+
+/* Ask (12 deterministic intents) */
+const tLink = t => `<button class="link" data-a="thesis" data-v="${t.id}">${esc(t.text)}</button>`;
+const cLink = c => `<button class="link" data-a="thesis" data-v="${thesisOf(c.id).id}">${esc(c.name)}</button>`;
+const scopeOf = e => e.co ? t => t.co === e.co : e.theme ? t => t.theme === e.theme : () => true;
+const scopeName = e => e.co ? COS[e.co].name : e.theme ? THEMES[e.theme].name : "all coverage";
+const pairs = ts => ts.flatMap(t => t.cats.map(c => ({ t, c })));
+const recent = d => Date.parse(TODAY) - Date.parse(d) <= 7 * 864e5;
+const coIn = e => e.co ? [e.co] : e.theme ? members(e.theme) : Object.keys(COS);
+const ANSWERS = {
+  believe(e) {
+    const ts = by(scopeOf(e));
+    if (!ts.length) return { lead:`We have no thesis on ${scopeName(e)}.`, items:e.co && D.facts[e.co].length ? [`We do hold ${plural(D.facts[e.co].length, "fact")}. ${coLink(e.co, "Open " + COS[e.co].name)}`] : [] };
+    return { lead:`We hold ${plural(ts.length, "thesis", "theses")} on ${scopeName(e)}.`, items:ts.map(t => `${chip(t.status)} ${e.co ? "" : esc(COS[t.co].name) + ": "}${tLink(t)}${t.reason ? `<br>${esc(t.reason)}` : ""}<br><span class="muted">${plural(t.cats.filter(c => c.occ === "open").length, "event")} still open of ${t.cats.length}</span>`), end:e.co ? `<b>Market consensus:</b> ${esc(consText(e.co))}` : "" };
+  },
+  mind(e) {
+    const ts = by(scopeOf(e)), items = pairs(ts).filter(({ t, c }) => (c.occ === "open" || (c.occ === "occurred" && c.fol === "open")) && isOpen(t) && c.p === "detract").map(({ t, c }) => `${cLink(c)}${c.occ === "open" ? `, by ${c.by}` : `: the event has happened. Still to see: ${esc(c.outcome)}`}<br><span class="muted">Detracts from “${esc(t.text)}”</span>`);
+    return { lead:items.length ? `This would change our mind on ${scopeName(e)}.` : `Nothing we are watching would change our mind on ${scopeName(e)}.`, items, end:items.length ? "" : "Add a catalyst that could prove us wrong." };
+  },
+  market(e) {
+    const cos = coIn(e).filter(c => e.co || by(t => t.co === c && (!e.theme || t.theme === e.theme)).length);
+    return { lead:`Market consensus and house view on ${scopeName(e)}, side by side.`, items:cos.map(c => `${coLink(c)}<br><b>Market consensus:</b> ${esc(consText(c))}<br><b>House view:</b> ${by(t => t.co === c && (!e.theme || t.theme === e.theme)).map(t => `${esc(t.text)} (${t.status})`).join("; ") || "no thesis"}`), end:"The size of the gap isn't measured. Market consensus comes only from sources." };
+  },
+  disagree(e) {
+    const ps = pairs(by(scopeOf(e))), seen = new Set(), items = [];
+    ps.forEach(({ t, c }) => { const k = t.co + c.event; if (seen.has(k)) return; const all = ps.filter(x => x.t.co === t.co && x.c.event === c.event); if (new Set(all.map(x => x.c.p)).size > 1) { seen.add(k); items.push(`${coLink(t.co)}: ${esc(c.event)}${all.map(x => `<br>${chip(x.c.p === "support" ? "Supports" : "Detracts", x.c.p)} ${tLink(x.t)}`).join("")}`); } });
+    return { lead:items.length ? `${plural(items.length, "event")} cut${items.length === 1 ? "s" : ""} both ways on ${scopeName(e)}.` : `House view on ${scopeName(e)} don't pull against each other on any watched event.`, items };
+  },
+  due(e) {
+    const list = dueList(by(scopeOf(e))).slice(0, 6);
+    return { lead:list.length ? `Next dates on ${scopeName(e)}.` : `No open events on ${scopeName(e)}.`, items:list.map(({ t, c }) => `<b class="mono">${c.by}</b>${Date.parse(c.by) < Date.parse(TODAY) ? ` ${chip("Past due", "warn")}` : ""} ${esc(COS[t.co].name)}<br>${cLink(c)}`) };
+  },
+  record(e) {
+    const ps = pairs(by(scopeOf(e))), g = [["The call was right", c => c.fol === "followed"],["The event occurred and the prediction did not come true", c => c.fol === "did_not_follow"],["The event did not occur", c => c.occ === "did_not_occur"]].map(([l, f]) => [l, ps.filter(x => f(x.c))]).filter(x => x[1].length), total = g.reduce((a, x) => a + x[1].length, 0);
+    return { lead:total ? `${plural(total, "call")} graded on ${scopeName(e)}.` : `No calls graded on ${scopeName(e)} yet.`, items:g.map(([l, xs]) => `<b>${l}:</b> ${xs.map(({ t, c }) => `${cLink(c)} (${esc(COS[t.co].name)}, ${c.p}s${byHand(c) ? ", graded by hand, no record" : ""})`).join(", ")}`), end:ps.length > total ? `${ps.length - total} still open.` : "" };
+  },
+  fresh(e) {
+    const list = D.changes.filter(c => recent(c[0]) && coIn(e).includes(c[2])).slice(0, 8);
+    return { lead:list.length ? `Changes on ${scopeName(e)} in the last seven days.` : `Nothing changed on ${scopeName(e)} in the last seven days.`, items:list.map(c => `<span class="muted small mono">${c[0]}, ${c[1].toLowerCase()}</span><br>${e.co ? "" : esc(COS[c[2]].name) + ": "}${esc(c[3])} ${c[4] ? srcLink(c[4]) : ""}`) };
+  },
+  rumor(e) {
+    const list = coIn(e).flatMap(c => D.facts[c]).filter((f, i, l) => f[4] === "view:rumor" && l.findIndex(x => x[2] === f[2] && x[3] === f[3]) === i);
+    return { lead:list.length ? `${plural(list.length, "rumor")} on ${scopeName(e)}.` : `No rumors on ${scopeName(e)}.`, items:list.map(f => `${srcLink(f[2])}: ${esc(f[1])}<br>${rumorLine(f[2]) || "Nothing backs or contradicts it yet."}`) };
+  },
+  review(e) {
+    const list = D.queue.filter(q => (e.co ? q.co === e.co : e.theme ? inTheme(q).includes(e.theme) : true));
+    return { lead:list.length ? `${plural(list.length, "item")} waiting on ${scopeName(e)}.` : `Nothing is waiting on ${scopeName(e)}.`, items:list.map(q => `${esc(COS[q.co].name)}: <button class="link" data-a="work" data-v="${q.id}">${esc(view(q).title)}</button><br>${esc(view(q).ask)}`) };
+  },
+  evidence(e) {
+    const list = coIn(e).flatMap(co => [["sup","Supports"],["con","Contradicts"]].flatMap(([k, l]) => D.cons[co][k].map(id => ({ co, l, id }))));
+    return { lead:list.length ? `Evidence on market consensus for ${scopeName(e)}.` : `No evidence on ${scopeName(e)} yet.`, items:list.map(x => `${chip(x.l, x.l === "Supports" ? "support" : "detract")} ${e.co ? "" : esc(COS[x.co].name) + ": "}${srcLink(x.id)}`) };
+  },
+  related(e) {
+    const ths = e.co ? Object.keys(THEMES).filter(k => members(k).includes(e.co)) : e.theme ? [e.theme] : Object.keys(THEMES).filter(k => by(t => t.theme === k).length);
+    return { lead:`Companies that share a theme with ${scopeName(e)}.`, items:ths.map(k => `<button class="link" data-a="theme" data-v="${k}">${esc(THEMES[k].name)}</button><br>${members(k).filter(c => c !== e.co).map(c => `${coLink(c)} ${statuses(by(t => t.co === c && t.theme === k))}`).join("<br>")}`) };
+  },
+  gap(e) {
+    const cos = coIn(e).filter(c => !by(t => t.co === c).length), known = cos.filter(c => D.facts[c].length);
+    return { lead:cos.length ? `${plural(cos.length, "company has", "companies have")} no thesis in ${scopeName(e)}.` : `Every company in ${scopeName(e)} has a thesis.`, items:known.map(c => `${coLink(c)}: ${esc(D.facts[c][0][1])} <button class="link" data-a="newthesis" data-co="${c}">Add thesis</button>`), end:known.length ? "These have facts but no thesis." : "" };
+  }
+};
+const INTENTS = [["mind",/chang\w* (our|my|your) mind|make us (move|change|wrong)|move (us )?out|break|refute|prove us wrong|bear case|downside|risks?\b/],["disagree",/disagree|conflict|pull against|both ways|each other/],["gap",/no thesis|not cover|uncovered|gaps? in|without a thesis|missing/],["rumor",/rumou?r|unverified|unconfirmed/],["record",/past calls?|track record|were we (right|wrong)|which calls|right or wrong|graded|learn/],["due",/\bdue\b|upcoming|coming up|next date|deadline|what'?s next|is next|calendar/],["market",/market|consensus|street|priced|differ/],["related",/similar|related|who else|other compan|peers|share.* theme/],["review",/review|to do|waiting|needs? (me|my|attention)/],["evidence",/evidence|sources?|support|proof|based on/],["fresh",/\bnew\b|chang|latest|happen|news|this week|recent/],["believe",/believe|think|\bview\b|thes[ei]s|stance|position|summar|\bwhy\b/]];
+const LABEL = { believe:"What do we believe", mind:"What would change our mind", market:"How do we differ from the market", disagree:"Where do we disagree", due:"What is due next", record:"Which calls were right or wrong", fresh:"What changed this week", rumor:"Any rumors", review:"What is waiting for review", evidence:"What is the evidence", related:"Who else shares the theme", gap:"What has no thesis" };
+let ASKS = [];
+const askContext = () => R.tab === "companies" && R.v ? { co:R.v } : R.tab === "themes" && R.v ? { theme:R.v } : {};
+const word = (text, name) => new RegExp("(^|[^\\w])" + name.replace(/[^\w ]/g, "\\$&") + "(?![\\w])", "i").test(text);
+function askEntity(text) {
+  const cos = Object.keys(COS).filter(k => word(text, COS[k].name));
+  if (cos.length) return { co:cos[0], more:cos.slice(1) };
+  const th = Object.keys(THEMES).find(k => word(text, THEMES[k].name));
+  return th ? { theme:th } : /\b(all|everything|overall|coverage|portfolio)\b/i.test(text) ? {} : askContext();
+}
+function askAnswer(text) {
+  const t = text.toLowerCase(), e = askEntity(text), trade = /should (i|we) (buy|sell|short|hold|trade)|\b(buy|sell|short) (it|this|apple|the stock)|price target|position siz/.test(t);
+  const intent = trade ? "believe" : (INTENTS.find(([, r]) => r.test(t)) || [])[0];
+  if (!intent && !e.co && !e.theme) return { html:`<p class="small">I can't match that to what this demo holds. Name a company or theme, or pick a question below.</p>`, e, intent:null };
+  if (!intent && !(e.co && word(text, COS[e.co].name)) && !(e.theme && word(text, THEMES[e.theme].name))) return { html:`<p class="small">I can't match that question. Try one below about ${esc(scopeName(e))}.</p>`, e, intent:null };
+  const a = ANSWERS[intent || "believe"](e);
+  const pre = trade ? `<p class="small muted">I don't recommend trades. Here is what we hold.</p>` : !intent ? `<p class="small muted">I can't match that exact question. Here is what we hold on ${esc(scopeName(e))}.</p>` : "", more = e.more?.length ? `<p class="small muted">You named ${plural(e.more.length + 1, "company", "companies")}. This covers ${esc(COS[e.co].name)}. Ask about ${e.more.map(c => esc(COS[c].name)).join(" and ")} next.</p>` : "";
+  return { html:`${pre}<p class="small"><b>${a.lead}</b></p>${a.items.length ? `<ul>${a.items.map(i => `<li>${i}</li>`).join("")}</ul>` : ""}${a.end ? `<p class="small muted">${a.end}</p>` : ""}${more}`, e, intent:intent || "believe" };
+}
+function askNext(e, used) {
+  const order = e.co ? ["believe","mind","market","fresh","due","evidence","related","disagree","record"] : e.theme ? ["believe","disagree","due","gap","market","record","mind"] : ["review","fresh","due","disagree","market","record","rumor","gap"];
+  return order.filter(k => !used.includes(k)).slice(0, 4);
+}
+function drawAsk(toEnd) {
+  const e = ASKS.length ? ASKS.at(-1).e : askContext(), ctx = e.co || e.theme ? ` on ${scopeName(e)}` : "", used = ASKS.filter(a => a.e.co === e.co && a.e.theme === e.theme).map(a => a.intent);
+  $("#thread").innerHTML = `${ASKS.length ? "" : `<p class="small muted">Answers read strictly from stored records in this demo.</p>`}${ASKS.map(a => `<article class="qa"><h3>${esc(a.q)}</h3>${a.html}</article>`).join("")}<div class="nextq"><p class="small subtle">${ASKS.length ? "Ask next" : "Try asking"}</p>${askNext(e, used).map(k => `<button class="btn sm" data-a="askq" data-v="${esc(LABEL[k] + ctx)}?">${esc(LABEL[k] + ctx)}?</button>`).join("")}</div>`;
+  $("#askclear").hidden = !ASKS.length;
+  if (toEnd) { const last = [...document.querySelectorAll(".qa")].at(-1); if (last) $("#thread").scrollTop = last.offsetTop - $("#thread").offsetTop; }
+}
+function openAsk() {
+  const d = $("#ask"); if (d.open) return $("#askq").focus();
+  if (ASKS.length) { const c = askContext(), l = ASKS.at(-1).e; if ((c.co || c.theme) && (c.co !== l.co || c.theme !== l.theme)) ASKS = []; }
+  drawAsk(true); wide.matches ? d.show() : d.showModal(); document.body.classList.add("asking");
+  wide.matches ? $("#askq").focus() : $("#ask h2").focus();
+}
+function ask(text) { text = text.trim(); if (!text) return $("#askq").focus(); ASKS.push({ q:text, ...askAnswer(text) }); $("#askq").value = ""; drawAsk(true); if (wide.matches) $("#askq").focus(); }
+
+/* Navigation, Routing & Render */
+const ICON = { home:'<path d="M3 11l9-7 9 7M6 9v11h12V9"/>', themes:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>', companies:'<path d="M4 21V5l8-2v18M12 9l8 2v10M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 18h2"/>', search:'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>' };
+const wide = matchMedia("(min-width:840px)"), full = matchMedia("(min-width:1024px)");
+function tabs() {
+  return [["home","Home"],["themes","Themes"],["companies","Companies"],["search","Search"]].map(([k, l]) => `<button data-a="tab" data-v="${k}" ${R.tab === k ? 'aria-current="page"' : ""}><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${k === "home" ? n(waiting(() => true)) : ""}</span>${l}</button>`).join("");
+}
+function search() {
+  return `<div class="page"><h1>Search</h1><input type="search" id="sq" class="big" placeholder="Company, theme, thesis, or source" aria-label="Find company, theme, or thesis" value="${esc(R.sq || "")}"><div id="sr">${found(R.sq || "")}</div><div class="reset small muted" style="margin-top:28px"><p>Simulated data</p><button class="link small" data-a="reset">Reset demo</button></div></div>`;
+}
+const deep = () => R.item || ["add","source","draft","edit"].includes(R.tab) || R.v === "changes" || (R.v && (R.tab === "themes" || R.tab === "companies"));
+function render() {
+  if (["draft","edit"].includes(R.tab) && (!TD || (R.tab === "edit") !== !!TD.edit || (TD.edit && TD.edit !== R.v))) {
+    const t = R.tab === "edit" && D.theses.find(x => x.id === R.v);
+    if (t) { R = { ...R, tab:"companies", v:t.co, open:[t.id] }; } else if (R.tab === "edit") R = { ...R, tab:"home", v:"all" }; else TD = { cos:[], theme:"edge", text:"", status:"Open", reason:"", cats:{} };
+  }
+  if (R.tab === "source" && !D.sources[R.v]) R = { ...R, tab:"home", v:"all" };
+  if (R.item && !D.queue.some(q => q.id === R.item)) R.item = null;
+  $("#hdr-date").textContent = TODAY;
+  $("#tabs").innerHTML = tabs();
+  $("#left").innerHTML = left();
+  $("#main").innerHTML = { home, themes, companies, search, add, source, draft:thesisForm, edit:thesisForm }[R.tab]();
+  $("#main").className = R.tab === "home" && R.item ? "item-open" : "";
+  document.body.classList.toggle("deep", !!deep());
+  document.querySelectorAll("main table").forEach(t => { const heads = [...t.tHead.rows[0].cells].map(c => c.textContent); [...t.tBodies[0].rows].forEach(r => [...r.cells].forEach((c, i) => { c.dataset.label = heads[i] || ""; if (/^(None|No change|No consensus built yet\.|)$/.test(c.textContent.trim())) c.classList.add("blank"); })); });
+  try { window.history.replaceState({ R, depth }, "", path()); } catch {}
+}
+
+let depth = 0;
+const SCROLL = {}, key = () => [R.tab, R.v, R.item || ""].join("/");
+const path = () => "#/" + [R.tab, R.v, R.item].filter(Boolean).join("/");
+function go(tab, v, more = {}, how = "push") {
+  if (R) SCROLL[key()] = scrollY;
+  $("#toast").classList.remove("on");
+  if ((tab === "themes" || tab === "companies") && v) RECENT = [[tab, v], ...RECENT.filter(r => r[1] !== v)].slice(0, 14);
+  R = { tab, v, item:null, open:[], from:null, move:null, ...more };
+  if (tab === "companies" && v && !more.open) R.open = by(t => t.co === v).slice(0, 1).map(t => t.id);
+  if (how === "push") { depth++; try { window.history.pushState({ R, depth }, "", path()); } catch {} }
+  render();
+  quiet = Date.now() + 300;
+  scrollTo(0, how === "replace" ? scrollY : more.keep ? SCROLL[key()] || 0 : 0);
+  if (how === "push") { const h = $(R.item ? ".detail h2" : "#main h1"); if (h) { h.tabIndex = -1; h.focus({ preventScroll:true }); } }
+}
+function back() {
+  if (depth > 0) return window.history.back();
+  if (["add","source","draft","edit"].includes(R.tab)) return go("home", "all");
+  go(R.tab === "companies" && R.up ? "themes" : R.tab, R.tab === "home" ? "all" : R.up || "", {}, "push");
+}
+addEventListener("popstate", e => {
+  if (!e.state?.R) return fromPath();
+  SCROLL[key()] = scrollY; R = e.state.R; depth = e.state.depth; render(); quiet = Date.now() + 300; scrollTo(0, SCROLL[key()] || 0); setTimeout(spy, 350);
+});
+function fromPath() {
+  const [tab, v = "", item] = location.hash.slice(2).split("/");
+  depth = 0;
+  if (tab === "themes" && (!v || THEMES[v])) return go(tab, v, {}, "none");
+  if (tab === "companies" && (!v || COS[v])) return go(tab, v, {}, "none");
+  if (["search","add","draft"].includes(tab)) return go(tab, "", {}, "none");
+  if (tab === "source" && D.sources[v]) return go(tab, v, {}, "none");
+  go("home", [...Object.keys(TYPE),"changes"].includes(v) ? v : "all", { item:D.queue.some(q => q.id === item) ? item : null }, "none");
+}
+wide.addEventListener("change", () => { if ($("#ask").open) $("#ask").close(); render(); });
+full.addEventListener("change", () => render());
+function goto(q, here) { D.last = null; go("companies", q.co, { here, open:[...new Set(q.cats.map(c => thesisOf(c).id))], from:q.id, todo:q.id }); quiet = Date.now() + 300; $(`[data-a=todo][data-v="${q.id}"]`)?.scrollIntoView({ block:"start" }); mark("s-todo"); }
+let undoState;
+function toast(m, canUndo) { $("#toast").innerHTML = `<span>${esc(m)}</span>${canUndo ? `<button data-a="showlast">What changed</button><button data-a="undo">Undo</button>` : ""}`; $("#toast").classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("#toast").classList.remove("on"), canUndo ? 8000 : 3000); }
+const snap = () => { undoState = JSON.stringify(D); };
+const done = () => { if (R.item && !wide.matches) return back(); render(); if (R.from) scrollTo(0, 0); };
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const { a, v } = b.dataset;
+  if (a === "ask") return openAsk();
+  if (a === "askclose") return $("#ask").close();
+  if (a === "askclear") { ASKS = []; drawAsk(); return $("#askq").focus(); }
+  if (a === "askq") return ask(v);
+  if (b.closest("#ask") && !wide.matches) $("#ask").close();
+  if (a === "tab") { const home = v === "home" ? "all" : ""; if (R.tab === v && R.v === home && !R.item) scrollTo(0, 0); else go(v, home, { keep:R.tab !== v || !!R.v }); if (v === "search") $("#sq").focus(); }
+  if (a === "back") back();
+  if (a === "undo") { D = JSON.parse(undoState); $("#toast").classList.remove("on"); render(); }
+  if (a === "home") b.closest(".filters") ? go("home", v, {}, "replace") : go("home", v);
+  if (a === "theme") go("themes", v);
+  if ($("#palette").open && b.closest("#palette")) $("#palette").close();
+  if (a === "company") go("companies", v, { up:R.tab === "themes" ? R.v : null });
+  if (a === "thesis" && D.theses.some(t => t.id === v)) { go("companies", D.theses.find(t => t.id === v).co, { open:[v], up:D.theses.find(t => t.id === v).theme }); $(`#t-${v}`)?.scrollIntoView({ block:"center" }); }
+  if (a === "pick") { R.choose = null; if (wide.matches) { R.item = v; render(); $(`.q[data-v="${v}"]`)?.focus({ preventScroll:true }); } else go("home", R.v, { item:v }); }
+  if (a === "goto") goto(D.queue.find(q => q.id === v), R.tab === "companies");
+  if (a === "work") goto(D.queue.find(k => k.id === v), true);
+  if (a === "next") { const i = D.queue, q = i.find(k => onCo(k) && k.co === R.v && k.id !== R.from) || i.find(k => onCo(k) && k.id !== R.from) || i.find(k => k.id !== R.from) || i[0]; onCo(q) ? goto(q) : go("home", "all", { item:q.id }); }
+  if (a === "choose") {
+    const q = findQ(b.dataset.q), ch = choices(q).find(x => x.i === +v);
+    if (ch.need) { R.choose = { q:q.id, i:ch.i }; render(); const f = $("#step"); f?.scrollIntoView({ block:"center" }); return f?.querySelector("input,textarea,button")?.focus({ preventScroll:true }); }
+    if (writes(ch)) return choose(q, ch);
+    const i = D.queue.indexOf(q), n = D.queue[i + 1] || D.queue[0];
+    if (wide.matches && R.tab === "home" && n) { R.item = n.id; render(); } else if (R.item) back();
+    toast(`${ch.label}. Nothing changed.`);
+  }
+  if (a === "chooseevent") { const q = findQ(R.choose.q); return choose(q, choices(q).find(x => x.i === R.choose.i), { event:v }); }
+  if (a === "unchoose") { R.choose = null; render(); $(".answers .ans")?.focus({ preventScroll:true }); }
+  if (a === "linking") { R.link = v || null; render(); v ? $("[data-form=link] select")?.focus({ preventScroll:true }) : $("[data-a=linking]")?.focus({ preventScroll:true }); }
+  if (a === "grading") { R.grading = v || null; R.choose = null; render(); $(v ? ".cat .ans" : "[data-a=grading]")?.focus({ preventScroll:true }); }
+  if (a === "toggle") { R.open = R.open.includes(v) ? R.open.filter(x => x !== v) : [...R.open, v]; render(); $(`[data-a=toggle][data-v=${v}]`)?.focus({ preventScroll:true }); }
+  if (a === "move") { R.move = v || null; R.choose = null; render(); $(v ? ".expanded .answers .ans" : `[data-a=move]`)?.focus({ preventScroll:true }); }
+  if (a === "lens") { L[R.tab] = v; go(R.tab, "", {}, "replace"); }
+  if (a === "star") { FAVS = isFav(R.tab, v) ? FAVS.filter(f => !(f[0] === R.tab && f[1] === v)) : [...FAVS, [R.tab, v]]; render(); $(".star")?.focus({ preventScroll:true }); }
+  if (a === "favs") { allFavs = !allFavs; render(); $("[data-a=favs]")?.focus(); }
+  if (a === "search") full.matches ? openPalette() : (go("search", ""), $("#sq")?.focus());
+  if (a === "jump") { quiet = Date.now() + 500; v === "s-top" ? scrollTo(0, 0) : $("#" + v)?.scrollIntoView({ block:"start" }); mark(v); }
+  if (a === "todo") { R.todo = R.todo === v ? null : v; render(); $(`[data-a=todo][data-v="${v}"]`)?.focus({ preventScroll:true }); }
+  if (a === "source") go("source", v);
+  if (a === "add") go("add", "");
+  if (a === "clearlast") { D.last = null; render(); }
+  if (a === "showlast") { $("#toast").classList.remove("on"); if (!$("#last")) go("home", "all"); $("#last")?.scrollIntoView({ block:"center" }); }
+  if (a === "sample") { const x = SAMPLES[v]; Object.assign(DRAFT, { text:x.text, title:x.title, date:"2027-02-01", file:"" }); render(); $("#a-text").scrollIntoView({ block:"center" }); $(".addform .primary")?.focus({ preventScroll:true }); }
+  if (a === "review") go("home", "all", { item:v });
+  if (a === "newthesis") startThesis({ co:b.dataset.co, theme:b.dataset.theme, src:b.dataset.src, i:b.dataset.i });
+  if (a === "editthesis") startThesis({ edit:v });
+  if (a === "canceldraft") { TD = null; depth > 0 ? window.history.back() : go("home", "all"); }
+  if (a === "coadd") { TD.cos.push(v); TD.cats[v] ||= []; if (TD.cos.length === 1 && !TD.picked) TD.theme = homeTheme(v); render(); $("#co-find")?.focus(); }
+  if (a === "codel") { TD.cos = TD.cos.filter(c => c !== v); delete TD.cats[v]; render(); $("#co-find")?.focus(); }
+  if (a === "catnew") { const co = b.dataset.co, l = TD.cats[co]; l.push(blankCat()); render(); const e = $(`[name="cat|${co}|${l.length - 1}|event"]`); e.focus({ preventScroll:true }); e.closest(".catcard").scrollIntoView({ block:"nearest" }); }
+  if (a === "catdel") { const co = b.dataset.co; TD.cats[co].splice(b.dataset.i, 1); render(); $(`[data-a=catnew][data-co="${co}"]`)?.focus({ preventScroll:true }); }
+  if (a === "removing") { R.removing = v || null; render(); $(v ? ".confirm .btn.danger" : "[data-a=removing]")?.focus({ preventScroll:true }); }
+  if (a === "remove") {
+    snap(); const t = D.theses.find(x => x.id === v); D.theses = D.theses.filter(x => x.id !== v); R.removing = null; sync();
+    D.last = { co:t.co, rows:[["House view", `Removed: ${t.text}`],["Events and views", "Kept. They don't belong to a thesis."]] }; render(); toast("Thesis removed", true);
+  }
+  if (a === "reset") { TD = null; ASKS = []; if ($("#ask").open) $("#ask").close(); fresh(); seedNav(); go("home", "all"); }
+});
+
+["mouseover","focusin"].forEach(n => document.addEventListener(n, e => { const b = e.target.closest?.(".ans"); if (b) b.parentElement.nextElementSibling.textContent = b.dataset.state; }));
+["mouseout","focusout"].forEach(n => document.addEventListener(n, e => { const b = e.target.closest?.(".ans"); if (b && !b.contains(e.relatedTarget)) b.parentElement.nextElementSibling.textContent = ""; }));
+
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.dataset.form === "ask") return ask(new FormData(e.target).get("q"));
+  if (e.target.dataset.form === "choose") return saveStep(e.target);
+  if (e.target.dataset.form === "link") return saveLink(e.target);
+  if (e.target.dataset.form === "thesis") return saveThesis(e.target);
+  if (e.target.dataset.form === "add") return submitSource(e.target);
+});
+
+document.addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  if (e.target.id === "filter") document.querySelectorAll("main tbody tr").forEach(r => { r.hidden = !r.cells[0].textContent.toLowerCase().includes(q); });
+  if (e.target.form?.dataset.form === "thesis") thesisInput(e.target);
+  if (e.target.form?.dataset.form === "add" && e.target.name) DRAFT[e.target.name] = e.target.value;
+  if (e.target.id === "pq") results();
+  if (e.target.id === "sq") { R.sq = e.target.value; $("#sr").innerHTML = found(R.sq); try { window.history.replaceState({ R, depth }, "", path()); } catch {} }
+});
+
+function saveLink(f) {
+  const d = new FormData(f), t = D.theses.find(x => x.id === f.dataset.t), n = d.get("n"), c = d.get("c") || null, pol = d.get("pol"), err = m => { f.querySelector(".err").textContent = m; };
+  if (!n) return err("No eligible record yet.");
+  if (!pol) return err("Choose Supports or Contradicts.");
+  if (c && !canBack(t, catOf(c)).some(x => x.id === n)) return err(`Evidence on this outcome must be dated on or after its event, ${nodeOf(catOf(c).evt).date}.`);
+  if (linksOn(t.id, c).some(e => e.n === n)) return err("This record is already linked there.");
+  snap(); D.ev.push({ t:t.id, c, n, pol, basis:"suggested" }); const raised = sync();
+  D.last = { co:t.co, rows:[["Evidence", `${POL[pol]}: ${D.sources[nodeOf(n).src].title}`, "source", nodeOf(n).src],["Review", raisedText(raised) || "No new question."]] };
+  R.link = null; render(); toast("Evidence linked", true);
+}
+
+function thesisInput(el) {
+  if (el.id === "co-find") {
+    const q = el.value.trim().toLowerCase(), hit = q ? Object.keys(COS).filter(k => !TD.cos.includes(k) && COS[k].name.toLowerCase().includes(q)).slice(0, 6) : [];
+    $("#co-list").innerHTML = hit.map(k => `<button type="button" class="item" data-a="coadd" data-v="${k}"><span>${esc(COS[k].name)}</span></button>`).join("") || (q ? `<p class="small muted none">No match. Try another name.</p>` : "");
+    return;
+  }
+  const [c, co, i, f] = el.name.split("|");
+  if (c === "cat") { TD.cats[co][i][f] = el.value; if (f === "event") $(`#w-${CSS.escape(co)}-${i}`).textContent = cantFail(el.value); return; }
+  if (el.name === "theme" || el.name === "status") { if (TD[el.name] === el.value) return; TD[el.name] = el.value; if (el.name === "theme") TD.picked = true; render(); $(el.name === "theme" ? "[name=theme]" : `[name=status][value="${el.value}"]`)?.focus({ preventScroll:true }); return; }
+  if (el.name) TD[el.name] = el.value;
+}
+
+document.addEventListener("change", async e => {
+  if (e.target.form?.dataset.form === "add" && e.target.name) DRAFT[e.target.name] = e.target.value;
+  if (e.target.id !== "a-file" || !e.target.files[0]) return;
+  const f = e.target.files[0], err = $(".addform .err");
+  if (f.size > 200000) { err.textContent = "That file is over 200 KB. Paste the part that matters."; return; }
+  DRAFT.text = await f.text(); DRAFT.file = f.name; DRAFT.title ||= f.name.replace(/\.[^.]+$/, ""); render(); $(".addform .primary")?.focus();
+});
+
+function submitSource(f) {
+  const d = new FormData(f), text = d.get("text").trim(), err = f.querySelector(".err");
+  if (!text) { err.textContent = "Paste some text or choose a file."; $("#a-text")?.focus(); return; }
+  const dup = Object.values(D.sources).find(s => s.text.trim() === text);
+  if (dup) { err.innerHTML = `This text is already saved as ${srcLink(dup.id)}.`; return; }
+  snap();
+  const sample = Object.values(SAMPLES).find(x => x.text === text), id = "s" + Object.keys(D.sources).length + "-" + Date.now().toString(36);
+  D.sources[id] = { id, title:d.get("title").trim() || text.split(/\s+/).slice(0, 7).join(" "), backed:[], against:[], date:toDate(d.get("date") || "2027-02-01"), text, state:"processing", custom:!sample, ...(sample ? { findings:JSON.parse(JSON.stringify(sample.findings)) } : { findings:simpleFindings(text) }) };
+  Object.keys(DRAFT).forEach(k => delete DRAFT[k]);
+  go("source", id, {}, "replace"); scrollTo(0, 0);
+  setTimeout(() => { const s = D.sources[id]; if (!s || s.state !== "processing") return; delete s.state; processSource(id); D.last = null; render(); if (R.tab === "source" && R.v === id) { const h = $("#main h1"); h.tabIndex = -1; h.focus({ preventScroll:true }); } else toast("Source processed"); }, 900);
+}
+
+/* Command Palette */
+function openPalette() { $("#pq").value = ""; if (!$("#palette").open) $("#palette").showModal(); results(); $("#pq").focus(); }
+function found(text) {
+  const q = text.trim().toLowerCase(), hit = v => v.toLowerCase().includes(q), link = ([kind, k]) => item(one(kind), k, esc(ALL(kind)[k].name), 0, n(waitFor(kind, k)));
+  if (!q) { const rec = RECENT.filter(r => !isFav(...r)).slice(0, 5); return `<h3>Favorites</h3>${FAVS.map(link).join("") || `<p class="small muted none">Star a company or theme to keep it here.</p>`}${rec.length ? `<h3>Recent</h3>${rec.map(link).join("")}` : ""}`; }
+  const groups = [["Companies", Object.keys(COS).filter(k => hit(COS[k].name)).map(k => link(["companies", k]))],["Themes", Object.keys(THEMES).filter(k => hit(THEMES[k].name)).map(k => link(["themes", k]))],["Sources", Object.values(D.sources).filter(x => hit(x.title)).map(x => item("source", x.id, esc(x.title), 0, `<span class="muted small mono">${x.date}</span>`))],["Theses", D.theses.filter(t => hit(t.text)).map(t => item("thesis", t.id, esc(t.text), 0, `<span class="muted small">${esc(COS[t.co].name)}</span>`))]];
+  return groups.filter(g => g[1].length).map(([t, l]) => `<h3>${t}</h3>${l.slice(0, 8).join("")}`).join("") || `<p class="small muted none">No match. Try another name.</p>`;
+}
+function results() { $("#pr").innerHTML = found($("#pq").value); document.querySelectorAll("#pr .item").forEach(b => b.setAttribute("role", "option")); select(0); }
+function select(i) {
+  const list = [...document.querySelectorAll("#pr .item")]; if (!list.length) return;
+  i = (i + list.length) % list.length;
+  list.forEach((b, k) => { b.id = "po" + k; b.setAttribute("aria-selected", k === i); });
+  $("#pq").setAttribute("aria-activedescendant", "po" + i); list[i].scrollIntoView({ block:"nearest" });
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.id === "co-find") { e.preventDefault(); $("#co-list .item")?.click(); return; }
+  if (e.key === "Enter" && e.target.matches(".thform input:not([type=radio])")) e.preventDefault();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); full.matches ? openPalette() : (go("search", ""), $("#sq")?.focus()); return; }
+  if (e.key === "Escape" && $("#ask").open && !$("#palette").open) { e.preventDefault(); $("#ask").close(); return; }
+  if (!$("#palette").open) return;
+  const list = [...document.querySelectorAll("#pr .item")], i = list.findIndex(b => b.getAttribute("aria-selected") === "true");
+  if (e.key === "ArrowDown") { e.preventDefault(); select(i + 1); }
+  if (e.key === "ArrowUp") { e.preventDefault(); select(i - 1); }
+  if (e.key === "Enter" && e.target.id === "pq") { e.preventDefault(); list[i]?.click(); }
+});
+$("#ask").addEventListener("close", () => { document.body.classList.remove("asking"); $("[data-a=ask]")?.focus(); });
+$("#palette").addEventListener("click", e => { if (e.target === $("#palette")) $("#palette").close(); });
+
+function spy() {
+  if (Date.now() < quiet) return;
+  const secs = [...document.querySelectorAll(".jump-strip button")].map(b => b.dataset.v), end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && scrollY > 0;
+  if (secs.length) mark(end ? secs.at(-1) : secs.filter(id => document.getElementById(id)?.getBoundingClientRect().top < 140).at(-1) || secs[0]);
+}
+addEventListener("scroll", spy, { passive:true });
+function seedNav() { FAVS = [["themes","edge"],["companies","apple"],["companies","tsmc"],["companies","groq"]]; RECENT = [["companies","samsung"]]; L = { companies:"all", themes:"all" }; allFavs = false; }
+if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+fresh(); seedNav();
+fromPath();
+</script>
+</body>
+</html>
