@@ -1,8 +1,8 @@
 ---
 proposal_id: "publish-date"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "cf5a6ec @ .claude/worktrees/publish-date"
+candidate: "e288db4 @ .claude/worktrees/publish-date"
 ---
 
 # Proposal: Store Each Note's Publish Date
@@ -237,7 +237,47 @@ The fake model answers through the real prompts, stage schemas and `BaseLLMProvi
 
 ## Build
 
-Not started.
+Candidate: `e288db4 @ .claude/worktrees/publish-date` (branch `proposal/publish-date`, parent `e992de0`)
+
+### Files changed
+
+- `src/stock_ontology/models.py`: `published_text: str | None` on `EventStageResult` and `ExtractionResult`, sent as required with null allowed. An answer without it still validates.
+- `src/stock_ontology/llm/prompts.py`: one shared block in the single-call and event prompts asks for the shortest verbatim passage with its label and states 1A, 2A, 3A and null when none or unsure. The event prompt's "Extract ONLY" line also names the passage. The `source_date` lines are unchanged.
+- `src/stock_ontology/dates.py`: `published_day(text, passage)` returns the one exact day or None.
+  - Passage and "as of": a passage that starts or ends inside a number, or starts inside a hyphenated range ("21 January" read as "1 January"), doesn't count as occurring in the text. If the passage occurs more than once, one occurrence not directly after "as of" is enough. Markdown or punctuation between "as of" and the passage still counts as directly after.
+  - Two-digit years: a year in a form like `20/11/26` is read as 20yy, because `states_day` accepts that form.
+- `src/stock_ontology/pipeline.py`: `_namespace_temp_ids` and `_merge_stages` carry the field. `_process_document` reads the day for each attempt and passes it to `_log_note` in the note's transaction. A refused passage is counted as `publish_date` and repeats nothing.
+- `src/stock_ontology/db/schema.py`, `src/stock_ontology/db/storage.py`: one nullable `ingestion_log.publish_date` column. The `upsert_ingestion_log` keyword is written on insert only, and `get_note_state` reads it behind a guard. `get_ingestion_log` doesn't gain it.
+- `src/stock_ontology/web/notes/views.py`, `src/stock_ontology/web/templates/partials/note_reader.html`: Ingested (UTC) for every logged note and Published only when stored, below the changed or missing notice. An `ingested_at` with no timezone is read as UTC.
+- `src/stock_ontology/locales/{en,zh,ko,ja,es,fr}.json`: `note_reader.published` and `note_reader.ingested`.
+- `README.md`: the date constraint at line 188, its Why and its Guarded by, amended as `Invariants changed` states. This is the durable constraint; no separate entry was added.
+- `docs/architecture/pipeline.md`, `storage.md`, `ontology.md`, `llm.md`, `web.md`: the lines `Invariants changed` lists.
+- `docs/prototypes/demo-data-model.md`: Part 5 row moved from "Not built" to "Built in `ingestion_log`".
+- `tests/test_staged_extraction.py`: the amended `EventStageResult` field set at line 132, plus new tests for prompt rules, carrying the field, counting a refused passage, and retries.
+- `tests/test_dates.py`, `tests/test_llm_router.py`, `tests/test_db.py`, `tests/test_i18n.py`: the rest of Proof's supporting test plan.
+
+### Unit evidence
+
+- `uv run pytest -q tests/test_publish_date.py tests/test_dates.py tests/test_llm_router.py tests/test_staged_extraction.py tests/test_db.py tests/test_i18n.py --tb=line -rf`: RED, 103 failed (78 witness, 25 unit) and 193 passed. The only product code was a `published_day` stub returning None, so the new date tests could be collected. Missing behavior was the column, schema field, prompt rules, carried passage, count, labels and the day itself; log: `work/publish-date/build/red.log`.
+- The refusal cases of `published_day` had no RED of their own, because the stub returns None for all of them. The accepting cases beside them failed.
+- Same files, `-q`: GREEN, 295 passed; log: `work/publish-date/build/green.log`. One timing test for a long passage was in the RED run and removed. It failed at 85 s against the first version, so `published_day` now tries only days whose month is named or is the number beside the day's. A one-off run on a passage with 200 four-digit numbers then took 0.2 s, and the filter agreed with trying every day on 15 date forms (no log). After that run only `\d+` became one or two digits, and the unit tests and witness passed again.
+
+### Green evidence
+
+- Decisive witness: `uv run pytest -q tests/test_publish_date.py`: pass, 78 passed, on the tree before the last documentation-only edit (`README.md`, `docs/architecture/pipeline.md`); log: `work/publish-date/build/witness.log`. It passes again inside the full suite at e288db4.
+- Protected revision: `git hash-object tests/test_publish_date.py`: `e5ef0de08d89c282012acf876d07b188e39992bf`, unchanged. The ledger is unchanged.
+- Gate at e288db4: `uv run pytest -q`: pass, 1050 passed; log: `work/publish-date/build/suite.log`.
+- Gate at e288db4: `uv run ruff check`: pass; log: `work/publish-date/build/ruff.log`.
+- Gate at e288db4: `uv run python docs/prototypes/validate_claim_connections.py`: pass, 0 failed; log: `work/publish-date/build/contract.log`.
+- The logs are gitignored, in the worktree. Not run: a live model, so 1A, 2A and 3A are checked only as stated in both prompts. `ontology.db`, `.demo` and server databases weren't opened. The note page was checked by tests, not in a browser.
+
+### Intervention record
+
+- `None`. The repository has no intervention ledger, and this local candidate has no live user outcome to measure.
+
+### Deviations
+
+- None.
 
 ## Audit
 
