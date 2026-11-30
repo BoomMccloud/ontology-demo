@@ -167,7 +167,7 @@ On the left, each event is a heading with one line for each question it raises. 
 
 1. The PM finds Apple in Favorites, with the number of reviews waiting beside it.
 2. Market consensus and House view sit at the top. Market consensus shows its stance and up to three lines of what the market thinks. A longer summary opens in place.
-3. House view is a ring of the records linked to our theses, by their stored sentiment: positive, negative, mixed or neutral. Each record counts once, and nothing is weighed or scored. It opens the House view page, a grid with one row per thesis: sentiment, status, evidence against, evidence for and predictions graded. A darker cell has more records.
+3. House view is a ring of the records linked to our theses, by their stored sentiment: positive, negative, mixed or neutral. Each record counts once, and nothing is weighed or scored. A rejected thesis stops counting until it's reopened. A record also linked to another thesis still counts through that one. It opens the House view page, a grid with one row per thesis: sentiment, status, evidence against, evidence for and predictions graded. A darker cell has more records.
 4. **See market consensus** opens the market consensus page, with its pillars and every record on a date line. Choosing one shows it in full and its link to our theses.
 5. Choosing a thesis opens it over the page. Each catalyst is a lane from its event to its prediction, with its evidence on it. Choosing a lane shows the chain, any waiting question and its records. The PM can link evidence, match an event, grade a prediction or change the status. Close, Esc or Back returns to the page.
 6. To do, Theses, and Events and views sit below.
