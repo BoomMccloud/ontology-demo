@@ -27,6 +27,7 @@ from typing import Any
 
 from stock_ontology.config import NoteConflictError, Settings, note_revision
 from stock_ontology.db import TERMINAL_STATES, Job, LeaseLostError, OntologyDB, RegistryChangedError
+from stock_ontology.observations import measurable
 from stock_ontology.pipeline import IngestionPipeline, IngestReport, reembed_all_nodes, reembed_nodes
 from stock_ontology.registry import (
     OntologyRegistry,
@@ -51,7 +52,7 @@ from stock_ontology.services import (
 from stock_ontology.services.processing import JOB_KINDS, SCAN_PRIORITY, SUGGEST_KIND
 from stock_ontology.services.notes import has_changes
 from stock_ontology.services.corrections import review_note_correction
-from stock_ontology.services.processing import AGREES, CATALYST_FIELDS, check_claim, process_job_id
+from stock_ontology.services.processing import AGREES, CATALYST_FIELDS, TEST_FIELDS, check_claim, process_job_id
 from stock_ontology.services.registry import changed_fields, identity_labels, labels_taken, unique_labels
 
 logger = logging.getLogger(__name__)
@@ -704,6 +705,18 @@ class Worker:
             raise ServiceError("invalid", f"{node_id} can't be evidence on {on}: it needs an event that occurred or an "
                                "outside view, dated, about the company, and on a catalyst dated from its event.")
 
+    def _require_measurable(self, db: OntologyDB, thesis: dict[str, Any], test: dict[str, Any]) -> None:
+        """The test's metric is on the applied list for the thesis's company, and its currency fits the metric."""
+        metrics, currencies = measurable(RegistryService(self.settings).get_applied(db), db.get_node(thesis["company_id"]))
+        metric = next((m for m in metrics if m.name == test["metric"]), None)
+        if metric is None:
+            raise ServiceError("invalid", f"{test['metric']} isn't a metric on the list for this company.")
+        if metric.unit == "percent":
+            if test["currency"]:
+                raise ServiceError("invalid", f"{metric.name} is a percent and takes no currency.")
+        elif test["currency"] not in currencies:
+            raise ServiceError("invalid", f"{metric.name} needs a currency on the list.")
+
     def _grade(self, db: OntologyDB, catalyst_id: str, followed: str, node_ids: list[str], now: str) -> dict[str, Any]:
         """Grade a Waiting prediction, with records or by hand, or answer again for one a New event is
         against. Either way the catalyst's New evidence is taken in, and the thesis doesn't move."""
@@ -784,7 +797,10 @@ class Worker:
             return {"thesis_id": thesis["id"]}
         if kind == "claim.catalyst.add":
             thesis = self._thesis(db, params["thesis_id"])
-            catalyst_id = claims.add_catalyst(thesis["id"], **{key: params[key] for key in CATALYST_FIELDS}, now=now)
+            fields = {key: params[key] for key in (*CATALYST_FIELDS, *TEST_FIELDS) if key in params}
+            if "metric" in fields:
+                self._require_measurable(db, thesis, fields)
+            catalyst_id = claims.add_catalyst(thesis["id"], **fields, now=now)
             return {"catalyst_id": catalyst_id, "thesis_id": thesis["id"]}
         if kind == "claim.catalyst.remove":
             thesis, catalyst = self._of_catalyst(db, params["catalyst_id"])

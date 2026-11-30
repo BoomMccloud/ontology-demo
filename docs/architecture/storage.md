@@ -22,8 +22,9 @@ Pure definitions. Nothing here opens a connection.
   first written and empty for notes logged before it), `note_entities` (current document-to-canonical-entity
   membership), `observations` (the actual, guidance and street-estimate numbers
   notes state for a listed metric, each with its company, note, period, currency
-  and words; outside the ontology, so no edge, claim, search or agent query
-  reads it; removed with its note's artifacts, or when its company is removed from
+  and words; outside the ontology, so no edge, search or agent query
+  reads it, and no claim points at it: the company page shows them, and the thesis
+  page shows a prediction's measurable test its actuals; removed with its note's artifacts, or when its company is removed from
   the note, and repointed by a merge or a note's relink), `db_metadata`, `node_lookup` (casefolded names and
   aliases, for exact-match resolution), `jobs` (kind, target and revision,
   priority, state, stage, attempts, next attempt time, claim ID, lease expiry,
@@ -40,7 +41,10 @@ Pure definitions. Nothing here opens a connection.
   `reason`, required by CHECK once settled; no uniqueness rule on theme and
   company), `claim_catalysts` (any number per thesis: the `event` to watch and its
   `by_date`, the `outcome` we predict and its `settle_by`, not before `by_date`,
-  `polarity` `support` or `detract`, a `reason`, and two verdicts, `occurred` and
+  `polarity` `support` or `detract`, a `reason`, an optional measurable test
+  (`metric`, `period_start`, `period_end`, `operator` and `threshold`, all or none
+  by CHECK, with a `currency` for money; added columns that old rows leave NULL and
+  nothing updates), and two verdicts, `occurred` and
   `followed`; CHECKs keep `event_id` set exactly when it occurred and `followed`
   `open` until then), and `claim_evidence` (a record linked to a thesis or to one
   of its own catalysts, with a `polarity` and a `basis`; below). Claim rows point

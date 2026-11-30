@@ -147,7 +147,8 @@ def thesis(db, i, co, text, theme="edge", status="open"):
 
 
 def cat(db, i, t, event_text, by, pol, outcome, occ="open", ev=None, fol="open", added="2026-09-01", settle_by="2026-12-31", upd="2026-09-02"):
-    db.conn.execute("INSERT INTO claim_catalysts VALUES(?,?,?,?,?,'why',?,?,?,?,?,?,?)",
+    db.conn.execute("INSERT INTO claim_catalysts (id, thesis_id, event, by_date, polarity, reason, outcome, settle_by, occurred, event_id, "
+                    "followed, created_at, updated_at) VALUES(?,?,?,?,?,'why',?,?,?,?,?,?,?)",
                     (i, t, event_text, by, pol, outcome, max(by, settle_by), occ, ev, fol, added, upd))
 
 

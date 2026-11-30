@@ -14,8 +14,9 @@ from stock_ontology.i18n import (
     translate_enum,
 )
 from stock_ontology.models import resolve_item_sentiment
+from stock_ontology.observations import measurable
 from stock_ontology.services import GraphStore, reconcile_sentiment
-from stock_ontology.services.processing import AGREES, CATALYST_FIELDS
+from stock_ontology.services.processing import AGREES, CATALYST_FIELDS, OPERATORS
 from stock_ontology.vocab import (
     is_synthesized_edge,
 )
@@ -414,6 +415,27 @@ class RecordOption:
 
 
 @dataclass(frozen=True)
+class PredictionTest:
+    """A prediction's measurable test as stored, and every actual notes state for it. Nothing compares them."""
+
+    metric: str
+    period_start: str
+    period_end: str
+    operator: str
+    threshold: str
+    actuals: tuple[ObservationRow, ...]
+
+
+@dataclass(frozen=True)
+class TestChoices:
+    """What the add form offers for a test on this company: metrics, each with its unit, operators and currencies."""
+
+    metrics: tuple[tuple[str, str], ...]
+    operators: tuple[str, ...]
+    currencies: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CatalystRow:
     """A watched event, the outcome we predict from it, both verdicts and its evidence. Computed:
     `past_due` (Waiting past its by date), `past_settle_by` (occurred, ungraded, past its settle by) and
@@ -421,7 +443,7 @@ class CatalystRow:
 
     The rest is what the thesis page offers in the catalyst's state: `matches` (events to match),
     `did_not_occur`, `grades` (records to grade it with), `grade_by_hand`, `grade_again` (a New event is
-    against the grade), `links` (records to link) and `removable`."""
+    against the grade), `links` (records to link) and `removable`. It also shows its `test`."""
 
     id: str
     event: str
@@ -446,6 +468,7 @@ class CatalystRow:
     grade_again: bool = False
     links: tuple[RecordOption, ...] = ()
     removable: bool = False
+    test: PredictionTest | None = None
 
 
 @dataclass(frozen=True)
@@ -578,14 +601,37 @@ def _observation_value(item: dict[str, Any]) -> str:
     return " ".join(filter(None, (item["currency"], "–".join(ends))))
 
 
+def _observation_row(item: dict[str, Any], data_dir: Path | None) -> ObservationRow:
+    return ObservationRow(
+        id=str(item["id"]), kind=str(item["kind"]), value=_observation_value(item), words=str(item["words"]),
+        source=_source_citation({"source": {"file_path": item["file_path"]}}, data_dir),
+    )
+
+
+def _prediction_test(
+    catalyst: dict[str, Any], observations: list[dict[str, Any]], data_dir: Path | None
+) -> PredictionTest | None:
+    """A catalyst's test with its company's matching actuals. A read-only older database has no test columns."""
+    if catalyst.get("metric") is None:
+        return None
+    same = ("metric", "period_start", "period_end", "currency")
+    threshold = catalyst["threshold"]
+    return PredictionTest(
+        metric=catalyst["metric"], period_start=catalyst["period_start"], period_end=catalyst["period_end"],
+        operator=catalyst["operator"],
+        threshold=_observation_value({"low": threshold, "high": threshold, "currency": catalyst["currency"]}),
+        actuals=tuple(
+            _observation_row(item, data_dir) for item in observations
+            if item["kind"] == "actual" and all(item[key] == catalyst[key] for key in same)
+        ),
+    )
+
+
 def _observation_groups(items: list[dict[str, Any]], data_dir: Path | None) -> list[ObservationGroup]:
     groups: dict[tuple[str, str, str], list[ObservationRow]] = {}
     for item in items:
         key = (str(item["metric"]), str(item["period_start"]), str(item["period_end"]))
-        groups.setdefault(key, []).append(ObservationRow(
-            id=str(item["id"]), kind=str(item["kind"]), value=_observation_value(item), words=str(item["words"]),
-            source=_source_citation({"source": {"file_path": item["file_path"]}}, data_dir),
-        ))
+        groups.setdefault(key, []).append(_observation_row(item, data_dir))
     return [ObservationGroup(*key, rows=tuple(rows)) for key, rows in groups.items()]
 
 
@@ -910,6 +956,7 @@ def build_thesis_context(
     db: GraphStore,
     thesis_id: str,
     *,
+    data_dir: Path | None = None,
     lang: str = DEFAULT_LANGUAGE,
 ) -> dict[str, Any]:
     """Prepare a thesis page: the thesis, its one company, its own evidence, and its catalysts, with the
@@ -925,6 +972,8 @@ def build_thesis_context(
     company = _company_headers(db, [company_id])[company_id]
     nodes = _claim_nodes(db, [thesis])
     evidence = _evidence_rows(thesis, nodes)
+    observations = db.list_observations(company_id)
+    metrics, currencies = measurable(db.registry, db.get_node(company_id))
     return {
         "thesis": ThesisHeader(
             id=str(thesis["id"]), statement=str(thesis["statement"]),
@@ -934,10 +983,14 @@ def build_thesis_context(
             new_evidence=_new_evidence(thesis),
         ),
         "catalysts": [
-            _with_actions(db, thesis, row, catalyst, nodes)
+            replace(_with_actions(db, thesis, row, catalyst, nodes),
+                    test=_prediction_test(catalyst, observations, data_dir))
             for row, catalyst in zip(_catalyst_rows(thesis, nodes), thesis["catalysts"], strict=True)
         ],
         "evidence": evidence,
+        "test_choices": TestChoices(
+            metrics=tuple((m.name, m.unit) for m in metrics), operators=OPERATORS, currencies=currencies,
+        ) if metrics else None,
         "evidence_links": _options(db.claims.target_records(thesis), evidence),
         "page_context": translate(
             "page_context.thesis", lang=lang, statement=thesis["statement"], company=company.name, theme=theme_name,

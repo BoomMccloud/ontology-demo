@@ -145,6 +145,7 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 | `claim_catalysts.polarity` | `support`, `detract` | **Supports**, **Detracts** | What it means for the thesis if the prediction comes true, not if the event occurs |
 | `claim_catalysts.occurred` | `open`, `occurred`, `did_not_occur` | **Waiting**, **Occurred**, **Did not occur** | Whether the event we watch for occurred |
 | `claim_catalysts.followed` | `open`, `followed`, `did_not_follow` | **Waiting**, **Came true**, **Did not come true** | Whether our prediction came true |
+| `claim_catalysts.operator` | `above`, `at_least`, `below`, `at_most` | **Above**, **At least**, **Below**, **At most** | How the prediction's measurable test compares the number with its threshold |
 | `claim_evidence.polarity` | `supports`, `contradicts` | **Supports**, **Contradicts** | What the record says about the thesis or outcome it's linked to. Evidence that supports a detracting outcome counts against the thesis |
 | `claim_evidence.basis` | `suggested`, `confirmed` | **New**, **Considered** | Whether an answer has taken it in |
 
@@ -162,6 +163,8 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 | **C7** | We settled the thesis | team | thesis | `claim_theses.status`, `reason` | Built |
 
 `settle_by` is required on every catalyst and can't be before `by_date`.
+
+A catalyst may have a measurable test: metric, period start and end, operator, threshold, and currency for money. All of it is stored or none of it. The company is the thesis's company.
 
 There is one default user until login exists, so nothing stores who predicted, graded or settled. Performance per PM starts with login.
 
@@ -196,7 +199,7 @@ There is one default user until login exists, so nothing stores who predicted, g
 | Confirm a new link on a catalyst whose grade it agrees with | Confirm | C6, `confirmed` |
 | Remove a link no answer has taken in | Remove | The link is deleted. The node and its edges stay |
 | Reword or remove a thesis | New wording, or Remove | `statement`, or the rows are deleted. See Parked |
-| Add or remove a catalyst | A new catalyst in the Supports or Detracts column, which sets `polarity`, or Remove one that is Waiting. A saved one isn't edited, so its added date always fits its event | A `claim_catalysts` row is added or deleted. The built app can still edit one. See Parked |
+| Add or remove a catalyst | A new catalyst in the Supports or Detracts column, which sets `polarity`, or Remove one that is Waiting. A saved one isn't edited, so its added date always fits its event. The measurable test is set when the catalyst is added. It isn't edited | A `claim_catalysts` row is added or deleted. The built app can still edit one. See Parked |
 
 A settled thesis with new evidence shows "New evidence for" or "New evidence against". The label is computed and raises no question.
 
@@ -225,7 +228,7 @@ Two templates show every question. A company, theme or event adds records and ne
 | --- | --- | --- |
 | States | Event match, Past due with records, Past due without | A new event is linked, Settle by has passed, A new event disagrees with the grade |
 | Left, what we wrote | `event`, `by_date` | `outcome`, `settle_by` |
-| Right, what the records say | Event match: the suggested event. Past due: how many events are eligible, and how many are already matched | The linked event, with linked views below it. The linked evidence, or the evidence against the grade |
+| Right, what the records say | Event match: the suggested event. Past due: how many events are eligible, and how many are already matched | The linked event, with linked views below it. The linked evidence, or the evidence against the grade. Every actual for the test's metric, company, period and currency, each with the note's words and its source. If there are none, it's left out |
 | Below | `reason`, `outcome` with `settle_by`, polarity, thesis | `reason`, `event`, polarity, thesis |
 | Question, buttons | Connections table | Connections table |
 
@@ -249,6 +252,8 @@ Needs review is one component. It loads suggestions from the states of the recor
 | --- | --- | --- |
 | Watched trigger event & deadline | `claim_catalysts.event`, `claim_catalysts.by_date` | Team |
 | Expected outcome, settle by & why it matters | `claim_catalysts.outcome`, `settle_by`, `reason` | Team |
+| Measurable test, on a prediction | `claim_catalysts.{metric, period_start, period_end, operator, threshold, currency}`. The app doesn't say whether the test is met | Team |
+| Actuals beside a measurable test | `observations` of kind `actual` for the test's metric, the thesis's company, the period and the currency: the number or range, the note's words, and the note by `source_doc_id` | Ingestion |
 | Graded by hand, no record | Computed: no C6 link agrees with `followed` | |
 | House view ring | Computed: records with a C6 link to the company's theses that aren't rejected, each counted once, by `sentiment` | |
 | Evidence for and evidence against | Computed: C6 links on the thesis and its outcomes, counted by record. A link that supports a detracting outcome counts against | |
@@ -385,13 +390,14 @@ The date beside a source note is its record's date, not a stored publish date.
 | Publish date of a note | Built in `ingestion_log` | One date for each note, never on a node. Earlier notes stay empty |
 | Observations | Built in `observations`, with the metric list and reporting currencies in `ontology_registry.json` | Notes ingested before the lists were applied have none |
 | Theses and catalysts (C1, C2, C3, C7) | Built in `claim_theses` and `claim_catalysts` | Rename the status values to `open`, `accept`, `reject` |
+| Measurable test | Built in `claim_catalysts`, set when the catalyst is added | Locking it with its prediction |
 | Grading (C4, C5) | Columns and checks built, nothing writes them | Jobs that enforce the rules in Part 2, and a required `settle_by` column |
 | Evidence (C6) | Not in the database | `claim_evidence(thesis_id NOT NULL, catalyst_id, node_id NOT NULL, polarity, basis)` |
 | Market consensus | Synthesis reads `pm_view`, and the registry calls `consensus` "the fund's house consensus" | Filter `pm_view` out, and change the registry wording |
 | Suggestions for C4 and C6 | Not built | A similarity check. Until then people match events and link evidence by hand |
 | Reprocessing a note with a matched event | Fails on the foreign key, or aborts the run | The protections in the epic's Phase 2 section |
 
-No other field or table is added except a note's publish date, Observations, the metric list and a company's reporting currency. No node type or relation is added.
+No other field or table is added except a note's publish date, Observations, the metric list, a company's reporting currency and a catalyst's measurable test. No node type or relation is added.
 
 ### Decisions (29 Nov 2026)
 
@@ -401,7 +407,7 @@ No other field or table is added except a note's publish date, Observations, the
 4. **Every prediction has a Settle by date.** Passing it only asks.
 5. **An event from before the catalyst was added** can't resolve it. No exceptions.
 6. **An undated record** can't resolve a catalyst or be evidence.
-7. **No other new fields in this version, except a note's publish date, Observations, the metric list and reporting currency.** No suggestions table, processed date or history table.
+7. **No other new fields in this version, except a note's publish date, Observations, the metric list, reporting currency and the measurable test.** No suggestions table, processed date or history table.
 8. **Notes are append-only.** An append is a new note, and a note with a matched event is never extracted again.
 9. **Market consensus excludes `pm_view`,** and is separate from the House view in `claim_theses`.
 10. **`fact` stays an event type** and never resolves a catalyst.

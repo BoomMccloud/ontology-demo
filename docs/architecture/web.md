@@ -44,7 +44,11 @@ search bar.
   company, status, reason, and the kinds of New evidence on it once settled), its
   own `EvidenceRow`s, and its `CatalystRow`s: both verdicts, the matched event,
   evidence, the labels worked out from records (`past_due`, `past_settle_by`,
-  `by_hand`), and the actions and records its state offers. The company page lists
+  `by_hand`), its `PredictionTest` (the stored test and every actual Observation
+  for its metric, company, period and currency, each with words and source,
+  compared with nothing), and the actions and records its state offers. The add form offers
+  a test on the metrics `observations.measurable` gives for the company
+  (`TestChoices`), or none. The company page lists
   its theses as `CompanyThesisRow`s with their catalysts. The labels are the data
   contract's fixed words, in every language.
 - `src/stock_ontology/web/search/`: `/search`. `build_search_results` shapes the
@@ -107,7 +111,7 @@ shared account and require an access control layer before non-local hosting.
 
 The theme page adds theses: one statement and one sentiment for one or more
 companies, one thesis per company, Undecided. The thesis page rewords, settles, reopens or removes
-it, adds a catalyst or removes a Waiting one, matches an event or marks a past due
+it, adds a catalyst, with a measurable test if the PM gives one, or removes a Waiting one, matches an event or marks a past due
 one Did not occur, grades a prediction with records or by hand, answers again when
 a New event is against a grade, and links, confirms and removes evidence. A form
 renders only in a state that allows it, and the job checks the answer again.
