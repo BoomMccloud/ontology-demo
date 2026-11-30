@@ -1,8 +1,8 @@
 ---
 proposal_id: "claim-contract"
-state: FRAMED
+state: PROVED
 witness: independent
-candidate: "49e4cf8 @ .claude/worktrees/merge-catalysts"
+candidate: "3cb8502 @ .claude/worktrees/merge-catalysts"
 ---
 
 # Proposal: Match the Claim Layer to the Customer's Data Contract
@@ -112,6 +112,88 @@ Candidate: `49e4cf8 @ .claude/worktrees/merge-catalysts (branch proposal/catalys
 - None. The requester settled the five open choices on 2026-11-30.
 
 ## Proof
+
+Candidate: `3cb850261bd4406c8aa32422099ca9e710db9f73 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, tree `733ca23e4d0b5bfaa2d2964a62080514e35eaa99`. Its non-docs tree equals `49e4cf8`. The only uncommitted file is the witness. Contract read from blobs `ab0fe7c7` and `94da49c9`.
+
+**Protected witness**
+
+All are in `tests/test_claim_contract.py`. Its module docstring fixes the interface: claim kinds and params, tables, suggestion call, context rows, page markers.
+
+- Match an eligible event — `test_only_an_eligible_event_matches_a_waiting_catalyst`
+  - Defect and boundary: a fact, a rumored, upcoming, undated or out-of-window event, or another company's event resolves a catalyst; claim job to stored row to page.
+  - Assertion: news on the added day, earnings on the by date and a meeting match. One step past each type, status, company, date and Waiting rule is refused and every claim row stays as it was. One event matches two catalysts separately. The match form offers only eligible events. Proves C4 and trace 1's independence. Limit: window days are the worker clock's UTC days.
+- Did not occur, and dates only ask — `test_a_passed_date_only_asks_and_did_not_occur_needs_it`
+  - Defect and boundary: a passed date marks an event, queues a job, or lets the answer in early; worker scan to rows and page.
+  - Assertion: three passes after both dates change no claim row and no job. Did not occur is refused on the by date and allowed after it, then never matched, graded or given evidence. Limit: page dates use the real day.
+- Evidence eligibility — `test_only_dated_external_records_about_the_company_are_evidence`
+  - Defect and boundary: `pm_view`, `consensus`, undated, unoccurred or foreign records, or records from before the event, become evidence; claim job to `claim_evidence` to page.
+  - Assertion: every eligible type links on a thesis and on an occurred catalyst, at the event's own date. Each ineligible one, a Waiting catalyst and another thesis's catalyst are refused. Linking a linked record again is refused. Limit: SQL constraints are Build's.
+- Confirm and remove — `test_a_link_is_confirmed_only_when_it_agrees_with_the_grade_and_removed_only_while_new`
+  - Defect and boundary: evidence becomes Considered outside an answer, or Considered evidence disappears; claim job to row.
+  - Assertion: confirm needs an agreeing catalyst grade; remove is refused once confirmed; no node or edge changes. Limit: Open thesis only.
+- Grade — `test_a_prediction_is_graded_after_its_event_with_records_or_by_hand`
+  - Defect and boundary: grading before the event, with an ineligible record, by hand over a linked record, or moving the thesis; claim job to rows and page.
+  - Assertion: grading with records stores agreeing confirmed links and takes in the catalyst's other New evidence. One bad record stops the whole answer. By hand is allowed and labeled. The thesis stays Open and gets no copy. Limit: English labels.
+- Grade again — `test_a_grade_is_asked_again_only_for_a_new_event_against_it` (6 cases)
+  - Defect and boundary: a view, an agreeing event, a thesis-level record or a considered one reopens a grade; claim job to rows and page.
+  - Assertion: for both grades, keep, change and back to waiting work only with a New opposing event on that catalyst, take in its New evidence, and change no polarity or status. Limit: one opposing event.
+- Settle and reopen — `test_only_the_pm_settles_and_reopens_and_a_settled_thesis_refuses_every_catalyst_answer` (accept, reject)
+  - Defect and boundary: settling without a reason or over a settlement, or answering a settled thesis's catalyst; claim job to rows and page.
+  - Assertion: settling takes in the thesis's own evidence only. Match, Did not occur, grade and regrade are refused while settled. New evidence shows for and against and moves nothing. Reopening needs a reason and leaves New as New. Limit: evidence writes on a settled thesis's catalyst are not asserted.
+- Stored shape — `test_theses_and_catalysts_are_stored_as_the_contract_says`
+  - Defect and boundary: an extra kind, table, column or history, a catalyst edit, or a missing or early `settle_by`; submission and job to schema and page.
+  - Assertion: exact claim kinds, tables and columns; adding never settles; catalysts are removed only while Waiting; removing a thesis removes only its rows. Limit: does not read indexes or CHECKs.
+- Suggestions — `test_a_notes_dated_external_records_are_suggested_and_settle_nothing`
+  - Defect and boundary: an internal or undated record is offered, evidence lands on an ineligible catalyst or a settled thesis, or a suggestion answers something; note job to LLM call to rows.
+  - Assertion: exact records and Open theses offered; eligible links stored as New; stray answers dropped; no match, grade or status moves. Limit: not model quality.
+- Every path, once — `test_a_note_first_ingested_on_any_path_gets_its_suggestions_once` (8 cases) and `test_ingestion_is_unchanged_when_suggesting_fails_or_has_nothing_to_ask` (3 cases)
+  - Defect and boundary: a path or a worker death loses or repeats suggestions, or their failure breaks ingestion; ingestion to job queue to LLM call.
+  - Assertion: each record is offered once and stored as New. A failed call leaves the process job and consensus as usual. With nothing to ask, no job and no call. Limit: one death per run.
+- Traces 2 to 5 — `test_the_contracts_worked_traces`
+  - Defect and boundary: steps that pass alone disagree in sequence; notes and claim jobs to context and page.
+  - Assertion: the traces' results on the contract's dates, with NVIDIA for Apple and TSMC for Groq. Limit: not the new front end's questions.
+- Final notes guardrail — `test_a_notes_facts_match_and_evidence_survive_its_file_changing_or_disappearing` (2 cases)
+  - Defect and boundary: an edited or deleted file loses claims or facts; disk to scan and forced ingest to rows.
+  - Assertion: claim and ontology rows are identical after both, and later notes ingest and settle. Limit: reader markers stay with `tests/test_catalyst_resolution.py`.
+- Merge and delete guardrail — `test_a_merge_repoints_matches_and_evidence_and_a_linked_node_cannot_be_deleted`
+  - Defect and boundary: a merge loses a confirmed link or leaves a dangling ID; storage merge to claim rows.
+  - Assertion: matches and evidence repoint; the confirmed link wins in either direction, on catalysts and theses; deleting a linked node raises. Limit: not through the operator job.
+- Older databases guardrail — `test_opening_empty_old_claim_tables_gives_the_contracts_shape_which_reopening_keeps` (3 cases) and `test_opening_old_claim_tables_that_hold_a_row_refuses_and_drops_nothing` (6 cases)
+  - Defect and boundary: an old shape is kept, or held rows are dropped; stored database to writable open.
+  - Assertion: empty Phase 1, main and prediction shapes open in the new shape with usable jobs, and reopening keeps it. Any held row raises `LegacyClaimRowsError` and the tables stay. Limit: these three shapes.
+- Protected paths: `tests/test_claim_contract.py`.
+- Protected revision: blob `633d8a7abf91a407ad86a6b1c3f6b052ba154275`, written to the object store and readable with `git cat-file -p`; not committed.
+
+**Red evidence**
+
+- `uv run pytest -q tests/test_claim_contract.py` → 35 failed, 4 passed, no collection or import error; log: `/private/tmp/claude-502/-Users-jasonbxu-Documents-GitHub-stock-ontology/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/proof-cc/red.log`.
+  - 18 fail on the unknown kind `claim.catalyst.add` and 1 on `claim.thesis.settle`. 10 fail because the thesis context has no `evidence`. 3 find old claim tables on opening and 1 finds the old kinds. 2 find that the prediction shape with rows is not refused.
+  - The 4 passes are regression guards: Phase 1 and main shapes with rows are already refused. They aren't RED proof. The refusal claim's RED is the two prediction-shape cases.
+- The rest of the suite at the candidate: 855 passed. `uv run ruff check` is clean.
+- Satisfiable: a throwaway implementation in `/private/tmp/claude-502/-Users-jasonbxu-Documents-GitHub-stock-ontology/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/proof-cc` passes 39 of 39. It also passes when every catalyst is offered, and when a link to an ineligible catalyst falls back to the thesis.
+- Sensitive: 57 single-rule mutants of it, 56 caught. The survivor removes only the database's unique index, listed below.
+- Independence: not given Build's plan and authored no Proposal, Frame or production code. The throwaway is not evidence of the product and must not be copied.
+
+**Supporting test plan**
+
+- Closed sets, `settle_by` not before `by_date`, accept and reject needing a reason, one evidence row per thesis, catalyst or none, and node (SQLite treats NULL catalysts as distinct), and a catalyst's evidence naming its thesis → Build: `tests/test_db.py`; catches a bad row written outside the job.
+- Rules enforced by the job when a spooled payload skips submission checks (blank settle reason, unknown status, polarity or grade) → Build: `tests/test_worker.py`; catches rules living only in `check_claim`.
+- `suggest_evidence` prompt, answer schema, dropped unreadable links and router fallback → Build: `tests/test_llm_router.py`; catches a broken provider call.
+- Theme and company pages, fixed words and six languages → Build: `tests/test_claims.py`, `tests/test_i18n.py`; catches old words or missing keys.
+- Claim forms: `node_ids` sent as a list (`web/static/claims.js` sends one only for a multi-select) and read-only pages showing no forms → Build: `tests/test_web_research.py`; catches a form the job refuses.
+- Operator merge and note cases with claim rows in the new shape → Build: `tests/test_ontology_mutations.py`, `tests/test_catalyst_resolution.py`; catches a lost guardrail path. Its existing one-event-with-links shape is not in this witness, so keep it as an old shape.
+
+**Frame gaps for Build**
+
+None blocks proof.
+
+- Reopening takes in no evidence. Frame's witness line reads "settle and reopen taking evidence in as confirmed", but `questions.md` gives New evidence: Considered only to Accept and Reject. The witness follows the contract.
+- Frame's "four changes" are change and back to waiting, from each grade. The contract's two keeps are also witnessed.
+- Frame stores a suggestion "else on the thesis". When the model names a catalyst that can't take the record, its polarity is about that outcome, and a detracting outcome reverses it. The witness requires only that the link never lands on that catalyst, so dropping it and storing it on the thesis both pass. The safe way is to offer only targets that can take the record.
+- The contract doesn't say whether a settled thesis's catalysts can be added or removed, or take, confirm or remove evidence. The witness reads "catalyst answer" as C4 and C5 and asserts none of those.
+- A catalyst's `created_at` must come from the worker clock. `ClaimStore` uses `now_iso()` today, and the match window starts on that day.
+- `claim_evidence` has no ID, so confirm and remove name `{thesis_id, catalyst_id, node_id}`.
+- `claim.thesis.add` no longer sets a status, so the theme page's add form loses its status and reason fields.
 
 ## Build
 
