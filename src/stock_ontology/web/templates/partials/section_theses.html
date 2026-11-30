@@ -19,6 +19,7 @@
           <td><a href="/theme/{{ row.theme_id }}">{{ row.theme_name }}</a></td>
           <td>
             <span class="badge badge-{{ status_badge[row.status] }}">{{ t('thesis.status_' ~ row.status) }}</span>
+            <span class="badge badge-{{ row.sentiment }}" data-thesis-sentiment="{{ row.sentiment }}">{{ t('thesis.sentiment_' ~ row.sentiment) }}</span>
             {% if row.reason %}<div class="entry-meta">{{ row.reason }}</div>{% endif %}
             {% for polarity in row.new_evidence %}<div><span class="badge badge-warn">{{ t('thesis.new_' ~ polarity) }}</span></div>{% endfor %}
           </td>

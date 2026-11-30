@@ -696,9 +696,9 @@ def _write(ws: Workspace, kind: str, **params: Any) -> dict[str, Any]:
 
 
 def _seed_thesis(ws: Workspace) -> str:
-    """An Open thesis for NVIDIA on the base theme; returns its ID."""
+    """An Undecided thesis for NVIDIA on the base theme; returns its ID."""
     return str(_write(ws, "claim.thesis.add", theme_id=ws.node_id(THEME), company_ids=[ws.node_id("NVIDIA")],
-                      statement="T")["thesis_ids"][0])
+                      statement="T", sentiment="positive")["thesis_ids"][0])
 
 
 def _seed_catalyst(ws: Workspace, **changes: str) -> str:
@@ -871,6 +871,7 @@ GOOD_CASES: list[Case] = [
         "one-per-company",
         _claim("claim.thesis.add", lambda ws: {
             "theme_id": ws.node_id(THEME), "company_ids": [ws.node_id("NVIDIA"), ws.node_id("TSMC")], "statement": "T",
+            "sentiment": "positive",
         }),
         check=_claims_are(theses=[NVIDIA_T, ("TSMC", "T", "open", "")]),
     ),
@@ -1050,6 +1051,7 @@ BAD_CASES: list[Case] = [
         "theme-is-a-company",
         _claim("claim.thesis.add", lambda ws: {
             "theme_id": ws.node_id("NVIDIA"), "company_ids": [ws.node_id("NVIDIA")], "statement": "T",
+            "sentiment": "positive",
         }),
         fails_with="invalid",
         because="No theme with id",
@@ -1074,7 +1076,7 @@ BAD_CASES: list[Case] = [
         "already-open",
         _claim("claim.thesis.reopen", lambda ws: {"thesis_id": _seed_thesis(ws), "reason": "R"}),
         fails_with="invalid",
-        because="already Open",
+        because="already Undecided",
     ),
     Case(
         "claim.thesis.remove",

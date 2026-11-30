@@ -208,6 +208,7 @@ class _Desk:
     def thesis(self, company: str, statement: str) -> str:
         (thesis_id,) = self.claim("claim.thesis.add", {
             "theme_id": self.node_id(THEME), "company_ids": [self.node_id(company)], "statement": statement,
+            "sentiment": "positive",
         })["thesis_ids"]
         return thesis_id
 

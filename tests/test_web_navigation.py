@@ -135,8 +135,8 @@ def client(tmp_path: Path) -> TestClient:
     seed_web_db(db_path)
     with OntologyDB(db_path, embedding_dim=DIM) as db:
         db.conn.execute(
-            "INSERT INTO claim_theses (id, theme_id, company_id, statement, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO claim_theses (id, theme_id, company_id, statement, sentiment, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, 'positive', ?, ?)",
             ("ths_seed", "thm_power", "ent_nvda", "The rollout benefits liquid cooling suppliers.", "2026-11-26",
              "2026-11-26"),
         )

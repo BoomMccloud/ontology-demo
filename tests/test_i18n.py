@@ -306,7 +306,8 @@ def test_every_vocab_member_has_an_enum_key_in_every_locale() -> None:
 
 # The contract's fixed words (data model, Part 2), as English shows them.
 _FIXED_WORDS = {
-    "thesis.status_open": "Open", "thesis.status_accept": "Accept", "thesis.status_reject": "Reject",
+    "thesis.status_open": "Undecided", "thesis.sentiment_positive": "Positive",
+    "thesis.sentiment_negative": "Negative", "thesis.status_accept": "Accept", "thesis.status_reject": "Reject",
     "thesis.polarity_support": "Supports", "thesis.polarity_detract": "Detracts",
     "thesis.occurred_open": "Waiting", "thesis.occurred_occurred": "Occurred",
     "thesis.occurred_did_not_occur": "Did not occur",
@@ -356,8 +357,9 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
                            embedding=[1.0] + [0.0] * (WEB_DIM - 1))
             db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="ABOUT",
                                 facets={"basis": "extracted"}))
-        theses = {status: db.claims.add_theses("thm_power", ["ent_nvda"], f"Cooling wins: {status}.", past)[0]
-                  for status in ("open", "accept", "reject")}
+        theses = {status: db.claims.add_theses(
+            "thm_power", ["ent_nvda"], f"Cooling wins: {status}.", sentiment, past)[0]
+            for status, sentiment in (("open", "positive"), ("accept", "positive"), ("reject", "negative"))}
 
         def catalyst(thesis: str, by: str = "2020-01-01", polarity: str = "support") -> str:
             return db.claims.add_catalyst(theses[thesis], event="Qualification", by_date=by, polarity=polarity,
@@ -395,16 +397,17 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
         for key in (*_FIXED_WORDS, "thesis.past_settle_by", "thesis.match", "thesis.grade", "thesis.grade_again",
                     "thesis.link", "thesis.confirm", "thesis.unlink", "thesis.add_catalyst", "thesis.remove_catalyst",
                     "thesis.settle"):
-            if key not in ("thesis.new_supports", "thesis.new_contradicts"):
+            if key not in ("thesis.new_supports", "thesis.new_contradicts", "thesis.sentiment_negative"):
                 assert translate(key, lang=lang) in thesis_page, (lang, key)
         settled = pages[f"/thesis/{theses['accept']}"]
         for key in ("thesis.new_supports", "thesis.new_contradicts", "thesis.reopen"):
             assert translate(key, lang=lang) in settled, (lang, key)
+        assert 'data-thesis-sentiment="negative"' in pages[f"/thesis/{theses['reject']}"]
         # The theme and company pages show each catalyst with its verdicts and labels too.
         for url in ("/theme/thm_power", "/entity/ent_nvda"):
             for key in ("thesis.polarity_detract", "thesis.occurred_did_not_occur", "thesis.followed_did_not_follow",
                         "thesis.past_due", "thesis.past_settle_by", "thesis.by_hand", "thesis.new_supports",
-                        "thesis.status_reject"):
+                        "thesis.status_reject", "thesis.sentiment_positive", "thesis.sentiment_negative"):
                 assert translate(key, lang=lang) in pages[url], (lang, url, key)
 
 

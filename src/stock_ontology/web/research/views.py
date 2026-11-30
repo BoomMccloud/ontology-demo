@@ -435,6 +435,7 @@ class ThesisLinkRow:
     statement: str
     company_id: str
     company: EntityHeader
+    sentiment: str
     status: str
     reason: str
     new_evidence: tuple[str, ...]
@@ -451,6 +452,7 @@ class ThesisHeader:
     theme_name: str
     company_id: str
     company: EntityHeader
+    sentiment: str
     status: str
     reason: str
     new_evidence: tuple[str, ...]
@@ -462,6 +464,7 @@ class CompanyThesisRow:
 
     thesis_id: str
     statement: str
+    sentiment: str
     status: str
     reason: str
     theme_id: str
@@ -808,7 +811,8 @@ def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
     return [
         ThesisLinkRow(
             id=str(t["id"]), statement=str(t["statement"]), company_id=str(t["company_id"]),
-            company=companies[str(t["company_id"])], status=str(t["status"]), reason=str(t["reason"]),
+            company=companies[str(t["company_id"])], sentiment=str(t["sentiment"]), status=str(t["status"]),
+            reason=str(t["reason"]),
             new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes)),
         )
         for t in theses
@@ -823,6 +827,7 @@ def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisR
         CompanyThesisRow(
             thesis_id=str(t["id"]),
             statement=str(t["statement"]),
+            sentiment=str(t["sentiment"]),
             status=str(t["status"]),
             reason=str(t["reason"]),
             theme_id=str(t["theme_id"]),
@@ -884,7 +889,8 @@ def build_thesis_context(
         "thesis": ThesisHeader(
             id=str(thesis["id"]), statement=str(thesis["statement"]),
             theme_id=str(thesis["theme_id"]), theme_name=theme_name,
-            company_id=company_id, company=company, status=str(thesis["status"]), reason=str(thesis["reason"]),
+            company_id=company_id, company=company, sentiment=str(thesis["sentiment"]),
+            status=str(thesis["status"]), reason=str(thesis["reason"]),
             new_evidence=_new_evidence(thesis),
         ),
         "catalysts": [

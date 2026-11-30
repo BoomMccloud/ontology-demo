@@ -94,7 +94,7 @@ class ClaimStore:
         ))
 
     def open_theses(self, company_ids: Iterable[str]) -> list[dict[str, Any]]:
-        """Every Open thesis naming one of these companies, oldest first."""
+        """Every Undecided thesis naming one of these companies, oldest first."""
         ids = sorted(set(company_ids))
         marks = ", ".join("?" for _ in ids)
         return self._whole(self._select(
@@ -167,16 +167,18 @@ class ClaimStore:
 
     # --- writes (worker claim and suggestion jobs only); `now` is the worker clock's timestamp
 
-    def add_theses(self, theme_id: str, company_ids: Iterable[str], statement: str, now: str) -> list[str]:
-        """One Open thesis per company with the same wording, all in one transaction; IDs in order."""
+    def add_theses(
+        self, theme_id: str, company_ids: Iterable[str], statement: str, sentiment: str, now: str
+    ) -> list[str]:
+        """One open thesis per company with the same wording, all in one transaction; IDs in order."""
         ids: list[str] = []
         with self._transaction():
             for company_id in company_ids:
                 thesis_id = _new_id("ths")
                 self._conn.execute(
-                    "INSERT INTO claim_theses (id, theme_id, company_id, statement, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (thesis_id, theme_id, company_id, statement, now, now),
+                    "INSERT INTO claim_theses (id, theme_id, company_id, statement, sentiment, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (thesis_id, theme_id, company_id, statement, sentiment, now, now),
                 )
                 ids.append(thesis_id)
         return ids

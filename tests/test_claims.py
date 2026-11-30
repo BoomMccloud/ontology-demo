@@ -126,7 +126,7 @@ def _catalyst_params(thesis_id: str, values: tuple[str, ...]) -> dict[str, str]:
 
 def _add_thesis(settings: Settings, llm: FakeWebLLM, company: str = WATCHED, statement: str = BULL) -> str:
     return str(_apply(settings, llm, "claim.thesis.add", {
-        "theme_id": THEME, "company_ids": [company], "statement": statement})["thesis_ids"][0])
+        "theme_id": THEME, "company_ids": [company], "statement": statement, "sentiment": "positive"})["thesis_ids"][0])
 
 
 def test_analyst_records_per_company_theses_with_catalysts_and_teammates_see_them_everywhere(
@@ -137,7 +137,7 @@ def test_analyst_records_per_company_theses_with_catalysts_and_teammates_see_the
 
     # The same wording applied to two companies makes two theses, one per company.
     nvda_bull, tsmc_bull = _apply(settings, llm, "claim.thesis.add", {
-        "theme_id": THEME, "company_ids": [WATCHED, HELD], "statement": BULL,
+        "theme_id": THEME, "company_ids": [WATCHED, HELD], "statement": BULL, "sentiment": "positive",
     })["thesis_ids"]
     assert nvda_bull != tsmc_bull
     # A company can hold a second thesis under the same theme.
@@ -210,8 +210,8 @@ def test_analyst_records_per_company_theses_with_catalysts_and_teammates_see_the
         ("claim.catalyst.add", {**_catalyst_params(nvda_bear, SUPPORT), "by_date": "end of Q2"}),
         ("claim.catalyst.edit", {"catalyst_id": support_id, "by_date": "2027-04-30"}),
         ("claim.prediction.add", _catalyst_params(nvda_bear, SUPPORT)),
-        ("claim.thesis.add", {"theme_id": THEME, "company_ids": [], "statement": BULL}),
-        ("claim.thesis.add", {"theme_id": THEME, "company_ids": [HELD, THEME], "statement": BEAR}),
+        ("claim.thesis.add", {"theme_id": THEME, "company_ids": [], "statement": BULL, "sentiment": "positive"}),
+        ("claim.thesis.add", {"theme_id": THEME, "company_ids": [HELD, THEME], "statement": BEAR, "sentiment": "negative"}),
         ("claim.thesis.settle", {"thesis_id": nvda_bear, "status": "reject", "reason": ""}),
         ("claim.thesis.edit", {"thesis_id": nvda_bear, "status": "reject", "reason": "R"}),
         ("claim.membership.add", {"thesis_id": nvda_bull, "company_id": HELD, "status": "in",
@@ -264,7 +264,7 @@ def test_merging_companies_or_themes_moves_their_theses_and_catalysts_to_the_sur
     loser_thesis = _add_thesis(settings, llm)
     survivor_thesis = _add_thesis(settings, llm, "ent_nvda_corp")
     (dup_theme_thesis,) = _apply(settings, llm, "claim.thesis.add", {
-        "theme_id": "thm_power_dup", "company_ids": [HELD], "statement": BEAR,
+        "theme_id": "thm_power_dup", "company_ids": [HELD], "statement": BEAR, "sentiment": "negative",
     })["thesis_ids"]
     catalyst_id = _apply(settings, llm, "claim.catalyst.add", _catalyst_params(loser_thesis, SUPPORT))["catalyst_id"]
 
@@ -443,7 +443,7 @@ def _assert_new_claim_shape(settings: Settings) -> None:
     with OntologyDB(settings.db_path, embedding_dim=DIM) as db:
         tables = {str(r[0]) for r in db.conn.execute("SELECT name FROM sqlite_master WHERE name LIKE 'claim_%'")}
         assert tables == {"claim_theses", "claim_catalysts", "claim_evidence"}, "the old tables are gone"
-        assert {"company_id", "status", "reason"} <= _columns(db.conn, "claim_theses")
+        assert {"company_id", "sentiment", "status", "reason"} <= _columns(db.conn, "claim_theses")
         assert {"thesis_id", "outcome", "polarity", "settle_by"} <= _columns(db.conn, "claim_catalysts")
     thesis_id = _add_thesis(settings, FakeWebLLM())
     assert set(_claim_view(settings)) == {thesis_id}
@@ -451,6 +451,48 @@ def _assert_new_claim_shape(settings: Settings) -> None:
 
 def test_opening_a_phase_1_database_with_empty_claim_tables_gives_the_new_shape(tmp_path: Path) -> None:
     _assert_new_claim_shape(_phase_1_database(tmp_path / "empty", with_rows=False))
+
+
+def test_opening_a_database_from_before_thesis_sentiment_gives_the_new_shape_or_refuses(tmp_path: Path) -> None:
+    for name, with_row in (("empty", False), ("full", True)):
+        settings, llm = _setup(tmp_path / name)
+        thesis_id = _add_thesis(settings, llm) if with_row else None
+        conn = sqlite3.connect(settings.db_path)
+        try:
+            conn.execute("ALTER TABLE claim_theses DROP COLUMN sentiment")
+            conn.commit()
+        finally:
+            conn.close()
+        if not with_row:
+            _assert_new_claim_shape(settings)
+            continue
+        with pytest.raises(LegacyClaimRowsError, match="claim_theses"):
+            OntologyDB(settings.db_path, embedding_dim=DIM)
+        conn = sqlite3.connect(settings.db_path)
+        try:
+            assert conn.execute("SELECT id FROM claim_theses").fetchall() == [(thesis_id,)]
+        finally:
+            conn.close()
+
+
+def test_a_thesis_shows_what_the_pm_said_it_means_for_its_company_and_nothing_changes_it(tmp_path: Path) -> None:
+    settings, llm = _setup(tmp_path)
+    (bear,) = _apply(settings, llm, "claim.thesis.add", {
+        "theme_id": THEME, "company_ids": [WATCHED], "statement": BEAR, "sentiment": "negative"})["thesis_ids"]
+    _apply(settings, llm, "claim.thesis.settle", {"thesis_id": bear, "status": "accept", "reason": "Units fell."})
+    _apply(settings, llm, "claim.thesis.reopen", {"thesis_id": bear, "reason": "New data."})
+    _apply(settings, llm, "claim.thesis.reword", {"thesis_id": bear, "statement": f"{BEAR} Still."})
+    with OntologyDB(settings.db_path, embedding_dim=DIM, read_only=True) as db:
+        assert db.claims.get_thesis(bear)["sentiment"] == "negative"
+    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
+    for url in (f"/thesis/{bear}", f"/theme/{THEME}", f"/entity/{WATCHED}"):
+        page = client.get(url).text
+        assert 'data-thesis-sentiment="negative"' in page, url
+        assert "Undecided" in page, url
+    form = client.get(f"/theme/{THEME}").text.split('data-claim-kind="claim.thesis.add"')[1].split("</form>")[0]
+    assert '<select name="sentiment" required>' in form
+    assert [v for v in ("positive", "negative", "neutral") if f'value="{v}"' in form] == ["positive", "negative"]
+    assert '<option value="" ' in form, "the PM chooses; nothing is chosen for them"
 
 
 def test_opening_a_one_event_database_without_links_gives_the_new_shape_or_refuses(tmp_path: Path) -> None:

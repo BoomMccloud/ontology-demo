@@ -30,7 +30,8 @@ Pure definitions. Nothing here opens a connection.
   deleted; `merge_node_into` repoints them to the survivor and drops self-loops). It then adds columns that shipped
   later, listed in `_ADDED_COLUMNS`. It also creates the claim tables, which
   sit outside the ontology: `claim_theses` (a thesis statement for one company
-  node under one theme node, with its `status` `open`, `accept` or `reject` and a
+  node under one theme node, with the `sentiment` the PM gave it, `positive` or
+  `negative`, its `status` `open`, `accept` or `reject` and a
   `reason`, required by CHECK once settled; no uniqueness rule on theme and
   company), `claim_catalysts` (any number per thesis: the `event` to watch and its
   `by_date`, the `outcome` we predict and its `settle_by`, not before `by_date`,

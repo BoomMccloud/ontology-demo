@@ -694,7 +694,7 @@ def test_every_claim_form_sends_what_its_job_takes_and_readers_get_none(tmp_path
                            embedding=unit_vec(day))
             db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="ABOUT",
                                 facets={"basis": "extracted"}))
-        (thesis,) = db.claims.add_theses("thm_power", ["ent_nvda"], "S", past)
+        (thesis,) = db.claims.add_theses("thm_power", ["ent_nvda"], "S", "negative", past)
 
         def catalyst() -> str:
             return db.claims.add_catalyst(thesis, event="E", by_date="2020-01-31", polarity="support", outcome="O",

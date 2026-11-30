@@ -1586,7 +1586,7 @@ def _claim_db(path: Path) -> OntologyDB:
 
 
 def _thesis(db: OntologyDB, company_id: str = "ent_a", theme_id: str = "thm_dc", statement: str = "T") -> str:
-    (thesis,) = db.claims.add_theses(theme_id, [company_id], statement, NOW)
+    (thesis,) = db.claims.add_theses(theme_id, [company_id], statement, "positive", NOW)
     return thesis
 
 
@@ -1647,13 +1647,17 @@ def test_claim_tables_round_trip_on_a_fresh_and_an_upgraded_database(tmp_path: P
 
 def test_one_thesis_add_writes_every_company_or_none(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        ids = db.claims.add_theses("thm_dc", ["ent_a", "ent_a2"], "T", NOW)
+        ids = db.claims.add_theses("thm_dc", ["ent_a", "ent_a2"], "T", "negative", NOW)
         assert [db.claims.get_thesis(i)["company_id"] for i in ids] == ["ent_a", "ent_a2"]
+        assert {db.claims.get_thesis(i)["sentiment"] for i in ids} == {"negative"}
+        for bad in ("neutral", "", None):
+            with pytest.raises(sqlite3.IntegrityError):
+                db.claims.add_theses("thm_dc", ["ent_a"], "Bad", bad, NOW)
         # A second thesis for the same company under the same theme is allowed.
         _thesis(db)
         assert len(db.claims.company_theses("ent_a")) == 2
         with pytest.raises(sqlite3.IntegrityError):
-            db.claims.add_theses("thm_dc", ["ent_a", "ent_missing"], "Partial", NOW)
+            db.claims.add_theses("thm_dc", ["ent_a", "ent_missing"], "Partial", "positive", NOW)
         assert db.conn.execute("SELECT COUNT(*) FROM claim_theses WHERE statement = 'Partial'").fetchone()[0] == 0
 
 

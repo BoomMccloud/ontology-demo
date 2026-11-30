@@ -89,7 +89,7 @@ urgent due job under a lease (corrections and claim writes, then operator
 jobs, then note extraction), and runs it. A claim job checks the rules no table
 can, writes only the `claim_*` tables, and finishes in the same transaction:
 
-- `event.match` takes a Waiting catalyst on an Open thesis and an event that
+- `event.match` takes a Waiting catalyst on an Undecided thesis and an event that
   `ClaimStore.match_events` lists: news, earnings or a meeting that occurred,
   about the thesis's company, dated from the day the catalyst was added to its
   by date. `event.did_not_occur` needs the by date to have passed.
@@ -98,7 +98,7 @@ can, writes only the `claim_*` tables, and finishes in the same transaction:
   catalyst dated on or after its event. `evidence.confirm` needs the link to
   agree with its catalyst's grade, and `evidence.remove` needs it to be New.
   A settled thesis still takes these.
-- `prediction.grade` needs an Open thesis and an event that occurred. A Waiting
+- `prediction.grade` needs an Undecided thesis and an event that occurred. A Waiting
   prediction is graded with records or, with none linked, by hand. A graded one
   is answered again only while a New event is against it. Either takes in the
   catalyst's New evidence and moves no thesis.
@@ -108,7 +108,7 @@ can, writes only the `claim_*` tables, and finishes in the same transaction:
 Nothing else matches, grades or settles anything. A passed date is only shown.
 
 When a `process` job, the worker's scan or an `ingest` job first logs a note with
-a record that can be evidence on an Open thesis, the worker queues the note's one
+a record that can be evidence on an Undecided thesis, the worker queues the note's one
 `catalyst.suggest` job (`job_suggest_<doc_id>`) in the transaction that logs it
 (`IngestionPipeline.note_logged`), so a run that dies later still gets the note
 offered, and no later scan, `--force` or `process` offers it again. A note logged

@@ -102,8 +102,8 @@ these routes (`note_actions=True`). Corrections update the selected note's
 links in the shared graph. These writes use the local demo's
 shared account and require an access control layer before non-local hosting.
 
-The theme page adds theses: one statement for one or more companies, one
-thesis per company, Open. The thesis page rewords, settles, reopens or removes
+The theme page adds theses: one statement and one sentiment for one or more
+companies, one thesis per company, Undecided. The thesis page rewords, settles, reopens or removes
 it, adds a catalyst or removes a Waiting one, matches an event or marks a past due
 one Did not occur, grades a prediction with records or by hand, answers again when
 a New event is against a grade, and links, confirms and removes evidence. A form

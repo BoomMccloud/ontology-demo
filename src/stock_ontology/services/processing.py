@@ -122,6 +122,8 @@ def _recorded_status(job: Job, spooled: list[Submission]) -> dict[str, Any]:
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SETTLED = ("accept", "reject")
+# What a thesis means for its company. The PM sets it when adding the thesis; nothing else does.
+SENTIMENTS = ("positive", "negative")
 CATALYST_FIELDS = ("event", "by_date", "polarity", "outcome", "settle_by", "reason")
 GRADES = ("followed", "did_not_follow", "open")
 # The evidence polarity that agrees with a grade.
@@ -181,11 +183,12 @@ def check_claim(kind: str, params: dict[str, Any]) -> dict[str, Any]:
 
     if kind == "claim.thesis.add":
         if "status" in params or "reason" in params:
-            raise _invalid("A new thesis starts Open; settle it from its page.")
+            raise _invalid("A new thesis starts Undecided; settle it from its page.")
         company_ids = _claim_ids(params, "company_ids")
         if not company_ids:
             raise _invalid("company_ids must list one or more companies.")
-        return {**ids("theme_id", "statement"), "company_ids": company_ids}
+        return {**ids("theme_id", "statement"), "company_ids": company_ids,
+                "sentiment": _claim_choice(params, "sentiment", SENTIMENTS)}
     if kind == "claim.thesis.reword":
         return ids("thesis_id", "statement")
     if kind == "claim.thesis.settle":

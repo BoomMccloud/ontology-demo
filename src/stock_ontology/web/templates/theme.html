@@ -74,6 +74,7 @@
           <td><a href="/thesis/{{ thesis.id }}"><strong>{{ thesis.statement }}</strong></a></td>
           <td>
             <span class="badge badge-{{ status_badge[thesis.status] }}">{{ t('thesis.status_' ~ thesis.status) }}</span>
+            <span class="badge badge-{{ thesis.sentiment }}" data-thesis-sentiment="{{ thesis.sentiment }}">{{ t('thesis.sentiment_' ~ thesis.sentiment) }}</span>
             {% if thesis.reason %}<div class="entry-meta">{{ thesis.reason }}</div>{% endif %}
             {% for polarity in thesis.new_evidence %}<div><span class="badge badge-warn">{{ t('thesis.new_' ~ polarity) }}</span></div>{% endfor %}
           </td>
@@ -117,6 +118,14 @@
           </select>
         </label>
         <p class="entry-meta u-m-0">{{ t('thesis.companies_hint') }}</p>
+        <label>{{ t('thesis.sentiment') }}
+          <select name="sentiment" required>
+            <option value="" disabled selected></option>
+            {% for value in ('positive', 'negative') %}
+              <option value="{{ value }}">{{ t('thesis.sentiment_' ~ value) }}</option>
+            {% endfor %}
+          </select>
+        </label>
         <button type="submit" class="retro-btn">{{ t('thesis.add') }}</button>
       </form>
     </details>

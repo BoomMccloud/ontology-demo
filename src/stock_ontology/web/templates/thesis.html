@@ -112,6 +112,7 @@
   <h1 class="u-m-0 u-fs-1p55rem">{{ thesis.statement }}</h1>
   <p class="u-mt-10px">
     <span class="badge badge-{{ status_badge[thesis.status] }}">{{ t('thesis.status_' ~ thesis.status) }}</span>
+    <span class="badge badge-{{ thesis.sentiment }}" data-thesis-sentiment="{{ thesis.sentiment }}">{{ t('thesis.sentiment_' ~ thesis.sentiment) }}</span>
     {% for polarity in thesis.new_evidence %}<span class="badge badge-warn">{{ t('thesis.new_' ~ polarity) }}</span> {% endfor %}
     {% if thesis.reason %}{{ thesis.reason }}{% endif %}
   </p>

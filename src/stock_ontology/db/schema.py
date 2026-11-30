@@ -150,6 +150,7 @@ def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
                 theme_id TEXT NOT NULL REFERENCES nodes(id),
                 company_id TEXT NOT NULL REFERENCES nodes(id),
                 statement TEXT NOT NULL,
+                sentiment TEXT NOT NULL CHECK(sentiment IN ('positive', 'negative')),
                 status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'accept', 'reject')),
                 reason TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
@@ -221,8 +222,8 @@ _OLD_CLAIM_COLUMNS = (
     ("claim_predictions", "thesis_id"), ("claim_drivers", "prediction_id"), ("claim_links", "event_id"),
     ("claim_history", "thesis_id"),
 )
-# A column an old shape's table lacks: Phase 1's theses, and the one-event catalysts (catalyst-demo).
-_NEW_CLAIM_COLUMNS = (("claim_theses", "company_id"), ("claim_catalysts", "settle_by"))
+# A column an old shape's table lacks: every thesis before `sentiment`, and the one-event catalysts (catalyst-demo).
+_NEW_CLAIM_COLUMNS = (("claim_theses", "sentiment"), ("claim_catalysts", "settle_by"))
 
 
 def _drop_empty_old_claims(conn: sqlite3.Connection) -> None:

@@ -233,7 +233,7 @@ def plan_rollout(
 def _offer(
     db: OntologyDB, node_ids: list[str],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[tuple[str, str | None, str]]]:
-    """What a note's records can be evidence on: the Open theses of their companies, each with its
+    """What a note's records can be evidence on: the Undecided theses of their companies, each with its
     catalysts whose event occurred and the records each target can take; the records; and every
     (thesis ID, catalyst ID or None, node ID) link that could be suggested."""
     ids = set(node_ids)
@@ -562,7 +562,7 @@ class Worker:
 
     def _queue_suggestions(self, db: OntologyDB, file: str, doc_id: str, revision: str) -> None:
         """Queue a newly logged note's evidence-suggestion job when one of its records can be evidence on
-        an Open thesis. It commits with the note, so a job that dies later still gets the note offered, and
+        an Undecided thesis. It commits with the note, so a job that dies later still gets the note offered, and
         a logged note is never offered again. A separate job, so its failure never fails this one."""
         node_ids = db.claims.note_record_ids(doc_id)
         if not _offer(db, node_ids)[0]:
@@ -628,7 +628,7 @@ class Worker:
             db.jobs.finish(job.job_id, job.claim_id or "", result, self.clock())
 
     def _run_suggest(self, db: OntologyDB, job: Job) -> None:
-        """Ask the LLM which of a note's records are evidence on the Open theses of the companies they
+        """Ask the LLM which of a note's records are evidence on the Undecided theses of the companies they
         are about, and store each answer as a suggestion. Nothing is matched, graded or settled here."""
         node_ids = list(job.payload["node_ids"])
         if not db.get_nodes(node_ids):
@@ -684,7 +684,7 @@ class Worker:
         return thesis, self._catalyst(thesis, catalyst_id)
 
     def _open_catalyst(self, db: OntologyDB, catalyst_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
-        """A catalyst whose thesis is Open: only those take an answer."""
+        """A catalyst whose thesis is Undecided: only those take an answer."""
         thesis, catalyst = self._of_catalyst(db, catalyst_id)
         if thesis["status"] != "open":
             raise ServiceError("invalid", "The thesis is settled; reopen it to answer about its catalysts.")
@@ -764,7 +764,8 @@ class Worker:
             self._require_node(db, params["theme_id"], "theme")
             for company_id in params["company_ids"]:
                 self._require_node(db, company_id, "entity", "company")
-            return {"thesis_ids": claims.add_theses(params["theme_id"], params["company_ids"], params["statement"], now)}
+            return {"thesis_ids": claims.add_theses(
+                params["theme_id"], params["company_ids"], params["statement"], params["sentiment"], now)}
         if kind in ("claim.thesis.reword", "claim.thesis.settle", "claim.thesis.reopen", "claim.thesis.remove"):
             thesis = self._thesis(db, params["thesis_id"])
             if kind == "claim.thesis.reword":
@@ -778,7 +779,7 @@ class Worker:
                 claims.confirm_evidence(thesis["id"], None)
             else:
                 if thesis["status"] == "open":
-                    raise ServiceError("invalid", "The thesis is already Open.")
+                    raise ServiceError("invalid", "The thesis is already Undecided.")
                 claims.set_thesis_status(thesis["id"], "open", params["reason"], now)
             return {"thesis_id": thesis["id"]}
         if kind == "claim.catalyst.add":

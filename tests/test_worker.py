@@ -1197,7 +1197,7 @@ def test_claim_jobs_refuse_a_missing_theme_company_thesis_catalyst_or_link(tmp_p
         return str(status["error_code"])
 
     def thesis(**params: Any) -> dict[str, Any]:
-        return {"theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S", **params}
+        return {"theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S", "sentiment": "positive", **params}
 
     assert refused("claim.thesis.add", thesis(theme_id="thm_missing")) == "invalid"
     assert refused("claim.thesis.add", thesis(theme_id="ent_nvda")) == "invalid", "not a theme"
@@ -1226,9 +1226,11 @@ def test_claim_jobs_refuse_a_missing_theme_company_thesis_catalyst_or_link(tmp_p
 
 
 _SHAPES = [
-    ("claim.thesis.add", {"theme_id": "t", "company_ids": [], "statement": "S"}, "one or more companies"),
-    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a", "a"], "statement": "S"}, "twice"),
-    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a"], "statement": "S", "status": "accept"}, "starts Open"),
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a"], "statement": "S"}, "positive or negative"),
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a"], "statement": "S", "sentiment": "neutral"}, "positive or negative"),
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": [], "statement": "S", "sentiment": "positive"}, "one or more companies"),
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a", "a"], "statement": "S", "sentiment": "positive"}, "twice"),
+    ("claim.thesis.add", {"theme_id": "t", "company_ids": ["a"], "statement": "S", "status": "accept", "sentiment": "positive"}, "starts Undecided"),
     ("claim.thesis.reword", {"thesis_id": "t", "statement": " "}, "statement is required"),
     ("claim.thesis.settle", {"thesis_id": "t", "status": "accept", "reason": " "}, "reason is required"),
     ("claim.thesis.settle", {"thesis_id": "t", "status": "reject"}, "reason is required"),
@@ -1315,7 +1317,7 @@ class _Desk:
         assert self.rows() == before
 
     def add_thesis(self, company: str = "ent_nvda") -> str:
-        return str(self.claim("thesis.add", theme_id="thm_power", company_ids=[company], statement="S")["thesis_ids"][0])
+        return str(self.claim("thesis.add", theme_id="thm_power", company_ids=[company], statement="S", sentiment="positive")["thesis_ids"][0])
 
     def add_catalyst(self, thesis_id: str, **changes: str) -> str:
         return str(self.claim("catalyst.add", thesis_id=thesis_id, **{**_CATALYST, **changes})["catalyst_id"])
@@ -1582,7 +1584,7 @@ def _watched(tmp_path: Path, llm: Any, *, status: str = "open") -> tuple[Setting
         db.upsert_node(Node(id="thm", node_type="theme", name="Theme", summary="s", facets={"stage": "emerging"}))
         company = db.find_by_name_or_alias(COMPANY, node_type="entity")
         assert company is not None
-        (thesis,) = db.claims.add_theses("thm", [company.id], "S", clock().isoformat())
+        (thesis,) = db.claims.add_theses("thm", [company.id], "S", "positive", clock().isoformat())
         with db.transaction():
             db.claims.set_thesis_status(thesis, status, "R", clock().isoformat())
     llm.offers.clear()
@@ -1896,7 +1898,8 @@ def test_claim_routes_queue_jobs_only_with_actions_enabled(tmp_path: Path) -> No
 
     settings = _claim_settings(tmp_path)
     llm = FakeWebLLM()
-    body = {"kind": "claim.thesis.add", "params": {"theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S"}}
+    body = {"kind": "claim.thesis.add", "params": {"theme_id": "thm_power", "company_ids": ["ent_nvda"], "statement": "S",
+                                                   "sentiment": "positive"}}
     readonly = TestClient(create_app(settings, llm=llm, agent_model=llm.model))
     assert readonly.post("/api/claims", json=body).status_code == 503
     assert "data-claim-kind" not in readonly.get("/theme/thm_power").text

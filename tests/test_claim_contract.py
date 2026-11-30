@@ -8,7 +8,7 @@ in 2025 has passed on a page and one in 2999 has not.
 
 Interface these witnesses fix:
   - The only claim kinds, through `ProcessingService.submit_claim`:
-      `claim.thesis.add`     {theme_id, company_ids, statement}      result {"thesis_ids"}; always Open
+      `claim.thesis.add`     {theme_id, company_ids, statement, sentiment ("positive" | "negative")}  result {"thesis_ids"}; always Open
       `claim.thesis.reword`  {thesis_id, statement}
       `claim.thesis.settle`  {thesis_id, status ("accept" | "reject"), reason}
       `claim.thesis.reopen`  {thesis_id, reason}
@@ -30,7 +30,7 @@ Interface these witnesses fix:
     A refused write raises `ServiceError` at submission or fails its job, as `invalid` or `not_found`,
     and leaves every claim row as it was. Days are the worker clock's: a catalyst's `created_at` is its
     time, and a date has passed on the day after it.
-  - Tables `claim_theses` (main's columns), `claim_catalysts` (main's plus `settle_by`) and
+  - Tables `claim_theses` (main's columns plus `sentiment`), `claim_catalysts` (main's plus `settle_by`) and
     `claim_evidence(thesis_id, catalyst_id, node_id, polarity, basis)`, and no other `claim_*` table.
   - LLM: `suggest_evidence(*, theses, records, **context) -> EvidenceSuggestions`, in place of
     `suggest_catalyst_links`. `theses` lists every Open thesis of the companies the note's records are
@@ -349,7 +349,7 @@ class _Desk:
 
     def thesis(self, company: str = NVDA, statement: str = BULL) -> str:
         (thesis_id,) = self.claim("thesis.add", theme_id=self.node_id(THEME), company_ids=[self.node_id(company)],
-                                  statement=statement)["thesis_ids"]
+                                  statement=statement, sentiment="positive")["thesis_ids"]
         return str(thesis_id)
 
     def catalyst(self, thesis_id: str, outcome: str = "Data center revenue beats", **changes: str) -> str:
@@ -647,7 +647,7 @@ def test_only_dated_external_records_about_the_company_are_evidence(tmp_path: Pa
     tags = _evidence_tags(page, desk.node_id(DAY_BEFORE))
     assert len(tags) == 1 and 'data-polarity="contradicts"' in tags[0] and 'data-basis="suggested"' in tags[0]
     assert len(_evidence_tags(page, desk.node_id(FACT))) == 2
-    for word in ("Open", "Waiting", "Occurred", "Supports", "Contradicts", "New"):
+    for word in ("Undecided", "Positive", "Waiting", "Occurred", "Supports", "Contradicts", "New"):
         assert re.search(rf">[^<>]*\b{word}\b", page), word
 
 
@@ -880,7 +880,8 @@ def test_theses_and_catalysts_are_stored_as_the_contract_says(tmp_path: Path) ->
     desk = _Desk(tmp_path)
     assert {kind for kind in JOB_KINDS if kind.startswith("claim.")} == CLAIM_KINDS
     assert _claim_columns(desk.settings.db_path) == {
-        "claim_theses": {"id", "theme_id", "company_id", "statement", "status", "reason", "created_at", "updated_at"},
+        "claim_theses": {"id", "theme_id", "company_id", "statement", "sentiment", "status", "reason", "created_at",
+                         "updated_at"},
         "claim_catalysts": {"id", "thesis_id", "event", "by_date", "polarity", "reason", "outcome", "occurred",
                             "event_id", "followed", "settle_by", "created_at", "updated_at"},
         "claim_evidence": {"thesis_id", "catalyst_id", "node_id", "polarity", "basis"},
@@ -891,7 +892,7 @@ def test_theses_and_catalysts_are_stored_as_the_contract_says(tmp_path: Path) ->
     ref = None
     try:
         ref = desk.jobs.submit_claim("claim.thesis.add", {
-            "theme_id": desk.node_id(THEME), "company_ids": [desk.node_id(TSMC)], "statement": "CoWoS frees up.",
+            "theme_id": desk.node_id(THEME), "company_ids": [desk.node_id(TSMC)], "statement": "CoWoS frees up.", "sentiment": "positive",
             "status": "accept", "reason": "Why."})
     except ServiceError as exc:
         assert exc.code == "invalid", exc
