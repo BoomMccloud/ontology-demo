@@ -231,7 +231,7 @@ Needs review is one component. It loads suggestions from the states of the recor
 | Watched trigger event & deadline | `claim_catalysts.event`, `claim_catalysts.by_date` | Team |
 | Expected outcome, settle by & why it matters | `claim_catalysts.outcome`, `settle_by`, `reason` | Team |
 | Graded by hand, no record | Computed: no C6 link agrees with `followed` | |
-| House view ring | Computed: records with a C6 link to the company's theses, each counted once, by `sentiment` | |
+| House view ring | Computed: records with a C6 link to the company's theses that aren't rejected, each counted once, by `sentiment` | |
 | Evidence for and evidence against | Computed: C6 links on the thesis and its outcomes, counted by record. A link that supports a detracting outcome counts against | |
 | Predictions graded | Computed: count of `followed` that is not `open` | |
 | Evidence over time on the market consensus page | `SUPPORTS` and `CONTRADICTS` edges to the active `view:consensus` | Synthesis |
