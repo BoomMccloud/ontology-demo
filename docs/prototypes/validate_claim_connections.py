@@ -2,7 +2,7 @@
 
 Throwaway database, no LLM, no project data touched. Run:
     uv run python docs/prototypes/validate_claim_connections.py
-Nothing here is product code. `settle_by` and `claim_evidence` are the planned parts the schema doesn't have yet.
+Nothing here is product code.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from stock_ontology.registry import load_registry
 ROOT = Path(__file__).resolve().parents[2]
 TODAY = "2027-02-01"
 SUGGEST = True  # stands in for the similarity check, which isn't built
-LABEL = {"candidate": "Open", "in": "Accept", "out": "Reject"}  # today's stored values and their new names
+LABEL = {"open": "Open", "accept": "Accept", "reject": "Reject"}
 EVIDENCE = """(json_extract(n.facets_json,'$.status')='occurred' AND n.node_type='event'
     OR json_extract(n.facets_json,'$.view_type') IN ('analyst_report','channel_check','rumor'))"""
 
@@ -76,7 +76,7 @@ def is_event(db, n):
 
 def questions(db):
     qs = []
-    for c in rows(db, """SELECT c.*, t.company_id FROM claim_catalysts c JOIN claim_theses t ON t.id=c.thesis_id WHERE t.status='candidate'"""):
+    for c in rows(db, """SELECT c.*, t.company_id FROM claim_catalysts c JOIN claim_theses t ON t.id=c.thesis_id WHERE t.status='open'"""):
         past = c["by_date"] < TODAY
         if c["occurred"] == "open":
             ev = eligible(db, c)
@@ -124,11 +124,6 @@ def node(db, i, t, name, created=None, **f):
 
 def open_db(path):
     db = OntologyDB(path, embedding_dim=8, read_only=False, registry=load_registry(ROOT / "ontology_registry.json"))
-    db.conn.execute("ALTER TABLE claim_catalysts ADD COLUMN settle_by TEXT NOT NULL DEFAULT '2026-12-31'")
-    db.conn.execute("""CREATE TABLE claim_evidence (thesis_id TEXT NOT NULL REFERENCES claim_theses(id) ON DELETE CASCADE,
-        catalyst_id TEXT REFERENCES claim_catalysts(id) ON DELETE CASCADE, node_id TEXT NOT NULL REFERENCES nodes(id),
-        polarity TEXT NOT NULL CHECK(polarity IN ('supports','contradicts')),
-        basis TEXT NOT NULL CHECK(basis IN ('suggested','confirmed')))""")
     for c in ("Apple", "Groq", "Samsung", "Verizon"):
         node(db, c.lower(), "entity", c, entity_type="company", sector="Technology")
     for t in ("Edge AI", "SRAM latency"):
@@ -147,13 +142,13 @@ def note_view(db, i, name, about, as_of=None, kind="channel_check"):
     db.upsert_edge(Edge(id="e_" + i, from_id=i, to_id=about, relation="ABOUT", facets={"basis": "extracted"}))
 
 
-def thesis(db, i, co, text, theme="edge", status="candidate"):
-    db.conn.execute("INSERT INTO claim_theses VALUES(?,?,?,?,?,'',?,?)", (i, theme, co, text, status, "2026-09-01", "2026-09-01"))
+def thesis(db, i, co, text, theme="edge", status="open"):
+    db.conn.execute("INSERT INTO claim_theses VALUES(?,?,?,?,?,?,?,?)", (i, theme, co, text, status, "" if status == "open" else "why", "2026-09-01", "2026-09-01"))
 
 
 def cat(db, i, t, event_text, by, pol, outcome, occ="open", ev=None, fol="open", added="2026-09-01", settle_by="2026-12-31", upd="2026-09-02"):
     db.conn.execute("INSERT INTO claim_catalysts VALUES(?,?,?,?,?,'why',?,?,?,?,?,?,?)",
-                    (i, t, event_text, by, pol, outcome, occ, ev, fol, added, upd, settle_by))
+                    (i, t, event_text, by, pol, outcome, max(by, settle_by), occ, ev, fol, added, upd))
 
 
 fails: list[str] = []
@@ -169,9 +164,9 @@ def check(name, ok, detail=""):
 def vocab():
     sql = (ROOT / "src/stock_ontology/db/schema.py").read_text()
     got = {k: set(re.findall(r"'(\w+)'", re.search(rf"{k} IN \(([^)]*)\)", sql)[1])) for k in ("occurred", "followed", "polarity")}
-    got["status"] = set(re.findall(r"'(\w+)'", re.search(r"status IN \(('candidate'[^)]*)\)", sql)[1]))
+    got["status"] = set(re.findall(r"'(\w+)'", re.search(r"status IN \(('open'[^)]*)\)", sql)[1]))
     want = {"occurred": {"open", "occurred", "did_not_occur"}, "followed": {"open", "followed", "did_not_follow"},
-            "polarity": {"support", "detract"}, "status": {"candidate", "in", "out"}}
+            "polarity": {"support", "detract"}, "status": {"open", "accept", "reject"}}
     check("1 table values equal schema values", got == want)
 
 
@@ -203,7 +198,7 @@ def states():
                 for k, pol in zip("xy", new, strict=False):
                     db.conn.execute("INSERT INTO claim_evidence VALUES('t',NULL,?,?,'suggested')", ("note_" + k, pol))
             load()
-            if st != "candidate" and questions(db):
+            if st != "open" and questions(db):
                 loud.append(questions(db)[0])
             about += [q for q in questions(db) if q[1] == "t"]
             for q in questions(db):
@@ -252,12 +247,12 @@ def story():
         new("q3", "contradicts")
         check("2b Q3 is shown as new evidence and asks nothing", fresh(db, "t") == {("q3", "contradicts")} and not questions(db))
         check("2b Q3 leaves the Q1 grade alone", verdict() == "followed")
-        settle(db, "t", "out")
+        settle(db, "t", "reject")
         check("2b a PM's Reject takes the evidence in", not fresh(db, "t"))
         new("n4", "supports")
         check("2b once settled, a Q4 recovery asks nothing", not questions(db))
         check("2b but the page can show it", fresh(db, "t") == {("n4", "supports")})
-        db.conn.execute("UPDATE claim_theses SET status='candidate'")
+        db.conn.execute("UPDATE claim_theses SET status='open'")
         check("2b reopening asks nothing about the thesis", not questions(db))
         new("weak", "contradicts", "c")
         check("2b a rumor never asks about the grade", not ask("Outcome again"))
@@ -367,7 +362,7 @@ def demo():
         db.conn.execute("UPDATE claim_catalysts SET event_id='ev_carrier_promo', occurred='occurred' WHERE id='cat_groq_gm'")
         none = rows(db, "SELECT c.*, t.company_id FROM claim_catalysts c JOIN claim_theses t ON t.id=c.thesis_id WHERE c.id='cat_groq_gm'")[0]
         db.conn.execute("DELETE FROM edges WHERE to_id='groq'")
-        db.conn.execute("UPDATE claim_catalysts SET settle_by='2027-01-31' WHERE id='cat_groq_gm'")
+        db.conn.execute("UPDATE claim_catalysts SET by_date=min(by_date,'2027-01-31'), settle_by='2027-01-31' WHERE id='cat_groq_gm'")
         q = next(x for x in questions(db) if x[:2] == ("Outcome", "cat_groq_gm"))
         check("5 with no record, only by hand or Leave waiting", basis(db, none) == [] and [k for k, _ in q[2]] == ["Came true, by hand", "Did not come true, by hand", "Leave waiting"])
 
@@ -532,6 +527,8 @@ for(const k of ['document','matchMedia','addEventListener','history','location',
 globalThis.document=new Proxy(any,{get:(t,k)=>k==='getElementById'?()=>({textContent:CONNECTIONS}):k==='querySelector'?()=>any:any[k]});
 """
     stub = f"const CONNECTIONS={json.dumps(table)};" + stub
+    # The questions are checked on the scripted scenario. The page itself loads signal-data.js.
+    stub += (ROOT / "docs/prototypes/signal-scenario.js").read_text()
     tail = """;fresh();const labs=q=>choices(q).map(x=>x.label);
 const start=D.queue.map(q=>[q.type,q.id,q.cats.length,labs(q)]);
 const el=c6=>canBack(thesisOf(c6),catOf(c6)).map(n=>n.id);

@@ -2,7 +2,21 @@
 
 A PM uses OntoLog for three jobs: settle what the news means for our predictions, add what they read or heard, and write down new ideas so they can be proved wrong. Every path ends in a graded prediction, an accepted or rejected thesis, a new thesis, or a clear answer.
 
-This journey follows [ontolog-signal.html](ontolog-signal.html), built on the node, event, view and edge types in [demo-data-model.md](demo-data-model.md). That file fixes the records, the choices and what each one stores. All data is simulated, including the figures attached to real company names. The date is fixed at 1 Feb 2027.
+This journey follows [ontolog-signal.html](ontolog-signal.html), built on the node, event, view and edge types in [demo-data-model.md](demo-data-model.md). That file fixes the records, the choices and what each one stores. All data is simulated, including the figures attached to real company names.
+
+The page reads a file, in one of two ways:
+
+| Open | Reads | Holds |
+| --- | --- | --- |
+| `ontolog-signal.html` | [signal-data.js](signal-data.js), written from the database by [signal_data.py](signal_data.py) | Every company, theme, event, view and consensus in `ontology.db`, with mock theses, catalysts and evidence that [signal_mock.py](signal_mock.py) adds to a copy through the worker |
+| `ontolog-signal.html?scenario` | [signal-scenario.js](signal-scenario.js), typed | The scripted demo below, fixed at 1 Feb 2027. The journeys name its records |
+
+Refresh the first with:
+
+    uv run python docs/prototypes/signal_mock.py
+    uv run python docs/prototypes/signal_data.py --db ontology-signal.db
+
+Neither writes to `ontology.db`. What a person does on the page stays in the browser until a reload.
 
 ## The user
 
@@ -197,7 +211,7 @@ On the left, each event is a heading with one line for each question it raises. 
 
 ## Demo script
 
-About twelve minutes. Choose **Reset the mock** first, in the left nav or at the bottom of Search.
+About twelve minutes. Open `ontolog-signal.html?scenario`, then choose **Reset the mock** first, in the left nav or at the bottom of Search.
 
 | Step | Do this | Say this | Waiting |
 | --- | --- | --- | --- |
@@ -233,10 +247,9 @@ About twelve minutes. Choose **Reset the mock** first, in the left nav or at the
 | Events, views, SUPPORTS and CONTRADICTS | Stored | Nothing |
 | Market consensus and pillars | Synthesized with a new version on every rebuild, but includes PM views | PM views left out, a before and after, and a rule for when reworded pillars count as a change |
 | Adding and processing notes | Works | The result page, including a wait for consensus after the records are stored |
-| Matching an event, grading, raising questions | Verdicts stay open | Theme Catalysts Phase 2 |
-| Evidence on a thesis or outcome | None | `claim_evidence` |
-| Settle by | None | One column on `claim_catalysts` |
-| Undecided, Accept, Reject | Stored as candidate, in, out | A rename |
+| Matching an event, grading, evidence, settle by | Stored, with worker jobs that check them | Nothing in storage |
+| Undecided, Accept, Reject | Stored as open, accept, reject. A thesis always starts open | The page still lets one start as Accept |
+| Positive or negative thesis | None | `claim_theses.sentiment` |
 | Rumors | Labeled, weighed by a person author's accuracy, can be supported or contradicted | Showing that on the rumor |
 | Hint under the event | None | One fixed line on the catalyst form |
 | Suggesting a match or a result | Embeddings and ABOUT edges stored | A similarity check |
@@ -254,13 +267,13 @@ About twelve minutes. Choose **Reset the mock** first, in the left nav or at the
 | Its supporting and contradicting sources | SUPPORTS and CONTRADICTS edges |
 | Before and after | SUPERSEDES edge to the earlier consensus. The statement that caused it isn't stored |
 | What backs or contradicts a rumor | SUPPORTS and CONTRADICTS edges to the rumor view |
-| House view ring | `sentiment` on the linked events and views, through `claim_evidence` (planned). Groq's values are stored pipeline output. The rest are mock values in the page |
+| House view ring | `sentiment` on the linked events and views, through `claim_evidence` |
 | Positive or negative thesis | `claim_theses.sentiment`, planned |
-| Counts in the House view grid | Computed from `claim_evidence` (planned) and `claim_catalysts` |
+| Counts in the House view grid | Computed from `claim_evidence` and `claim_catalysts` |
 | Evidence over time on the market consensus page | `SUPPORTS` and `CONTRADICTS` edges |
 | House view, status, reason | `claim_theses` |
 | What we watch for, dates, why it matters, outcome we predict, supports or detracts, verdicts, matched event | `claim_catalysts` |
-| Evidence on our theses and outcomes | `claim_evidence`, planned |
+| Evidence on our theses and outcomes | `claim_evidence` |
 | Graded by hand, New evidence for or against | Computed from `claim_evidence` |
 | Past due, Prediction, New evidence, Coming up, Past calls | Computed from the dates, verdicts, status and evidence above |
 | Event match, and which evidence is suggested | Written in advance. The similarity check isn't built |
@@ -270,6 +283,8 @@ About twelve minutes. Choose **Reset the mock** first, in the left nav or at the
 Not offered, because nothing stores them: No on an event match, a history of edits, and who predicted or graded.
 
 ## Limits of the demo
+
+These are about the scripted scenario. From the database, records with no stored date are listed beside the date line, there are no sample sources, and text you add is matched on company names only.
 
 - **Samples:** only the five sample sources show a full analysis. Other text is matched on company names and exact repeats.
 - **Groq:** its records and consensus are what the pipeline stored from three simulated notes, saved in [groq-run.json](groq-run.json). Extraction errors are kept as stored. Management statements came out as PM views, so our rule leaves them out of consensus evidence, and the supplier call is also a meeting event. The run's NVIDIA and theme records aren't shown. Everything else is made up.

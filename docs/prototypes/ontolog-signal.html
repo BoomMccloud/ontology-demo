@@ -135,8 +135,9 @@ main .views > div,main .views > div:last-child { background:#fff; border:1px sol
 #tbox { width:min(980px,94vw); max-height:88dvh; margin:auto; padding:0; border:0; border-radius:20px; background:#fff; color:var(--ink); overflow:hidden; } #tbox[open] { display:flex; } #tbox-in { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; } #tbox::backdrop { background:rgba(16,22,47,.5); } html:has(#tbox[open]) { overflow:hidden; } .tboxhead { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding:20px 26px 14px; background:#fff; border-bottom:1px solid var(--rule); } .tboxhead h2 { font-size:22px; line-height:1.25; } .tboxhead .btn { flex:none; }
 #tbox .expanded { margin:0; padding:18px 26px 26px; } #tbox > div > section { padding:0 26px 26px; } @media (max-width:599px) { #tbox { width:100%; max-width:none; height:100dvh; max-height:none; border-radius:0; padding-top:env(safe-area-inset-top); } .tboxhead { padding:14px 16px 12px; } #tbox .expanded { padding:16px 16px 24px; } #tbox > div > section { padding:0 16px calc(96px + env(safe-area-inset-bottom)); } }
 .donut { display:flex; align-items:center; gap:24px; width:100%; border:0; background:none; padding:6px 0; text-align:left; border-radius:12px; } .donut svg { flex:none; width:136px; height:136px; stroke-linecap:butt; } .donut circle { stroke-width:15; } .donut text { fill:var(--ink); stroke:none; text-anchor:middle; font:600 26px var(--ui); } .donut text.cap { fill:var(--ink-2); font:400 12px var(--ui); } .donut .s-positive { stroke:#0B8F6A; background:#0B8F6A; } .donut .s-negative { stroke:#E0483E; background:#E0483E; } .donut .s-mixed { stroke:#7A7F92; background:#7A7F92; } .donut .s-neutral { stroke:#B4B9C8; background:#B4B9C8; } .donut .s-unset { stroke:#DDE1EC; background:#DDE1EC; } .chip.s-positive { background:var(--support-bg); color:var(--support); } .chip.s-negative { background:var(--detract-bg); color:var(--detract); } main .views > div { display:flex; flex-direction:column; } .views .more { margin-top:auto; padding-top:14px; } .dlist { display:grid; gap:8px; } .dlist span { display:grid; grid-template-columns:12px minmax(0,1fr) auto; gap:10px; align-items:center; justify-content:start; } .dlist i { width:12px; height:12px; border-radius:3px; } .dlist b { font-weight:600; } .donut:hover .dlist { text-decoration:underline; text-underline-offset:3px; }
-table.grid th:nth-child(n+4),table.grid td:nth-child(n+4) { text-align:center; } table.grid td { vertical-align:middle; } .heat span { display:grid; place-items:center; min-width:64px; min-height:40px; border-radius:8px; font-weight:600; font-variant-numeric:tabular-nums; } table.grid .link { color:var(--ink); text-decoration:none; font-weight:600; } table.grid .link:hover { text-decoration:underline; }
-@media (max-width:599px) { table.grid tr { display:grid; grid-template-columns:repeat(6,1fr); gap:4px 8px; align-items:end; } table.grid td:first-child { grid-column:1/-1; text-align:left; } table.grid td:nth-child(n+2) { text-align:left; grid-column:span 2; } table.grid td:nth-child(2),table.grid td:nth-child(3) { grid-column:span 3; } .heat span { min-width:0; min-height:36px; } .donut { gap:16px; } .donut svg { width:112px; height:112px; } }
+table.grid th:nth-child(n+3),table.grid td:nth-child(n+3) { text-align:center; } table.grid.withsent th:nth-child(3),table.grid.withsent td:nth-child(3) { text-align:left; } table.grid td { vertical-align:middle; } .heat span { display:grid; place-items:center; min-width:64px; min-height:40px; border-radius:8px; font-weight:600; font-variant-numeric:tabular-nums; } table.grid .link { color:var(--ink); text-decoration:none; font-weight:600; } table.grid .link:hover { text-decoration:underline; }
+@media (max-width:599px) { table.grid tr { display:grid; grid-template-columns:repeat(6,1fr); gap:4px 8px; align-items:end; } table.grid td:first-child { grid-column:1/-1; text-align:left; } table.grid td:nth-child(n+2) { text-align:left; grid-column:span 2; } table.grid.withsent td:nth-child(2),table.grid.withsent td:nth-child(3) { grid-column:span 3; } table.grid:not(.withsent) td:nth-child(2) { grid-column:1/-1; } .heat span { min-width:0; min-height:36px; } .donut { gap:16px; } .donut svg { width:112px; height:112px; } }
+.bare { margin-top:10px; } .barerow { display:flex; gap:10px; align-items:center; width:100%; min-height:36px; border:0; background:none; padding:4px 8px; border-radius:8px; text-align:left; } .barerow:hover { background:var(--soft); } .barerow[aria-pressed=true] { background:var(--brand-soft); } .barerow .small { margin-left:auto; }
 </style>
 </head>
 <body>
@@ -197,27 +198,14 @@ table.grid th:nth-child(n+4),table.grid td:nth-child(n+4) { text-align:center; }
   }
 }
 </script>
+<script>document.write(`<script src="${new URLSearchParams(location.search).has("scenario") ? "signal-scenario.js" : "signal-data.js"}"><\/script>`);</script>
 <script>
-
-const TODAY = "1 Feb 2027";
-const THEMES = {
-  edge:{ name:"Edge AI", companies:["apple","samsung","tsmc"], view:"On-device AI combines 2nm silicon, more memory and private cloud execution. It creates upgrade demand without hyperscaler spending.", latest:"Apple Q1 iPhone units grew 11%" },
-  sram:{ name:"SRAM latency", companies:["groq","cerebras"], view:"On-chip SRAM gives a durable latency edge for inference. Benchmarks cover one model size, and packaging cost affects the economics.", latest:"Supplier sees Groq margin near 52%" }
-};
-const COS = {
-  apple:{ name:"Apple", sector:"Technology", cons:{ stance:"Bullish", text:"The market expects an upgrade cycle, with iPhone units up about 5% in FY27. Cheaper ways to get AI on older iPhones are the main risk.", pillars:["Device age at upgrade stays below 40 months","iPhone units grow more than 5% in FY27","AI use doesn't cut battery life enough to delay upgrades"], sup:["ev_q1_earnings","vw_retail_check","ev_battery_test","vw_ms_note"], con:["ev_eu_delay","ev_cirp_survey","vw_build_rumor"] } },
-  samsung:{ name:"Samsung", sector:"Technology" },
-  tsmc:{ name:"TSMC", sector:"Semiconductors", cons:{ stance:"Bullish", text:"Anchor 2nm and WMCM packaging partner for leading mobile AI chips.", pillars:["2nm and WMCM ramps stay on schedule","No second foundry wins top 2nm volume"], sup:["vw_tsmc_ramp"], con:[] } },
-  // Groq is stored pipeline output, generated from groq-run.json.
-  groq:{ name:"Groq", sector:"Semiconductors", cons:{"stance": "Neutral", "strength": "moderate", "conviction": "medium", "text": "Groq's technical leadership in low-latency inference for 70B models is validated by recent benchmarks and broker initiation, supporting a positive view on product-market fit. However, the investment thesis faces significant headwinds from unit economics: a packaging supplier channel check indicates rising interposer costs could compress gross margins to ~52%, directly contradicting the >60% Street expectation and the company's 65% long-term target. The evidence base remains narrow (single model size tested) and margin risks are materializing via supply chain pressures. We maintain a neutral stance, requiring confirmation that Groq can pass through packaging cost inflation or achieve scale efficiencies before upgrading.", "pillars": ["Gross margins remain above 55% despite rising interposer costs, refuting the bearish channel check of ~52% compression.", "LPU latency advantages extend beyond the single tested 70B model size to diverse architectures and scales, proving scalability.", "Advanced packaging cost inflation does not permanently erode the structural margin advantage over GPU competitors."], "sup": ["evt_lpu_latency_benchmark_re_f7bf8d", "vw_groq_leader_in_low_laten_f48fdc"], "con": ["evt_packaging_supplier_call__581d2f", "vw_groq_channel"]} },
-  cerebras:{ name:"Cerebras", sector:"Semiconductors", cons:{ stance:"Neutral", text:"Competes on wafer-scale inference throughput. Customer concentration is the main risk.", pillars:["Pilots convert to volume orders","No customer is more than half of revenue"], sup:["ev_cerebras_pilot"], con:[] } }
-};
-// Filler coverage, so the left nav is tested at a realistic size. No claims are made about these names.
-[["HBM memory","Semiconductors",["SK Hynix","Micron","Samsung"]],["Optical interconnect","Semiconductors",["Coherent","Lumentum","Innolight","Fabrinet"]],["Liquid cooling","Industrials",["Vertiv","Schneider Electric"]],["Data center power","Industrials",["GE Vernova","Siemens Energy","Eaton","Constellation"]],["Advanced packaging","Semiconductors",["ASE","Amkor","TSMC"]],["Custom silicon","Semiconductors",["Broadcom","Marvell","MediaTek","Alchip"]],["Cloud spending","Technology",["Microsoft","Amazon","Alphabet","Meta","Oracle"]],["Foundry","Semiconductors",["Intel","UMC","SMIC"]],["Humanoid robots","Industrials",["Tesla","Fanuc","Harmonic Drive"]],["Autonomous driving","Technology",["Mobileye","Horizon Robotics"]]].forEach(([name, sector, list]) => {
-  const id = v => v.toLowerCase().replace(/[^a-z]+/g, "-");
-  list.forEach(c => { COS[id(c)] ||= { name:c, sector }; });
-  THEMES[id(name)] = { name, companies:list.map(id), view:"No consensus built yet.", latest:"" };
-});
+// Every record comes from signal-data.js, written from the database by signal_data.py. ?scenario opens the scripted demo.
+const S = window.SIGNAL_DATA;
+if (!S) { document.getElementById("main").innerHTML = "<h1>No data</h1><p>Run uv run python docs/prototypes/signal_data.py, then reload.</p>"; throw new Error("No data file"); }
+const TODAY = S.today, THEMES = S.themes, COS = S.companies, SAMPLES = S.samples || {}, VERSIONS = { ...S.versions }, IDEA = S.idea;
+const isoOf = (d, add = 0) => { const x = new Date(Date.parse(d + " 12:00")); x.setDate(x.getDate() + add); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+const TODAY_ISO = isoOf(TODAY), TOMORROW_ISO = isoOf(TODAY, 1);
 // A company's sector is its stored `sector` facet. A sector page reads its companies' records and adds none.
 const SECTORS = {};
 Object.entries(COS).sort((x, y) => x[1].sector.localeCompare(y[1].sector) || x[1].name.localeCompare(y[1].name)).forEach(([k, c]) => (SECTORS[c.sector.toLowerCase().replace(/[^a-z]+/g, "-")] ||= { name:c.sector, companies:[] }).companies.push(k));
@@ -228,96 +216,31 @@ const MEAN = { Undecided:"We haven't accepted or rejected this thesis.", Accept:
 const POL = TABLE.words.evidence, SAYS = TABLE.words.polarity;
 const cat = (id, p, event, by, settle, outcome, why, occ = "open", evt = null, fol = "open") => ({ id, p, name:event, event, by, settle, outcome, why, occ, fol, evt, added:"1 Nov 2026" });
 // The records a note can produce. Events happen or are measured. Views are someone's claim.
-const RECS = { "event:news":"News","event:fact":"Fact","event:earnings":"Earnings","event:meeting":"Meeting","view:rumor":"Rumor","view:analyst_report":"Analyst report","view:channel_check":"Channel check","view:pm_view":"PM view" };
+const RECS = { "event:catalyst":"Expected event","event:news":"News","event:fact":"Fact","event:earnings":"Earnings","event:meeting":"Meeting","view:rumor":"Rumor","view:analyst_report":"Analyst report","view:channel_check":"Channel check","view:pm_view":"PM view" };
 const isEvent = rec => rec.startsWith("event:");
 // A fact is a data point, so it can be evidence but never an act.
-const isAct = rec => isEvent(rec) && rec !== "event:fact";
+const isAct = rec => isEvent(rec) && !["event:fact","event:catalyst"].includes(rec);
 const recChip = rec => chip(RECS[rec], rec === "view:rumor" ? "warn" : "");
-// Sentiment is a stored facet: good or bad for the record's subject. Groq's are what the pipeline stored. The rest are mock values.
+// Sentiment is a stored facet: good or bad for the record's subject.
 const SENT = { positive:"Positive", negative:"Negative", mixed:"Mixed", neutral:"Neutral" };
-const SENTIMENT = { ev_q1_earnings:"positive", vw_retail_check:"positive", ev_battery_test:"positive", ev_cirp_survey:"negative", vw_build_rumor:"negative", evt_broker_initiation_on_gro_d8a55a:"mixed", evt_lpu_latency_benchmark_re_f7bf8d:"positive", vw_groq_leader_in_low_laten_f48fdc:"positive", evt_packaging_supplier_call__581d2f:"negative", vw_groq_channel:"negative" };
 let D, R, toastTimer, quiet = 0;
 function fresh() {
   D = {
-    theses:[
-      { id:"bull", sentiment:"positive", co:"apple", theme:"edge", text:"Apple Intelligence will drive an iPhone upgrade cycle", status:"Undecided", reason:"", cats:[
-        cat("cat_gate","support","Apple limits new Siri AI features to iPhone 18 / A20 Pro","30 Nov 2026","31 Jan 2027","Replacement cycle shortens below 40 months","Feature gating forces the installed base onto new silicon","occurred","ev_siri_gate","followed"),
-        cat("cat_holiday","support","US carriers launch holiday family-plan iPhone offers","31 Dec 2026","31 Jan 2027","iPhone units beat +5% baseline","Subsidized multi-line promos pull upgrades into Q1","occurred","ev_carrier_promo"),
-        cat("cat_delay","detract","Apple confirms a Siri AI delay in the EU or China","31 Dec 2026","31 Mar 2027","International unit demand slips","Regional unavailability removes a key upgrade reason","occurred","ev_eu_delay"),
-        cat("cat_battery","detract","Apple issues a fix, throttle, or advisory on AI battery drain","31 Jan 2027","30 Apr 2027","Buyers delay upgrades or turn AI off","Thermal and battery issues kill daily utility"),
-        cat("cat_bull_ios","detract","Apple enables third-party default AI assistant in iOS","28 Feb 2027","31 Jul 2027","iPhone units stay at or below +5%","Standalone assistants work as well on older iPhones") ] },
-      { id:"bear", sentiment:"negative", co:"apple", theme:"edge", text:"Apple Intelligence will not shorten the replacement cycle", status:"Undecided", reason:"", cats:[
-        cat("cat_bear_ios","support","Apple enables third-party default AI assistant in iOS","28 Feb 2027","31 Jul 2027","Standalone AI apps substitute for OS upgrades","Equal third-party access removes OS lock-in") ] },
-      { id:"sam", sentiment:"positive", co:"samsung", theme:"edge", text:"Galaxy AI subscription monetization offsets smartphone plateau", status:"Undecided", reason:"", cats:[
-        cat("cat_samsung","detract","Samsung announces a paid tier for Galaxy AI","31 Mar 2027","30 Sep 2027","Upgrade demand softens across mid and high tiers","Paywalling core AI features lowers consumer pull") ] },
-      { id:"tsm", sentiment:"positive", co:"tsmc", theme:"edge", text:"On-device AI packaging ramps TSMC WMCM pricing power", status:"Undecided", reason:"", cats:[
-        cat("cat_tsmc","support","Second mobile customer books WMCM packaging at TSMC","30 Jun 2027","31 Dec 2027","Advanced mobile packaging ASP rises","Multi-customer demand tightens WMCM capacity") ] },
-      { id:"grq", sentiment:"positive", co:"groq", theme:"sram", text:"LPU inference margins justify fab expansion", status:"Undecided", reason:"", cats:[
-        cat("cat_groq_gm","detract","Groq guides gross margin below 60%","15 Feb 2027","31 May 2027","Long-term margin target is withdrawn","Packaging and HBM inflation breaks unit economics") ] }
-    ],
-    // claim_evidence: a record linked to a thesis, or to one of its catalysts. Suggested until an answer takes it in.
-    ev:[["bull","cat_gate","ev_q1_earnings","supports","confirmed"],["bull","cat_holiday","vw_retail_check","supports","suggested"],["bull","cat_holiday","ev_q1_earnings","supports","suggested"],["bull",null,"ev_cirp_survey","contradicts","suggested"],["bull",null,"ev_battery_test","supports","suggested"],["bull",null,"vw_build_rumor","contradicts","suggested"],["bear",null,"ev_cirp_survey","supports","suggested"],["grq",null,"vw_groq_channel","contradicts","suggested"]].map(([t, c, n, pol, basis]) => ({ t, c, n, pol, basis })),
-    // Stands in for the similarity check, which isn't built: events that may resolve a catalyst, and records that may be evidence.
-    sug:[{ c:"cat_bull_ios", n:"ev_ios203_default" },{ c:"cat_bear_ios", n:"ev_ios203_default" }],
+    // Copied, so answers never change what was loaded. Evidence is stored `suggested` until an answer takes it in.
+    theses:S.theses.map(t => ({ ...t, cats:t.cats.map(c => ({ ...c })) })),
+    ev:S.ev.map(([t, c, n, pol, basis]) => ({ t, c, n, pol, basis })),
+    sug:(S.sug || []).map(x => ({ ...x })),
     // Every question is worked out in sync().
     queue:[],
     // Events, views and market consensus change only when a source is processed.
-    facts:{}, cons:Object.fromEntries(Object.keys(COS).map(k => [k, [{ v:`${k}-1`, by:null }]])),
+    facts:{}, cons:Object.fromEntries(Object.keys(COS).map(k => [k, (S.cons?.[k] || [`${k}-1`]).map(v => ({ v, by:null }))])),
     latest:{}, extra:{}, uid:1,
-    sources:Object.fromEntries([
-      ["ev_siri_gate","iOS 20 beta release notes","event:news","20 Nov 2026","apple","Apple limits new Siri AI features to iPhone 18 and A20 Pro."],
-      ["ev_eu_delay","EU and China compliance filing","event:news","28 Nov 2026","apple","Apple delays Siri AI in the EU and Greater China, pending regulatory sign-off."],
-      ["ev_carrier_promo","Carrier holiday promo filings","event:news","12 Dec 2026","apple","US carriers launch holiday family-plan iPhone offers."],
-      ["vw_retail_check","Verizon and Best Buy retail check","view:channel_check","15 Dec 2026","apple","Multi-line family-plan iPhone upgrades rose 19%, led by buyers adding flagship devices for parents."],
-      ["ev_q1_earnings","Apple Q1 FY27 earnings","event:earnings","28 Jan 2027","apple","iPhone units grew 11%. Average device age at upgrade fell from 41 to 37 months."],
-      ["ev_ios203_default","iOS 20.3 release announcement","event:news","25 Jan 2027","apple","iOS 20.3 enables a third-party default AI assistant."],
-      ["ev_cirp_survey","CIRP retention survey","event:fact","25 Jan 2027","apple","68% of iOS users open ChatGPT or Gemini daily, against 21% using built-in Siri AI."],
-      ["ev_battery_test","TechInsights A20 Pro battery lab test","event:fact","29 Jan 2027","apple","iPhone 18 Pro holds full-day battery within 4% of baseline under continuous AI load."],
-      ["vw_build_rumor","Forwarded chat message","view:rumor","30 Jan 2027","apple","Heard Apple cut iPhone 18 builds 10% on weak AI demand. No first-hand source.","Unrated contact"],
-      ["vw_ms_note","Morgan Stanley supply-chain note","view:analyst_report","31 Jan 2027","apple","Assemblers say March-quarter iPhone builds are unchanged.","Erik Woodring, accuracy high"],
-      ["vw_tsmc_ramp","TSMC supplier call","view:channel_check","20 Nov 2026","tsmc","2nm A20 Pro and WMCM packaging ramps remain on schedule."],
-      ["evt_broker_initiation_on_gro_d8a55a", "Broker Initiation on Groq", "event:news", "10 Jan 2027", "groq", "A broker note dated January 10, 2027, identifies Groq as the leader in low-latency inference for 70B models. The analyst expects gross margins above 60% but expresses doubt regarding Groq's stated long-term target of 65%."],
-      ["evt_lpu_latency_benchmark_re_f7bf8d", "LPU Latency Benchmark Results", "event:fact", "9 Jan 2027", "groq", "Benchmark results released on January 9, 2027, show that Groq's LPU served a 70B model at lower latency compared to GPU systems. The test covered only one model size."],
-      ["vw_groq_leader_in_low_laten_f48fdc", "Groq Leader in Low-Latency Inference with Strong Margins", "view:analyst_report", "10 Jan 2027", "groq", "The Street views Groq as the leader in low-latency inference for 70B models, expecting gross margins above 60%, though doubting the company's 65% long-term target."],
-      ["evt_packaging_supplier_call__581d2f", "Packaging Supplier Call on Groq Interposer Costs", "event:meeting", "22 Jan 2027", "groq", "A packaging supplier indicated that rising interposer costs could reduce Groq's gross margin to approximately 52% through the next production cycle. This was a simulated channel check."],
-      ["vw_groq_channel", "Groq Interposer Cost Margin Pressure", "view:channel_check", "22 Jan 2027", "groq", "A packaging supplier channel check indicates that rising interposer costs could compress Groq's gross margin to approximately 52% through the next production cycle."],
-      ["ev_cerebras_pilot","Cerebras customer pilot","event:fact","18 Nov 2026","cerebras","WSE-3 beat GPU latency on 70B inference in a customer pilot."]
-    ].map(([id, title, rec, date, co, text, who]) => [id, { id, title, rec, date, cos:[co], text, who, sentiment:SENTIMENT[id], ...(id === "ev_q1_earnings" && { period:["27 Sep 2026","26 Dec 2026"] }), backed:[], against:id === "vw_build_rumor" ? ["ev_q1_earnings","vw_ms_note"] : [] }]))
+    sources:Object.fromEntries(S.sources.map(x => [x.id, { ...x, backed:[...x.backed], against:[...x.against] }]))
   };
-  Object.keys(COS).forEach(k => { D.facts[k] = Object.values(D.sources).filter(x => x.cos.includes(k)).sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).map(x => [x.date, x.text, x.id, 0, x.rec]); });
+  Object.keys(COS).forEach(k => { D.facts[k] = Object.values(D.sources).filter(x => x.cos.includes(k)).sort((a, b) => ms(b.date) - ms(a.date)).map(x => [x.date, x.text, x.id, 0, x.rec]); });
   sync();
 }
-// Sample sources. Each finding says what it is, which companies it concerns, and what it touches.
-const SAMPLES = {
-  builds:{ title:"Supplier call: iPhone builds", text:"Two assemblers say Apple trimmed iPhone 18 builds by about 8% for the March quarter. Apple's retail sell-through is holding.",
-    findings:[
-      { kind:"confirm", rec:"view:channel_check", cos:["apple"], text:"Two assemblers say Apple trimmed iPhone 18 builds by about 8% for the March quarter.", confirms:"vw_build_rumor", ev:[{ t:"bull", pol:"contradicts" }], sentiment:"negative", cons:{ "apple-1":"con", "apple-2":"con" } },
-      { kind:"new", rec:"view:channel_check", cos:["apple"], text:"Apple's retail sell-through is holding.", cons:{ "apple-1":"sup", "apple-2":"sup" } } ] },
-  broker:{ title:"Broker note: Apple after Q1", text:"The Street now models +9% iPhone unit growth for FY27, up from +5%. Apple's iPhone units grew 11% in Q1. Assemblers say March-quarter iPhone builds are unchanged. Micron and SK Hynix are quoting 12GB memory modules 20% higher.",
-    findings:[
-      { kind:"new", rec:"view:analyst_report", cos:["apple"], text:"The Street now models +9% iPhone unit growth for FY27, up from +5%.", rewrites:"apple-2", cons:{ "apple-2":"sup" } },
-      { kind:"new", rec:"event:earnings", cos:["apple"], text:"iPhone units grew 11% in Q1.", cons:{ "apple-2":"sup" } },
-      { kind:"contra", rec:"view:analyst_report", cos:["apple"], text:"Assemblers say March-quarter iPhone builds are unchanged.", vs:"vw_build_rumor" },
-      { kind:"new", rec:"event:fact", cos:["micron","sk-hynix"], text:"Micron and SK Hynix are quoting 12GB memory modules 20% higher." } ] },
-  guide:{ title:"Apple guidance update", text:"Apple guides March-quarter iPhone units down 5% from last year.",
-    findings:[
-      { kind:"new", rec:"event:earnings", cos:["apple"], text:"Apple guides March-quarter iPhone units down 5% from last year.", ev:[{ t:"bull", pol:"contradicts" }], sentiment:"negative", cons:{ "apple-1":"con", "apple-2":"con" } } ] },
-  galaxy:{ title:"Samsung press release: Galaxy AI Plus", text:"Samsung announced Galaxy AI Plus, a paid tier that starts on 1 April 2027. Core Galaxy AI features stay free on new Galaxy phones.",
-    findings:[
-      { kind:"hit", rec:"event:news", cos:["samsung"], text:"Samsung announced a paid Galaxy AI tier, starting 1 April 2027. Core features stay free.", hits:["cat_samsung"], rewrites:"samsung-2", cons:{ "samsung-2":"sup" } },
-      { kind:"new", rec:"event:fact", cos:["samsung"], text:"Core Galaxy AI features stay free on new Galaxy phones.", cons:{ "samsung-2":"sup" } } ] },
-  groq:{ title:"Groq Q4 FY26 earnings call", text:"Groq guides gross margin to 54% and withdraws its 65% long-term target. Groq's latency lead on 70B inference is unchanged.",
-    run:true, findings:[
-      {"kind": "new", "rec": "event:earnings", "sentiment": "mixed", "cos": ["groq"], "text": "During the Q4 FY26 earnings call, Groq guided its gross margin to 54% and withdrew its previous long-term target of 65%. The company noted that its latency lead on 70B inference remains unchanged.", "cons": {"groq-2": "sup"}, "rewrites": "groq-2", "hits": ["cat_groq_gm"], "ev": [{"c": "cat_groq_gm", "pol": "supports"}]},
-      {"kind": "new", "rec": "view:pm_view", "cos": ["groq"], "sentiment": "positive", "text": "Despite the margin guidance cut, Groq confirmed that its technical advantage in low-latency AI inference for 70B parameter models remains unchanged. This suggests the core product competitiveness is intact despite financial headwinds.", "cons": {"groq-2": "con"}},
-      {"kind": "new", "rec": "view:pm_view", "cos": ["groq"], "sentiment": "negative", "text": "In the Q4 FY26 earnings call, Groq management withdrew its previous long-term gross margin target of 65% and guided current gross margins to 54%. This signals a structural reset in profitability expectations, likely driven by cost pressures or competitive pricing dynamics.", "cons": {"groq-2": "sup"}} ] }
-};
 // Market consensus versions. A rewrite makes a new one, and each version has its own support lists. Version 1 is in COS.
-const VERSIONS = {
-  "apple-2":{ co:"apple", stance:"Bullish", text:"The market now expects iPhone units up about 9% in FY27, so less is left to surprise. Cheaper ways to get AI on older iPhones are the main risk.", pillars:["Device age at upgrade stays below 40 months","iPhone units grow at least 9% in FY27","AI use doesn't cut battery life enough to delay upgrades"], sup:["ev_q1_earnings","vw_retail_check","ev_battery_test","vw_ms_note"], con:["ev_eu_delay","ev_cirp_survey","vw_build_rumor"] },
-  "samsung-2":{ co:"samsung", stance:"Neutral", text:"Galaxy AI adds a paid tier in April, with core features free on new phones. Few records so far.", pillars:["Core Galaxy AI features stay free","Paid features don't slow upgrades"], sup:[], con:[] },
-  "groq-2":{"co": "groq", "stance": "Bearish", "strength": "strong", "conviction": "high", "text": "Groq's investment thesis has deteriorated significantly following the Q4 FY26 earnings call, where management withdrew its long-term gross margin target of 65% and guided current margins to 54%. This confirms the bearish channel check from a packaging supplier regarding interposer cost inflation (estimating ~52% GMs) and invalidates the Street's prior expectation of >60% margins. While Groq maintains its technical leadership in low-latency inference for 70B models, the structural reset in profitability expectations outweighs product-market fit strengths. The evidence base is now robust, combining primary management guidance with corroborating supply chain data. We downgrade to bearish, as the margin compression appears permanent rather than cyclical, undermining the unit economics required for sustained competitive advantage against GPU incumbents.", "pillars": ["Gross margins stabilize at or below 54%, confirming that advanced packaging costs are a structural headwind rather than a temporary fluctuation.", "The withdrawal of the 65% long-term margin target indicates management lacks visibility into achieving scale efficiencies sufficient to offset input cost inflation.", "Latency advantages remain confined to specific model sizes (e.g., 70B) without demonstrating scalable economic benefits across diverse architectures that could justify premium pricing."], "sup": ["evt_packaging_supplier_call__581d2f", "vw_groq_channel"], "con": ["evt_broker_initiation_on_gro_d8a55a", "evt_lpu_latency_benchmark_re_f7bf8d", "vw_groq_leader_in_low_laten_f48fdc"]}
-};
 Object.keys(COS).forEach(k => { VERSIONS[`${k}-1`] = { co:k, stance:"", text:"No consensus built yet.", pillars:[], sup:[], con:[], ...COS[k].cons }; });
 const DRAFT = {};
 const toDate = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" });
@@ -347,7 +270,7 @@ function processSource(id) {
 }
 // The active version, and the records that support or contradict one version. Our own views never feed market consensus.
 const active = co => D.cons[co].at(-1).v, cons = co => VERSIONS[active(co)];
-const consOn = (v, pol) => [...VERSIONS[v][pol], ...nodes().filter(n => n.id.includes("#") && n.rec !== "view:pm_view" && findingOf(n.id).cons?.[v] === pol).map(n => n.id)];
+const consOn = (v, pol) => [...VERSIONS[v][pol].filter(id => D.sources[id] && D.sources[id].rec !== "view:pm_view"), ...nodes().filter(n => n.id.includes("#") && n.rec !== "view:pm_view" && findingOf(n.id).cons?.[v] === pol).map(n => n.id)];
 const findingOf = id => { const [sid, i] = id.split("#"); return D.sources[sid].findings[i]; };
 const said = id => id.includes("#") ? `<span class="small muted">“${esc(findingOf(id).text)}”</span>` : "";
 // What a source did to each consensus: built or rewrote it, or else supported or contradicted it. Never both.
@@ -358,7 +281,8 @@ const consText = co => [cons(co).stance, cons(co).text].filter(Boolean).join(". 
 // A rumor keeps its label. Other sources can back or contradict it, and nothing has to be confirmed.
 const rumorLine = id => { const x = D.sources[id], list = (l, w) => l.length ? `${w} ${l.map(srcLink).join(" and ")}. ` : ""; return x && x.rec === "view:rumor" ? (x.who ? `From: ${esc(x.who)}. ` : "") + list(x.backed, "Backed by") + list(x.against, "Contradicted by") : ""; };
 const recOf = (id, i) => { const x = D.sources[id]; return x.findings && i !== undefined ? x.findings[i].rec : x.rec || x.findings?.[0]?.rec || "event:fact"; };
-const ms = d => Date.parse(d), past = d => ms(d) < ms(TODAY);
+// A record with no date sorts last.
+const ms = d => d ? Date.parse(d) : 0, past = d => ms(d) < ms(TODAY);
 // A record is one node: a whole source, or one finding in it.
 function nodeOf(id) {
   const [sid, i] = id.split("#"), x = D.sources[sid], f = i === undefined ? x : x.findings[i];
@@ -420,7 +344,7 @@ const n = v => v ? `<span class="count" aria-label="${v} to review">${v}</span>`
 const plural = (v, one, many = one + "s") => `${v} ${v === 1 ? one : many}`;
 const verdicts = c => `<span class="row"><span class="chip ${c.occ}">Event: ${W[c.occ]}</span><span class="chip ${c.fol}">${c.occ === "did_not_occur" ? "Prediction: never graded" : "Prediction: " + W[c.fol]}</span>${byHand(c) ? chip("Graded by hand, no record", "warn") : ""}</span>`;
 // New evidence on a settled thesis is a label. It asks nothing.
-const sentChip = t => chip(SENT[t.sentiment], "s-" + t.sentiment);
+const sentChip = t => !t.sentiment ? "" : chip(SENT[t.sentiment], "s-" + t.sentiment);
 const newLabel = t => isOpen(t) ? "" : ["supports","contradicts"].filter(p => newEv(t).some(e => e.pol === p)).map(p => chip(p === "supports" ? "New evidence for" : "New evidence against", "warn")).join(" ");
 const evLine = (e, more = "") => { const n = nodeOf(e.n); return `<span class="evline">${chip(POL[e.pol], e.pol === "supports" ? "support" : "detract")}${recChip(n.rec)}${esc(n.text)} <span class="small muted">${n.date}.</span> ${srcLink(n.src)}${more}</span>`; };
 const coLink = (id, label) => `<button class="link" data-a="company" data-v="${id}">${label || COS[id].name}</button>`;
@@ -439,7 +363,7 @@ function left() {
   return `${item("home", "all", "Home", R.tab === "home" && R.v !== "changes", n(waiting(() => true)))}${item("home", "changes", TABLE.lists.changed.name, R.tab === "home" && R.v === "changes")}
   <h2>Coverage</h2>${[["themes","Themes"],["sectors","Sectors"],["companies","Companies"]].map(([k, label]) => item("tab", k, label, R.tab === k && !R.v, num(Object.keys(ALL(k)).length))).join("")}
   <h2>Favorites</h2>${favs.map(link).join("") || `<p class="small muted none">Star a company, sector or theme to keep it here.</p>`}${FAVS.length > 8 ? `<button class="item" data-a="favs"><span>${allFavs ? "Show fewer" : `Show all ${FAVS.length}`}</span></button>` : ""}
-  ${recent.length ? `<h2>Recent</h2>${recent.map(link).join("")}` : ""}<div class="reset small muted"><p>Mock, simulated data</p><button class="link" data-a="reset">Reset the mock</button></div>`;
+  ${recent.length ? `<h2>Recent</h2>${recent.map(link).join("")}` : ""}<div class="reset small muted"><p>${S.scenario ? "Mock, simulated data" : `Read from ${S.db}, ${S.today}. Simulated data`}</p><button class="link" data-a="reset">Reset the mock</button></div>`;
 }
 
 const inSector = k => x => SECTORS[k].companies.includes(x.co);
@@ -471,7 +395,7 @@ function crumbs(kind) {
   if (kind === "companies" && SECTORS[R.up]?.companies.includes(R.v)) up = `<button class="link" data-a="sector" data-v="${R.up}">${SECTORS[R.up].name}</button>`;
   else if (kind === "companies") {
     const has = t => members(t).includes(R.v), t = THEMES[R.up] && has(R.up) ? R.up : by(x => x.co === R.v)[0]?.theme || Object.keys(THEMES).find(has);
-    up = `<button class="link" data-a="theme" data-v="${t}">${THEMES[t].name}</button>`;
+    up = t ? `<button class="link" data-a="theme" data-v="${t}">${THEMES[t].name}</button>` : `<button class="link" data-a="tab" data-v="companies">Companies</button>`;
   }
   const on = isFav(kind, R.v), name = ALL(kind)[R.v].name;
   return `<div class="row between crumbs" id="s-top"><div><span class="path"><span aria-hidden="true">‹</span> ${up} <span class="slash">/</span> </span><h1>${name}</h1></div><button class="star" data-a="star" data-v="${R.v}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${name} ${on ? "from" : "to"} favorites">${on ? "★" : "☆"}</button></div>`;
@@ -629,7 +553,7 @@ function coming() {
 function changed() {
   const list = [...D.theses.flatMap(t => [...(t.upd ? [[t.upd, "Thesis", t.co, `${t.text}: ${t.status}`, "", t]] : []), ...t.cats.filter(c => c.upd).map(c => [c.upd, c.fol === "open" ? "Event" : "Prediction", t.co, c.fol === "open" ? `${c.event}: ${W[c.occ]}` : `${c.outcome}: ${W[c.fol]}`, "", t])]),
     ...Object.entries(D.cons).flatMap(([co, l]) => l.filter(x => x.by).map(x => [TODAY, "Market consensus", co, [VERSIONS[x.v].stance, VERSIONS[x.v].text].join(". "), nodeOf(x.by).src])),
-    ...nodes().reverse().flatMap(n => n.cos.map(co => [D.sources[n.src].findings ? TODAY : n.date, RECS[n.rec], co, n.text, n.src]))];
+    ...nodes().reverse().flatMap(n => n.cos.map(co => [D.sources[n.src].findings ? TODAY : D.sources[n.src].added || n.date, RECS[n.rec], co, n.text, n.src]))];
   return list.filter(x => within(x[0], TABLE.lists.changed.days)).sort((a, b) => ms(b[0]) - ms(a[0]));
 }
 function home() {
@@ -643,7 +567,7 @@ const dueList = ts => ts.filter(isOpen).flatMap(t => t.cats.map(c => ({ t, c }))
 function themes() {
   if (!R.v) return `${indexHead("themes")}<section class="sheet wrap"><table class="index"><thead><tr><th>Theme</th><th>Companies</th><th>Needs review</th><th>Latest</th></tr></thead><tbody>${listed("themes").map(k => [k, THEMES[k]]).map(([k, t]) => `<tr><td><button class="link" data-a="theme" data-v="${k}">${t.name}</button></td><td>${members(k).map(c => COS[c].name).join(", ")}</td><td>${n(waiting(q => inTheme(q).includes(k))) || `<span class="muted">None</span>`}</td><td>${esc(D.latest[k] || t.latest) || `<span class="muted">No change</span>`}</td></tr>`).join("")}${noRows("themes")}</tbody></table></section>`;
   const k = R.v, t = THEMES[k], ts = by(x => x.theme === k), done = ts.flatMap(x => x.cats.map(c => ({ t:x, c }))).filter(v => v.c.occ === "did_not_occur" || v.c.fol !== "open");
-  return `${crumbs("themes")}<p class="muted" style="margin-top:8px;max-width:70ch">${t.view}</p>
+  return `${crumbs("themes")}${t.stage ? `<p style="margin-top:8px">${chip(t.stage[0].toUpperCase() + t.stage.slice(1), "")}</p>` : ""}<p class="muted" style="margin-top:8px;max-width:70ch">${esc(t.view)}</p>
   ${themeTodo(k)}<section id="s-compare"><div class="row between"><h2>Companies compared</h2><button class="btn" data-a="newthesis" data-theme="${k}">Add thesis to companies</button></div><div class="sheet wrap"><table class="compare"><thead><tr><th>Company</th><th>Thesis</th><th>Status</th><th>Next event to watch</th></tr></thead><tbody>${members(k).map(c => { const mine = ts.filter(x => x.co === c); return mine.length ? mine.map((x, i) => `<tr${i ? ` class="more"` : ""}><td>${i ? "" : coLink(c)}</td><td><button class="link" data-a="thesis" data-v="${x.id}">${esc(x.text)}</button></td><td>${chip(x.status)} ${newLabel(x)}${x.reason ? `<p class="small muted">${esc(x.reason)}</p>` : ""}</td><td>${nextEvent(x)}</td></tr>`).join("") : `<tr><td>${coLink(c)}</td><td class="muted">No thesis yet</td><td></td><td><button class="btn" data-a="newthesis" data-co="${c}" data-theme="${k}">Add thesis</button></td></tr>`; }).join("")}</tbody></table></div></section>
   ${comingOn(ts)}
   <section id="s-past"><h2>Past calls</h2><div class="sheet pad">${done.map(v => `<div><b>${esc(v.c.name)}</b>, ${COS[v.t.co].name}<p class="muted" style="margin-bottom:5px">${esc(v.c.outcome)}</p>${verdicts(v.c)}</div>`).join("") || `<p class="muted">No calls graded yet.</p>`}</div></section>`;
@@ -665,7 +589,7 @@ function linkForm(t) {
 const thesisRow = t => `<div class="thesis" id="t-${t.id}"><button class="toggle" data-a="thesis" data-v="${t.id}" aria-haspopup="dialog"><span aria-hidden="true">›</span><span><b>${esc(t.text)}</b><span class="small muted" style="display:block">${THEMES[t.theme].name}, ${plural(t.cats.length, "catalyst")}</span></span><span>${newLabel(t)} ${sentChip(t)} ${chip(t.status)}</span></button></div>`;
 // What the records say, drawn. One dot is one record, and a shape is its type. Nothing is weighed or scored.
 const shape = rec => rec === "view:rumor" ? "ru" : isEvent(rec) ? "ev" : "vw";
-const tip = id => { const n = nodeOf(id); return `${RECS[n.rec]}, ${n.date}: ${n.text}`; };
+const tip = id => { const n = nodeOf(id); return `${RECS[n.rec]}${n.date ? `, ${n.date}` : ""}: ${n.text}`; };
 const dot = (id, side) => `<i class="dot ${side} ${shape(nodeOf(id).rec)}" title="${esc(tip(id))}"></i>`;
 const byDate = (a, b) => ms(nodeOf(a).date) - ms(nodeOf(b).date);
 // Evidence that supports a detracting outcome counts against the thesis.
@@ -686,9 +610,10 @@ const consFacets = c => [c.strength && `Support: ${c.strength}`, c.conviction &&
 function consChart(v) {
   const sup = consOn(v, "sup").sort(byDate), con = consOn(v, "con").sort(byDate), all = [...sup, ...con];
   if (!all.length) return `<p class="muted">No evidence linked yet</p>`;
-  const x = axis([...all.map(id => nodeOf(id).date), TODAY]), sel = all.includes(R.rec) ? R.rec : [...all].sort(byDate).at(-1);
+  const dated = l => l.filter(id => nodeOf(id).date), bare = all.filter(id => !nodeOf(id).date), x = axis([...dated(all).map(id => nodeOf(id).date), TODAY]), sel = all.includes(R.rec) ? R.rec : [...all].sort(byDate).at(-1);
   const row = (id, i, side) => `<button class="tlrow ${side}" data-a="rec" data-v="${id}" aria-pressed="${id === sel}" aria-label="${PSAY[side]}. ${esc(tip(id))}" title="${esc(tip(id))}" style="--x:${x.at(nodeOf(id).date)};--i:${i}"><span class="tllab">${esc(id.includes("#") ? nodeOf(id).text : D.sources[id].title)}</span><i class="stem"></i>${dot(id, side)}${D.ev.some(e => e.n === id) ? `<i class="ours"></i>` : ""}</button>`;
-  return `<div class="tl"><p class="tlname">Supports <b>${sup.length}</b></p>${sup.map((id, i) => row(id, i, "sup")).reverse().join("")}<div class="tlaxis">${x.ticks}</div>${con.map((id, i) => row(id, i, "con")).join("")}<p class="tlname">Contradicts <b>${con.length}</b></p></div>
+  return `<div class="tl"><p class="tlname">Supports <b>${sup.length}</b></p>${dated(sup).map((id, i) => row(id, i, "sup")).reverse().join("")}<div class="tlaxis">${x.ticks}</div>${dated(con).map((id, i) => row(id, i, "con")).join("")}<p class="tlname">Contradicts <b>${con.length}</b></p></div>
+  ${bare.length ? `<div class="bare"><p class="small muted">No date stored</p>${bare.map(id => { const side = sup.includes(id) ? "sup" : "con"; return `<button class="barerow" data-a="rec" data-v="${id}" aria-pressed="${id === sel}" aria-label="${PSAY[side]}. ${esc(tip(id))}" title="${esc(tip(id))}">${dot(id, side)}<span>${esc(D.sources[nodeOf(id).src].title)}</span><span class="small muted">${PSAY[side]}</span></button>`; }).join("")}</div>` : ""}
   <p class="legend small muted"><span><i class="dot ev"></i>Event</span><span><i class="dot vw"></i>View</span><span><i class="dot ru"></i>Rumor</span><span><i class="ourkey"></i>Linked to our thesis</span></p>
   <div class="box recbox" aria-live="polite">${consRow(sel)}</div>
   <details class="fulltext"><summary>All ${plural(all.length, "record")} as a list</summary><div class="map consmap">${[["sup", sup], ["con", con]].map(([k, l]) => `<div><h3>${PSAY[k]}</h3>${[...l].reverse().map(consRow).join("") || `<p class="muted">None yet</p>`}</div>`).join("")}</div></details>`;
@@ -743,9 +668,9 @@ function openThesis(t, up) {
 function housePage() {
   const k = R.v, ts = by(t => t.co === k), num = t => [evOn(t, "con").length, evOn(t, "sup").length], max = Math.max(1, ...ts.flatMap(num));
   const cell = (v, side, label) => `<td class="heat" data-label="${label}"><span style="background:${v ? `color-mix(in srgb, var(--${side}) ${Math.round(12 + 38 * v / max)}%, #fff)` : "var(--soft)"}">${v}</span></td>`;
-  const order = ["Undecided","Accept","Reject"], rows = [...ts].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+  const sent = ts.some(t => t.sentiment), order = ["Undecided","Accept","Reject"], rows = [...ts].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
   return `${subHead(`House view on ${COS[k].name}`, "")}<section id="s-grid"><div class="row between"><p class="muted">${plural(ts.length, "thesis", "theses")}</p><button class="btn" data-a="newthesis" data-co="${k}">Add thesis</button></div>
-  ${ts.length ? `<div class="sheet wrap"><table class="grid"><thead><tr><th>Thesis</th><th>Sentiment</th><th>Status</th><th>Evidence against</th><th>Evidence for</th><th>Predictions graded</th></tr></thead><tbody>${rows.map(t => { const [a, f] = num(t); return `<tr><td>${toThesis(t, t.text)} ${newLabel(t)}</td><td>${sentChip(t)}</td><td><span title="${MEAN[t.status]}">${t.status}</span></td>${cell(a, "con", "Evidence against")}${cell(f, "sup", "Evidence for")}<td>${t.cats.length ? `${t.cats.filter(c => c.fol !== "open").length} of ${t.cats.length}` : "–"}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="muted">No thesis yet.</p>`}</section>`;
+  ${ts.length ? `<div class="sheet wrap"><table class="grid${sent ? " withsent" : ""}"><thead><tr><th>Thesis</th>${sent ? "<th>Sentiment</th>" : ""}<th>Status</th><th>Evidence against</th><th>Evidence for</th><th>Predictions graded</th></tr></thead><tbody>${rows.map(t => { const [a, f] = num(t); return `<tr><td>${toThesis(t, t.text)} ${newLabel(t)}</td>${sent ? `<td>${sentChip(t)}</td>` : ""}<td><span title="${MEAN[t.status]}">${t.status}</span></td>${cell(a, "con", "Evidence against")}${cell(f, "sup", "Evidence for")}<td>${t.cats.length ? `${t.cats.filter(c => c.fol !== "open").length} of ${t.cats.length}` : "–"}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="muted">No thesis yet.</p>`}</section>`;
 }
 // The records linked to a company's theses, by their stored sentiment. Each record counts once, and nothing is weighed. A rejected thesis stops counting, until it's reopened.
 function donut(k) {
@@ -814,19 +739,15 @@ function add() {
   return `<h1>Add source</h1><p class="muted" style="margin-top:8px">Paste what you read or heard. OntoLog sorts it into events and views, and shows what they change.</p>
   <form class="addform" data-form="add"><div><label for="a-text"><b>Text</b></label><textarea id="a-text" name="text" rows="9">${esc(DRAFT.text || "")}</textarea><div class="row" style="margin-top:10px"><label class="btn filebtn">Choose a text file<input type="file" id="a-file" accept=".txt,.md,text/plain,text/markdown"></label><span class="muted small" id="a-filename">${esc(DRAFT.file || "")}</span></div></div>
   <div class="fields"><label><b>Title</b><input name="title" value="${esc(DRAFT.title || "")}" placeholder="Uses the first words if empty"></label>
-  <label><b>Source date</b><input type="date" name="date" value="${DRAFT.date || "2027-02-01"}" max="2027-02-01"></label>
+  <label><b>Source date</b><input type="date" name="date" value="${DRAFT.date || TODAY_ISO}" max="${TODAY_ISO}"></label>
   <p class="err" role="alert"></p><button class="btn primary big-btn">Process source</button></div></form>
-  <section><h2>Try a sample</h2><p class="muted small" style="margin-bottom:8px">Samples show the full result. Your own text is matched on company names only in this mock.</p><div class="sheet">${Object.entries(SAMPLES).map(([k, v]) => `<button class="sample" data-a="sample" data-v="${k}"><b>${v.title}</b><span class="muted">${v.text.slice(0, 92)}…</span></button>`).join("")}</div></section>`;
+  ${Object.keys(SAMPLES).length ? `<section><h2>Try a sample</h2><p class="muted small" style="margin-bottom:8px">Samples show the full result. Your own text is matched on company names only in this mock.</p><div class="sheet">${Object.entries(SAMPLES).map(([k, v]) => `<button class="sample" data-a="sample" data-v="${k}"><b>${v.title}</b><span class="muted">${v.text.slice(0, 92)}…</span></button>`).join("")}</div></section>` : `<p class="muted small">This page matches company names only. It doesn't run the pipeline or write to the database.</p>`}`;
 }
 // A thesis is written first, then its catalysts are added in its two columns. Unsaved text is kept per form until it's saved, canceled or the page is reloaded.
 let TD = null, DRAFTS = {}, CARDS = {}, WORDS = {};
-const homeTheme = co => by(t => t.co === co)[0]?.theme || Object.keys(THEMES).find(t => members(t).includes(co)) || "edge";
-const draftFor = ({ co, theme }) => { const key = `${co || ""}|${theme || ""}`; return DRAFTS[key] ||= { key, fixCo:!!co, fixTheme:!!theme, picked:!!theme, cos:co ? [co] : [], theme:theme || (co ? homeTheme(co) : "edge"), text:"", sentiment:"", status:"Undecided", reason:"" }; };
-// A sample idea only fills the forms. Nothing is stored until it's saved.
-const IDEA = { co:"apple", theme:"edge", sentiment:"negative", text:"Holiday offers pulled iPhone demand forward", cats:{
-  support:{ event:"Apple guides March-quarter iPhone units down", iso:"2027-02-28", settle:"2027-10-31", outcome:"iPhone units grow less than 5% in FY27", why:"Upgrades already happened in Q1" },
-  detract:{ event:"US carriers extend iPhone offers past March", iso:"2027-04-30", settle:"2027-08-31", outcome:"June-quarter iPhone units grow", why:"Demand continues without a gap" } } };
-const ideaFits = () => !TD.text.trim() && (!TD.fixCo || TD.cos[0] === IDEA.co) && (!TD.fixTheme || TD.theme === IDEA.theme);
+const homeTheme = co => by(t => t.co === co)[0]?.theme || Object.keys(THEMES).find(t => members(t).includes(co)) || Object.keys(THEMES)[0];
+const draftFor = ({ co, theme }) => { const key = `${co || ""}|${theme || ""}`; return DRAFTS[key] ||= { key, fixCo:!!co, fixTheme:!!theme, picked:!!theme, cos:co ? [co] : [], theme:theme || (co ? homeTheme(co) : Object.keys(THEMES)[0]), text:"", sentiment:"", status:"Undecided", reason:"" }; };
+const ideaFits = () => IDEA && !TD.text.trim() && (!TD.fixCo || TD.cos[0] === IDEA.co) && (!TD.fixTheme || TD.theme === IDEA.theme);
 function startThesis(x) { TD = draftFor(x); go("draft", ""); }
 function thesisForm() {
   const multi = TD.cos.length > 1;
@@ -859,12 +780,12 @@ function saveThesis(form) {
 // One card adds one catalyst to one thesis. Its column sets Supports or Detracts.
 const PROVE = { support:"Add what would prove us right", detract:"Add what would prove us wrong" };
 function catForm(t, p) {
-  const c = CARDS[`${t.id}|${p}`], sample = t.text === IDEA.text && t.co === IDEA.co && !Object.values(c).some(v => v.trim());
+  const c = CARDS[`${t.id}|${p}`], sample = IDEA && t.text === IDEA.text && t.co === IDEA.co && !Object.values(c).some(v => v.trim());
   return `<form class="thform catcard" data-form="cat" data-t="${t.id}" data-p="${p}" novalidate aria-label="${PROVE[p]}"><label><b>Event to watch</b><textarea name="event" rows="2" placeholder="Who does what" aria-describedby="h-${t.id}-${p}">${esc(c.event)}</textarea></label><p class="small muted" id="h-${t.id}-${p}">A dated act about ${COS[t.co].name}: news, an earnings release or a meeting. Not a survey, a rumor or a routine report.</p>
-  <label><b>By</b><input type="date" name="iso" value="${c.iso}" min="2027-02-02"></label>
+  <label><b>By</b><input type="date" name="iso" value="${c.iso}" min="${TOMORROW_ISO}"></label>
   <label><b>Why it matters</b><input name="why" value="${esc(c.why)}" placeholder="How the act leads to the outcome"></label>
   <label><b>What we predict</b><input name="outcome" value="${esc(c.outcome)}" placeholder="A number someone will report"></label>
-  <label><b>Settle by</b><input type="date" name="settle" value="${c.settle}" min="2027-02-02"></label>
+  <label><b>Settle by</b><input type="date" name="settle" value="${c.settle}" min="${TOMORROW_ISO}"></label>
   <p class="err" role="alert"></p><div class="row"><button class="btn primary">Save</button>${sample ? `<button type="button" class="btn" data-a="catidea" data-t="${t.id}" data-p="${p}">Use sample text</button>` : ""}<button type="button" class="btn" data-a="catcancel" data-t="${t.id}" data-p="${p}">Cancel</button></div></form>`;
 }
 const catAdd = (t, p) => CARDS[`${t.id}|${p}`] ? catForm(t, p) : `<button class="btn" data-a="catnew" data-t="${t.id}" data-p="${p}" style="margin-top:8px">${PROVE[p]}</button>`;
@@ -872,7 +793,7 @@ function saveCat(form) {
   const { t:id, p } = form.dataset, key = `${id}|${p}`, c = CARDS[key], t = D.theses.find(x => x.id === id), fail = failIn(form), at = f => `[name=${f}]`;
   if (!c.event.trim()) return fail("Say what event to watch.", at("event"));
   if (!c.iso) return fail("Pick a date.", at("iso"));
-  if (c.iso <= "2027-02-01") return fail("Pick a date after today.", at("iso"));
+  if (c.iso <= TODAY_ISO) return fail("Pick a date after today.", at("iso"));
   if (!c.why.trim()) return fail("Say how the act leads to the outcome.", at("why"));
   if (!c.outcome.trim()) return fail("Say what outcome you expect.", at("outcome"));
   if (!c.settle) return fail("Pick a date to settle by.", at("settle"));
@@ -1021,7 +942,7 @@ function source() {
   const what = [...moved, ...rumors, ...same].join(""), names = [...new Set(q.map(x => COS[x.co].name))].join(" and ");
   const head = q.length ? `<b>${plural(q.length, "question")} on ${names}.</b> You can leave it, it's also on Home.` : what || ts.length ? "Nothing to decide. Here's what it touched." : kept.length ? "Saved. It doesn't touch anything we believe." : "Nothing was saved.";
   const prov = s.run ? "Records and consensus are what the pipeline stored from simulated notes. The match, the thesis and its evidence are set by hand." : s.custom ? "This mock matched company names only. It can't match your text to a catalyst." : s.findings ? "Everything on this page is made up for the demo." : "";
-  return `${top}<p class="bhead">${head}</p>${prov ? `<p class="prov small">${prov}</p>` : ""}${ts.map(thesis).join("")}${what ? `<section class="moved"><h2>What moved</h2>${what}</section>` : ""}<section>${s.findings ? `<details class="fulltext"><summary>What we recorded (${kept.length})</summary>${kept.map(f => `<p class="bline">${quoted(f.id)}<span class="small">${f.cos.map(c => coLink(c)).join(" ")}</span></p>`).join("")}${none.map(f => `<p class="muted">Not saved, no company found: ${esc(f.text)}</p>`).join("")}</details>` : ""}<details class="fulltext" ${s.findings ? "" : "open"}><summary>Full source</summary><p class="quote">${esc(s.text)}</p></details></section>`;
+  return `${top}<p class="bhead">${head}</p>${prov ? `<p class="prov small">${prov}</p>` : ""}${ts.map(thesis).join("")}${what ? `<section class="moved"><h2>What moved</h2>${what}</section>` : ""}<section>${s.findings ? `<details class="fulltext"><summary>What we recorded (${kept.length})</summary>${kept.map(f => `<p class="bline">${quoted(f.id)}<span class="small">${f.cos.map(c => coLink(c)).join(" ")}</span></p>`).join("")}${none.map(f => `<p class="muted">Not saved, no company found: ${esc(f.text)}</p>`).join("")}</details>` : ""}<details class="fulltext" ${s.findings ? "" : "open"}><summary>${S.scenario || s.findings ? "Full source" : "What the pipeline stored"}</summary><p class="quote">${esc(s.text)}</p>${s.note ? `<p class="small muted">From ${esc(s.note)}</p>` : ""}</details></section>`;
 }
 const pill = l => l?.length ? `<h3 style="margin-top:10px">Rests on</h3><ul class="pillars">${l.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : "";
 // The records a question is about.
@@ -1034,7 +955,7 @@ function tabs() {
   return [["home","Home"],["themes","Themes"],["sectors","Sectors"],["companies","Companies"],["search","Search"]].map(([k, l]) => `<button data-a="tab" data-v="${k}" ${R.tab === k ? `aria-current="page"` : ""}><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${k === "home" ? n(waiting(() => true)) : ""}</span>${l}</button>`).join("");
 }
 function search() {
-  return `<h1>Search</h1><input type="search" id="sq" class="big" placeholder="Company, theme, thesis, or source" aria-label="Find company, theme, or thesis" value="${esc(R.sq || "")}"><div id="sr">${found(R.sq || "")}</div><div class="reset small muted"><p>Mock, simulated data</p><button class="link" data-a="reset">Reset the mock</button></div>`;
+  return `<h1>Search</h1><input type="search" id="sq" class="big" placeholder="Company, theme, thesis, or source" aria-label="Find company, theme, or thesis" value="${esc(R.sq || "")}"><div id="sr">${found(R.sq || "")}</div><div class="reset small muted"><p>${S.scenario ? "Mock, simulated data" : `Read from ${S.db}, ${S.today}. Simulated data`}</p><button class="link" data-a="reset">Reset the mock</button></div>`;
 }
 const deep = () => R.item || ["add","source","draft"].includes(R.tab) || R.v === "changes" || (R.v && ["themes","sectors","companies"].includes(R.tab));
 // Pages under a company.
@@ -1148,7 +1069,7 @@ document.addEventListener("click", e => {
   if (a === "todo") { R.todo = R.todo === v ? null : v; render(); $(`[data-a=todo][data-v="${v}"]`).focus({ preventScroll:true }); }
   if (a === "source") go("source", v);
   if (a === "add") go("add", "");
-  if (a === "sample") { const x = SAMPLES[v]; Object.assign(DRAFT, { text:x.text, title:x.title, date:"2027-02-01", file:"" }); render(); $("#a-text").scrollIntoView({ block:"center" }); $(".addform .primary").focus({ preventScroll:true }); }
+  if (a === "sample") { const x = SAMPLES[v]; Object.assign(DRAFT, { text:x.text, title:x.title, date:TODAY_ISO, file:"" }); render(); $("#a-text").scrollIntoView({ block:"center" }); $(".addform .primary").focus({ preventScroll:true }); }
   if (a === "newthesis") startThesis({ co:b.dataset.co, theme:b.dataset.theme });
   if (a === "reword") { if (!v) delete WORDS[R.reword]; R.reword = v || null; render(); v ? $("[data-form=reword] textarea").focus({ preventScroll:true }) : $("[data-a=reword]")?.focus({ preventScroll:true }); }
   if (a === "idea") { Object.assign(TD, { cos:[IDEA.co], theme:IDEA.theme, text:IDEA.text, sentiment:IDEA.sentiment, picked:true }); render(); scrollTo(0, 0); $("[name=text]").focus({ preventScroll:true }); }
@@ -1222,7 +1143,7 @@ function submitSource(f) {
   if (dup) { err.innerHTML = `This text is already saved as ${srcLink(dup.id)}.`; return; }
   snap();
   const sample = Object.values(SAMPLES).find(x => x.text === text), id = "s" + Object.keys(D.sources).length + "-" + Date.now().toString(36);
-  D.sources[id] = { id, title:d.get("title").trim() || text.split(/\s+/).slice(0, 7).join(" "), backed:[], against:[], date:toDate(d.get("date") || "2027-02-01"), text, state:"processing", custom:!sample, run:sample?.run, ...(sample ? { findings:JSON.parse(JSON.stringify(sample.findings)), } : { findings:simpleFindings(text) }) };
+  D.sources[id] = { id, title:d.get("title").trim() || text.split(/\s+/).slice(0, 7).join(" "), backed:[], against:[], date:toDate(d.get("date") || TODAY_ISO), text, state:"processing", custom:!sample, run:sample?.run, ...(sample ? { findings:JSON.parse(JSON.stringify(sample.findings)), } : { findings:simpleFindings(text) }) };
   Object.keys(DRAFT).forEach(k => delete DRAFT[k]);
   go("source", id, {}, "replace"); scrollTo(0, 0);
   setTimeout(() => { const s = D.sources[id]; if (!s || s.state !== "processing") return; delete s.state; processSource(id); render(); if (R.tab === "source" && R.v === id) { const h = $("#main h1"); h.tabIndex = -1; h.focus({ preventScroll:true }); } else toast("Source processed"); }, 900);
@@ -1267,7 +1188,7 @@ function spy() {
   if (secs.length) mark(end ? secs.at(-1) : secs.filter(id => document.getElementById(id).getBoundingClientRect().top < 150).at(-1) || secs[0]);
 }
 addEventListener("scroll", spy, { passive:true });
-function seedNav() { FAVS = [["themes","edge"],["companies","apple"],["companies","tsmc"],["companies","groq"]]; RECENT = [["companies","samsung"]]; L = { companies:"all", themes:"all" }; allFavs = false; }
+function seedNav() { FAVS = [...(S.favs || [])]; RECENT = [...(S.recent || [])]; L = { companies:"all", themes:"all" }; allFavs = false; }
 if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
 fresh(); seedNav();
 fromPath();

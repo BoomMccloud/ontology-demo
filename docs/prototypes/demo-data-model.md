@@ -118,9 +118,9 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 
 | Field | Stored value | Shown as | Meaning |
 | --- | --- | --- | --- |
-| `claim_theses.status` | `open` (today `candidate`) | **Undecided** | We haven't accepted or rejected it |
-| | `accept` (today `in`) | **Accept** | Settled. We believe the thesis holds for this company. It isn't a trade |
-| | `reject` (today `out`) | **Reject** | Settled. We don't believe it |
+| `claim_theses.status` | `open` | **Undecided** | We haven't accepted or rejected it |
+| | `accept` | **Accept** | Settled. We believe the thesis holds for this company. It isn't a trade |
+| | `reject` | **Reject** | Settled. We don't believe it |
 | `claim_theses.sentiment`, planned | `positive`, `negative` | **Positive**, **Negative** | What the thesis means for its company. The PM sets it when adding the thesis. It isn't a trade, and the app never sets it |
 | `claim_catalysts.polarity` | `support`, `detract` | **Supports**, **Detracts** | What it means for the thesis if the prediction comes true, not if the event occurs |
 | `claim_catalysts.occurred` | `open`, `occurred`, `did_not_occur` | **Waiting**, **Occurred**, **Did not occur** | Whether the event we watch for occurred |
@@ -128,7 +128,6 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 | `claim_evidence.polarity` | `supports`, `contradicts` | **Supports**, **Contradicts** | What the record says about the thesis or outcome it's linked to. Evidence that supports a detracting outcome counts against the thesis |
 | `claim_evidence.basis` | `suggested`, `confirmed` | **New**, **Considered** | Whether an answer has taken it in |
 
-The thesis status values are to be renamed, so the screen and the database use the same words.
 
 ### Connections
 
@@ -137,10 +136,10 @@ The thesis status values are to be renamed, so the screen and the database use t
 | **C1** | Thesis is about | thesis | `entity:company`, exactly one | `claim_theses.company_id` | Built |
 | **C2** | Thesis is under | thesis | `theme`, exactly one | `claim_theses.theme_id` | Built |
 | **C3** | Catalyst bears on | catalyst | thesis, exactly one | `claim_catalysts.thesis_id`, `polarity` | Built |
-| **C4** | Catalyst is resolved by | catalyst | `event:news`, `event:earnings` or `event:meeting` | `claim_catalysts.occurred`, `event_id`, by `by_date` | Columns built, nothing sets them |
-| **C5** | Outcome followed | catalyst | its own `outcome` | `claim_catalysts.followed`, by `settle_by` | `followed` built, nothing sets it. `settle_by` planned |
-| **C6** | Evidence bears on | external `event` or `view` | thesis, or one of its catalysts | `claim_evidence` | Planned |
-| **C7** | We settled the thesis | team | thesis | `claim_theses.status`, `reason` | Built, with the old names |
+| **C4** | Catalyst is resolved by | catalyst | `event:news`, `event:earnings` or `event:meeting` | `claim_catalysts.occurred`, `event_id`, by `by_date` | Built |
+| **C5** | Outcome followed | catalyst | its own `outcome` | `claim_catalysts.followed`, by `settle_by` | Built |
+| **C6** | Evidence bears on | external `event` or `view` | thesis, or one of its catalysts | `claim_evidence` | Built |
+| **C7** | We settled the thesis | team | thesis | `claim_theses.status`, `reason` | Built |
 
 `settle_by` is required on every catalyst and can't be before `by_date`.
 
