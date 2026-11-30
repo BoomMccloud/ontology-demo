@@ -20,7 +20,11 @@ Pure definitions. Nothing here opens a connection.
   `nodes`, `edges`, `node_vectors` (a `vec0` virtual table, cosine distance),
   `ingestion_log` (one row per note, with its publish date, set when the row is
   first written and empty for notes logged before it), `note_entities` (current document-to-canonical-entity
-  membership), `db_metadata`, `node_lookup` (casefolded names and
+  membership), `observations` (the actual, guidance and street-estimate numbers
+  notes state for a listed metric, each with its company, note, period, currency
+  and words; outside the ontology, so no edge, claim, search or agent query
+  reads it; removed with its note's artifacts, or when its company is removed from
+  the note, and repointed by a merge or a note's relink), `db_metadata`, `node_lookup` (casefolded names and
   aliases, for exact-match resolution), `jobs` (kind, target and revision,
   priority, state, stage, attempts, next attempt time, claim ID, lease expiry,
   payload, the consensus revisions a job waits for, result, and a short error),
@@ -130,12 +134,12 @@ table, a new facet merge rule. A column added to an existing table goes in
 - Writes: `upsert_node`, `upsert_edge` (mapped relation stored through
   `normalize_relation_name`), `insert_pending_edge` (an unmapped relation,
   stored raw in `pending_edges`), `upsert_consensus_view`,
-  `delete_document_artifacts` (also clears that note's pending edges),
-  `relink_document`, `replace_node_embeddings`,
+  `delete_document_artifacts` (also clears that note's pending edges and
+  Observations), `insert_observation`, `relink_document`, `replace_node_embeddings`,
   `rebuild_node_lookup`, the `ingestion_log` methods, and `set_metadata`.
-- Repair writes: `update_edge` (also normalizes the relation), `merge_node_into` (also repoints claims; returns the
+- Repair writes: `update_edge` (also normalizes the relation), `merge_node_into` (also repoints claims and Observations; returns the
   self-loops it dropped), `delete_edges`, `delete_pending_edges`, plus the
-  `list_artifact_doc_ids` (pending edges included) and `count_document_artifacts` lookups.
+  `list_artifact_doc_ids` (pending edges and Observations included) and `count_document_artifacts` lookups.
 - Lookups: `get_node`, `get_nodes`, `find_by_name_or_alias`,
   `find_nodes_mentioned_in`, `list_nodes`, `list_all_nodes`,
   `get_incident_edges`, `list_edges_with_endpoints`,

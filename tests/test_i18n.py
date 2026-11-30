@@ -32,7 +32,7 @@ from stock_ontology.i18n import (
     translate_facet_label,
     translate_subtype,
 )
-from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node
+from stock_ontology.models import ConsensusSynthesis, ExtractionResult, Node, Observation
 
 DIM = 16
 PLACEHOLDER_RE = re.compile(r"\{([^{}]+)\}")
@@ -490,3 +490,32 @@ def test_note_reader_publish_and_ingestion_dates_render_in_every_language(tmp_pa
             if file != "undated.md":
                 assert page.index("data-note-state=") < dates.start(), (lang, file)
         assert "data-note-dates" not in client.get("/catalog", params={"file": "new.md", "lang": lang}).text, lang
+
+
+def test_the_numbers_section_renders_in_every_language(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from web_support import DIM as WEB_DIM
+    from web_support import FakeWebLLM
+
+    from stock_ontology.web import create_app
+
+    db_path = tmp_path / "numbers_i18n.db"
+    kinds = ("actual", "guidance", "street_estimate")
+    with OntologyDB(db_path, embedding_dim=WEB_DIM) as db:
+        db.upsert_node(Node(id="ent_a", node_type="entity", name="Acme", summary="", facets={
+            "entity_type": "company", "sector": "Tech"}))
+        for kind in kinds:
+            db.insert_observation(Observation(
+                id=kind, company_id="ent_a", source_doc_id="doc_a", metric="Revenue", kind=kind, currency="USD",
+                period_start="2026-10-01", period_end="2026-12-31", low=5e9, high=5e9, words="$5B", as_of=None))
+    settings = Settings(db_path=db_path, embedding_dim=WEB_DIM, data_dir=tmp_path, registry_path=tmp_path / "none.json")
+    llm = FakeWebLLM()
+    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model))
+    for lang in SUPPORTED_LANGUAGE_CODES:
+        page = html.unescape(client.get("/entity/ent_a", params={"lang": lang}).text)
+        section = page.split('id="sec-numbers"', 1)[1].split("</section>", 1)[0]
+        heading = translate("section.numbers_heading", lang=lang)
+        labels = [translate_enum("observation_kind", kind, lang=lang) for kind in kinds]
+        assert f"<h2>{heading}</h2>" in section and all(f">{label}<" in section for label in labels), lang
+        assert len(set(labels)) == 3 and not {heading, *labels} & {"section.numbers_heading", *kinds}, lang
+        assert lang == DEFAULT_LANGUAGE or labels[2] != "Street estimate", lang

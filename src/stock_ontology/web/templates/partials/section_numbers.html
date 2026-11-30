@@ -1,0 +1,33 @@
+{% if numbers %}
+<section id="sec-numbers" class="section-block" aria-label="{{ t('section.numbers_heading') }}">
+  <h2>{{ t('section.numbers_heading') }}</h2>
+  {% for group in numbers %}
+    <table class="catalog-table" data-observation-group>
+      <thead>
+        <tr><th colspan="3">{{ group.metric }} <span class="mono">{{ group.period_start }} &ndash; {{ group.period_end }}</span></th></tr>
+      </thead>
+      <tbody>
+        {% for row in group.rows %}
+          <tr data-observation-id="{{ row.id }}">
+            <td class="u-w-14pct"><span class="badge">{{ t_enum('observation_kind', row.kind) }}</span></td>
+            <td class="u-w-24pct mono">{{ row.value }}</td>
+            <td>
+              <div>{{ row.words }}</div>
+              {% if row.source.label %}
+                <div class="source-cite u-mt-4px">
+                  {{ t('common.source') }}
+                  {% if row.source.exists %}
+                    <a href="/catalog?file={{ row.source.file | urlencode }}&amp;back={{ next_path | urlencode }}">{{ row.source.label }}</a>
+                  {% else %}
+                    {{ row.source.label }}
+                  {% endif %}
+                </div>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+</section>
+{% endif %}

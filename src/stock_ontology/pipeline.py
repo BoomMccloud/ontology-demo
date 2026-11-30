@@ -16,12 +16,14 @@ from stock_ontology.config import SUPPORTED_EXTENSIONS, NoteConflictError, note_
 from stock_ontology.dates import is_iso_day, published_day, states_day
 from stock_ontology.db import LeaseLostError, OntologyDB, RegistryChangedError, node_meta
 from stock_ontology.llm import EXTRACTION_STAGES, LLMClient
+from stock_ontology.observations import read_observation
 from stock_ontology.registry import FacetSchemaError, OntologyRegistry
 from stock_ontology.models import (
     Edge,
     ExtractionResult,
     Node,
     NodeType,
+    Observation,
     derive_sentiment_from_stance,
     facets_list_to_dict,
     normalize_sentiment,
@@ -72,7 +74,8 @@ class IngestReport:
     edges_created_or_updated: int = 0
     # Extracted edges held in `pending_edges` because the registry does not map their relation: name -> count.
     unmapped_relations_pending: dict[str, int] = field(default_factory=dict)
-    # Date or money facets still invalid after the last extraction attempt, dropped: key -> count.
+    # Date or money facets still invalid after the last extraction attempt, and refused numbers under
+    # `observations`, dropped: key -> count.
     invalid_facets_dropped: dict[str, int] = field(default_factory=dict)
     # Regenerations by extraction run (`entities`, `events`, `views`; `document` for a one-call client).
     extraction_retries: dict[str, int] = field(default_factory=dict)
@@ -237,6 +240,12 @@ class IngestionPipeline:
             lines.append("")
             lines.append("Required edge facets (put each in the edge's `facets`):")
             lines.extend(f"- {relation}: {', '.join(keys)}" for relation, keys in required_edges.items())
+        if self.registry.metrics:
+            lines.append("")
+            lines.append("Metrics (use the exact name; numbers for other metrics aren't observations):")
+            for metric in self.registry.metrics:
+                only = f"; only for {', '.join(metric.companies)}" if metric.companies else ""
+                lines.append(f"- {metric.name} ({metric.unit}{only}): {metric.definition}")
         return "\n".join(lines)
 
     def _resolve_canonical_node(
@@ -547,8 +556,12 @@ class IngestionPipeline:
             )
             for edge in result.edges
         ]
+        observations = [
+            item.model_copy(update={"company_ref": renamed.get(item.company_ref, item.company_ref)})
+            for item in result.observations
+        ]
         return ExtractionResult(
-            entities=entities, themes=themes, events=events, views=views, edges=edges,
+            entities=entities, themes=themes, events=events, views=views, edges=edges, observations=observations,
             published_text=result.published_text,
         )
 
@@ -578,6 +591,7 @@ class IngestionPipeline:
         relation, not written to `edges`; its name is counted in `pending_relations`.
         `stage_cursor` records which extraction run owns the item being written, so a refused
         write regenerates that run. An edge with an unresolved endpoint is added to `unresolved_refs`.
+        A number that breaks a rule is counted in `dropped_facets` under `observations`.
         """
         cursor: dict[str, str | None] = stage_cursor if stage_cursor is not None else {}
         cursor["stage"] = "entities"
@@ -766,6 +780,31 @@ class IngestionPipeline:
                 )
             )
             edges_written += 1
+
+        # 4. Store the numbers `text` states for a listed metric. Nothing here regenerates the extraction.
+        stored: list[Observation] = []
+        for item in extraction.observations if text is not None else ():
+            company_id = self._resolve_node_ref(item.company_ref or "", ref_map)
+            node = self.db.get_node(company_id) if company_id else None
+            company = None
+            if node is not None and node.facets.get("entity_type") == "company":
+                ticker = node.facets.get("ticker")
+                match = self.registry.resolve_company(
+                    node.name, ticker=str(ticker) if ticker else None, aliases=node.aliases
+                )
+                company = match.spec if match is not None else None
+            observation = read_observation(
+                item, text=text, metrics=self.registry.metrics, company=company,
+                id=f"obs_{uuid.uuid4().hex[:12]}", company_id=company_id, source_doc_id=doc_id,
+            )
+            if observation is None:
+                if dropped_facets is not None:
+                    dropped_facets["observations"] = dropped_facets.get("observations", 0) + 1
+                continue
+            # The model naming one number twice doesn't make two.
+            if not any(observation.model_copy(update={"id": other.id}) == other for other in stored):
+                self.db.insert_observation(observation)
+                stored.append(observation)
 
         return nodes_written, edges_written, entity_ids
 
@@ -1207,14 +1246,15 @@ class IngestionPipeline:
 
 
 def _merge_stages(results: list[ExtractionResult]) -> ExtractionResult:
-    """One `ExtractionResult` holding the nodes and edges of `results`, and the passage the event run names for
-    the note's publish date; the edge objects are shared."""
+    """One `ExtractionResult` holding the nodes, edges and numbers of `results`, and the passage the event run
+    names for the note's publish date; the edge objects are shared."""
     return ExtractionResult.model_construct(
         entities=[n for r in results for n in r.entities],
         themes=[n for r in results for n in r.themes],
         events=[n for r in results for n in r.events],
         views=[n for r in results for n in r.views],
         edges=[e for r in results for e in r.edges],
+        observations=[o for r in results for o in r.observations],
         published_text=next((r.published_text for r in results if r.published_text), None),
     )
 

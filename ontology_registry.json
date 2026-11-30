@@ -219,7 +219,8 @@
           "year_end_month": 9,
           "effective_from": null
         }
-      ]
+      ],
+      "reporting_currency": "USD"
     },
     {
       "name": "Microsoft",
@@ -233,7 +234,8 @@
           "year_end_month": 6,
           "effective_from": null
         }
-      ]
+      ],
+      "reporting_currency": "USD"
     },
     {
       "name": "NVIDIA",
@@ -248,7 +250,8 @@
           "year_end_month": 1,
           "effective_from": null
         }
-      ]
+      ],
+      "reporting_currency": "USD"
     },
     {
       "name": "TSMC",
@@ -263,7 +266,8 @@
           "year_end_month": 12,
           "effective_from": null
         }
-      ]
+      ],
+      "reporting_currency": "TWD"
     },
     {
       "name": "Vertiv",
@@ -278,7 +282,8 @@
           "year_end_month": 12,
           "effective_from": null
         }
-      ]
+      ],
+      "reporting_currency": "USD"
     }
   ],
   "themes": [
@@ -319,6 +324,34 @@
       "description": "Geographic diversification of leading-edge semiconductor fabrication and assembly.",
       "aliases": [
         "Supply Chain Resilience"
+      ]
+    }
+  ],
+  "metrics": [
+    {
+      "name": "Revenue",
+      "definition": "Total company revenue for the period.",
+      "unit": "money",
+      "companies": []
+    },
+    {
+      "name": "EPS",
+      "definition": "Earnings per share.",
+      "unit": "money_per_share",
+      "companies": []
+    },
+    {
+      "name": "Gross margin",
+      "definition": "Gross profit divided by revenue.",
+      "unit": "percent",
+      "companies": []
+    },
+    {
+      "name": "Greater China revenue",
+      "definition": "Revenue the company reports for Greater China.",
+      "unit": "money",
+      "companies": [
+        "Apple"
       ]
     }
   ],

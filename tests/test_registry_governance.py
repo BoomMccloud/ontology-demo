@@ -283,6 +283,38 @@ def test_registry_stored_before_fiscal_year_keeps_its_revision() -> None:
     assert OntologyRegistry.model_validate(legacy).revision() == before
 
 
+def test_registry_stored_before_metrics_and_reporting_currency_keeps_its_revision() -> None:
+    shipped = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
+    legacy = shipped.official_definitions()
+    legacy.pop("metrics")
+    for company in legacy["companies"]:
+        company.pop("reporting_currency")
+    before = "sha256:" + hashlib.sha256(
+        json.dumps(legacy, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    stored = OntologyRegistry.model_validate(legacy)
+    assert stored.revision() == before != shipped.revision()
+    assert stored.official_definitions() == legacy and "metrics" not in stored.model_dump(mode="json", exclude_none=True)
+    assert stored.schema_stamp() == shipped.schema_stamp(), "neither list is part of what stored facets are checked against"
+
+
+def test_shipped_registry_lists_the_metrics_and_reporting_currencies() -> None:
+    """The requester owns both lists (proposal observations-and-metrics)."""
+    shipped = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
+    assert [(m.name, m.definition, m.unit, m.companies) for m in shipped.metrics] == [
+        ("Revenue", "Total company revenue for the period.", "money", []),
+        ("EPS", "Earnings per share.", "money_per_share", []),
+        ("Gross margin", "Gross profit divided by revenue.", "percent", []),
+        ("Greater China revenue", "Revenue the company reports for Greater China.", "money", ["Apple"]),
+    ]
+    assert {c.name: c.reporting_currency for c in shipped.companies} == {
+        "Apple": "USD", "Microsoft": "USD", "NVIDIA": "USD", "TSMC": "TWD", "Vertiv": "USD",
+    }
+    for refused in ("usd", "US", "US$"):
+        with pytest.raises(ValueError, match="reporting_currency"):
+            CompanySpec(name="Bad", reporting_currency=refused)
+
+
 def test_fiscal_year_end_month_follows_the_dated_history() -> None:
     spec = CompanySpec(name="Switcher", fiscal_year=[
         FiscalYearEntry(year_end_month=6),

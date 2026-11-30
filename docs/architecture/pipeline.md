@@ -6,6 +6,8 @@ changes the graph.
 ## Files
 
 - `src/stock_ontology/pipeline.py`
+- `src/stock_ontology/observations.py` reads an Observation's number, currency and
+  period from the note's words.
 - `src/stock_ontology/llm/prompts.py` holds the extraction and consensus
   prompts the pipeline sends through the LLM layer.
 
@@ -58,11 +60,12 @@ plain run.
    - `entities`: entities, themes, and `WORKS_AT`, `OWNS`, `BUY`, `COMPETE`
      and `EXPOSED_TO` edges. Only this run creates entities and themes.
    - `events`: events and their edges, linked to the resolved entities and themes,
-     and the passage that gives the note's own publish date.
+     the numbers stated for the applied registry's metrics, which the catalog
+     lists, and the passage that gives the note's own publish date.
    - `views`: views and their edges, linked to everything resolved so far.
 
    Each run's output schema only allows the node types it owns, and only the
-   event run's has `published_text`. A run's new temp IDs are namespaced so runs
+   event run's has `observations` and `published_text`. A run's new temp IDs are namespaced so runs
    cannot collide. A refused write repeats the
    run that owns the item and every later run, up to `MAX_EXTRACTION_ATTEMPTS`
    for the note. `IngestReport.extraction_retries` counts these by run, and
@@ -74,7 +77,12 @@ plain run.
    Embedding similarity never merges nodes. New and changed nodes are embedded
    in one batch per note.
 5. Canonicalize edges through the registry and write nodes, edges, and
-   embeddings inside one transaction per document.
+   embeddings inside one transaction per document. The same transaction adds
+   the note's Observations: each extracted number that
+   `observations.read_observation` finds in the note's words, for a registry
+   company, a listed metric and a period. A refused number is counted in
+   `invalid_facets_dropped` as `observations` and repeats nothing. Correcting a
+   note's company moves or removes that note's Observations for it.
 6. Rebuild the `consensus` view for every company the note touched, through
    `LLMClient.synthesize_consensus`. Synthesis and its embedding run outside
    any write transaction. The result publishes only if the company's refresh

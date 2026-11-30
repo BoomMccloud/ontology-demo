@@ -36,6 +36,7 @@ from stock_ontology.models import (
     Edge,
     Node,
     NodeType,
+    Observation,
     normalize_sentiment,
     resolve_item_sentiment,
 )
@@ -242,7 +243,8 @@ class OntologyDB:
     def registry_rollout_rows(self) -> list[str]:
         """Serialize logical migration inputs and effects in deterministic row order."""
         result: list[str] = []
-        for table, key in (("nodes", "id"), ("edges", "id"), ("pending_edges", "id"), ("ingestion_log", "file_path")):
+        for table, key in (("nodes", "id"), ("edges", "id"), ("pending_edges", "id"), ("ingestion_log", "file_path"),
+                           ("observations", "id")):
             for row in self.conn.execute(f"SELECT * FROM {table} ORDER BY {key}"):
                 result.append(json.dumps({"table": table, **dict(row)}, ensure_ascii=False, sort_keys=True))
         return result
@@ -495,8 +497,10 @@ class OntologyDB:
         return {str(r["id"]) for r in rows}
 
     def delete_document_artifacts(self, doc_id: str) -> None:
-        """Remove doc-scoped nodes, edges, pending edges, and vectors while keeping canonical entities/themes."""
+        """Remove doc-scoped nodes, edges, pending edges, Observations, and vectors while keeping canonical
+        entities/themes."""
         with self.transaction():
+            self.conn.execute("DELETE FROM observations WHERE source_doc_id = ?", (doc_id,))
             self.conn.execute("DELETE FROM note_entities WHERE doc_id = ?", (doc_id,))
             doc_node_rows = self.conn.execute(
                 "SELECT id FROM nodes WHERE source_doc_id = ?", (doc_id,)
@@ -518,16 +522,17 @@ class OntologyDB:
             self.conn.execute("DELETE FROM nodes WHERE source_doc_id = ?", (doc_id,))
 
     def list_artifact_doc_ids(self) -> set[str]:
-        """Return every `source_doc_id` referenced by a node, an edge, or a pending edge."""
+        """Return every `source_doc_id` referenced by a node, an edge, a pending edge, or an Observation."""
         rows = self.conn.execute(
             "SELECT source_doc_id FROM nodes WHERE source_doc_id IS NOT NULL "
             "UNION SELECT source_doc_id FROM edges WHERE source_doc_id IS NOT NULL "
-            "UNION SELECT source_doc_id FROM pending_edges WHERE source_doc_id IS NOT NULL"
+            "UNION SELECT source_doc_id FROM pending_edges WHERE source_doc_id IS NOT NULL "
+            "UNION SELECT source_doc_id FROM observations"
         ).fetchall()
         return {str(r["source_doc_id"]) for r in rows}
 
-    def count_document_artifacts(self, doc_id: str) -> tuple[int, int]:
-        """Return (nodes, edges) that `delete_document_artifacts(doc_id)` would remove."""
+    def count_document_artifacts(self, doc_id: str) -> tuple[int, int, int]:
+        """Return (nodes, edges, Observations) that `delete_document_artifacts(doc_id)` would remove."""
         nodes = self.conn.execute(
             "SELECT COUNT(*) FROM nodes WHERE source_doc_id = ?", (doc_id,)
         ).fetchone()[0]
@@ -540,7 +545,10 @@ class OntologyDB:
             """,
             (doc_id, doc_id, doc_id),
         ).fetchone()[0]
-        return int(nodes), int(edges)
+        observations = self.conn.execute(
+            "SELECT COUNT(*) FROM observations WHERE source_doc_id = ?", (doc_id,)
+        ).fetchone()[0]
+        return int(nodes), int(edges), int(observations)
 
     def update_edge(
         self,
@@ -562,13 +570,14 @@ class OntologyDB:
             )
 
     def merge_node_into(self, loser_id: str, survivor_id: str) -> int:
-        """Repoint the loser's edges and claims to the survivor, then delete the loser and its vector.
+        """Repoint the loser's edges, Observations and claims to the survivor, then delete the loser and its vector.
 
         Self-loops on the survivor created by the repoint are dropped; returns how many. Copying the loser's
         names and facets onto the survivor is the caller's job (`upsert_node`).
         """
         with self.transaction():
             self.claims.repoint_node(loser_id, survivor_id)
+            self.conn.execute("UPDATE observations SET company_id = ? WHERE company_id = ?", (survivor_id, loser_id))
             self.conn.execute(
                 "INSERT OR IGNORE INTO note_entities (doc_id, entity_id) "
                 "SELECT doc_id, ? FROM note_entities WHERE entity_id = ?",
@@ -719,7 +728,11 @@ class OntologyDB:
             )
 
     def remove_note_entity(self, doc_id: str, entity_id: str) -> bool:
+        """Remove the entity from the note, with the note's Observations for it; False when it isn't in the note."""
         with self.transaction():
+            self.conn.execute(
+                "DELETE FROM observations WHERE source_doc_id = ? AND company_id = ?", (doc_id, entity_id)
+            )
             result = self.conn.execute(
                 "DELETE FROM note_entities WHERE doc_id = ? AND entity_id = ?", (doc_id, entity_id)
             )
@@ -728,7 +741,35 @@ class OntologyDB:
     def relink_note_entity(self, doc_id: str, entity_id: str, replacement_id: str) -> None:
         with self.transaction():
             self.add_note_entities(doc_id, (replacement_id,))
+            self.conn.execute(
+                "UPDATE observations SET company_id = ? WHERE source_doc_id = ? AND company_id = ?",
+                (replacement_id, doc_id, entity_id),
+            )
             self.remove_note_entity(doc_id, entity_id)
+
+    def insert_observation(self, observation: Observation) -> None:
+        """Add one Observation. Nothing edits one, except that its company follows a merge or a relink."""
+        row = observation.model_dump()
+        with self.transaction():
+            self.conn.execute(
+                f"INSERT INTO observations ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",  # noqa: S608
+                list(row.values()),
+            )
+
+    def list_observations(self, company_id: str) -> list[dict[str, Any]]:
+        """A company's Observations with their notes' paths, by metric, newest period first, then kind, newest
+        note first. Empty on a read-only database from before they were stored."""
+        if self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'observations'"
+        ).fetchone() is None:
+            return []
+        rows = self.conn.execute(
+            "SELECT o.*, l.file_path FROM observations o LEFT JOIN ingestion_log l ON l.doc_id = o.source_doc_id "
+            "WHERE o.company_id = ? "
+            "ORDER BY o.metric, o.period_end DESC, o.period_start DESC, o.kind, l.ingested_at DESC, o.id",
+            (company_id,),
+        )
+        return [dict(row) for row in rows]
 
     def upsert_ingestion_log(
         self,
