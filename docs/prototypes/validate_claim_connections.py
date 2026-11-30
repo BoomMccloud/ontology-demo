@@ -143,7 +143,7 @@ def note_view(db, i, name, about, as_of=None, kind="channel_check"):
 
 
 def thesis(db, i, co, text, theme="edge", status="open"):
-    db.conn.execute("INSERT INTO claim_theses VALUES(?,?,?,?,?,?,?,?)", (i, theme, co, text, status, "" if status == "open" else "why", "2026-09-01", "2026-09-01"))
+    db.conn.execute("INSERT INTO claim_theses VALUES(?,?,?,?,'positive',?,?,?,?)", (i, theme, co, text, status, "" if status == "open" else "why", "2026-09-01", "2026-09-01"))
 
 
 def cat(db, i, t, event_text, by, pol, outcome, occ="open", ev=None, fol="open", added="2026-09-01", settle_by="2026-12-31", upd="2026-09-02"):

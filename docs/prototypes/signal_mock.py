@@ -29,6 +29,7 @@ EDGE, PACKAGING = "thm_edge_ai_and_on_device_pr_1b9146", "thm_advanced_semicondu
 THESES = [
     {
         "company": APPLE, "theme": EDGE, "statement": "Apple Intelligence will drive an iPhone upgrade cycle",
+        "sentiment": "positive",
         "catalysts": [
             {
                 "event": "Apple launches a foldable iPhone", "by_date": "2026-09-30", "settle_by": "2026-11-30",
@@ -58,6 +59,7 @@ THESES = [
     },
     {
         "company": APPLE, "theme": EDGE, "statement": "Apple Intelligence will not shorten the replacement cycle",
+        "sentiment": "negative",
         "catalysts": [{
             "event": "Apple delays a Siri AI feature", "by_date": "2027-02-28", "settle_by": "2027-07-31",
             "polarity": "support", "outcome": "iPhone units stay at or below +5% in FY27",
@@ -70,6 +72,7 @@ THESES = [
     },
     {
         "company": TSMC, "theme": EDGE, "statement": "On-device AI packaging ramps TSMC WMCM pricing power",
+        "sentiment": "positive",
         "catalysts": [{
             "event": "TSMC announces a wafer price increase", "by_date": "2027-01-31", "settle_by": "2027-04-30",
             "polarity": "support", "outcome": "Gross margin reaches 67%",
@@ -82,6 +85,7 @@ THESES = [
     },
     {
         "company": TSMC, "theme": PACKAGING, "statement": "CoWoS supply stays short through 2027",
+        "sentiment": "positive",
         "catalysts": [],
         "evidence": [("vw_trendforce_projects_pers_040aef", "supports")],
         "settle": ("accept", "Mock reason"),
@@ -116,7 +120,8 @@ def main():
 
         for t in THESES:
             clock["now"] = ADDED
-            thesis = run("claim.thesis.add", theme_id=t["theme"], company_ids=[t["company"]], statement=t["statement"])["thesis_ids"][0]
+            about = {"theme_id": t["theme"], "company_ids": [t["company"]]}
+            thesis = run("claim.thesis.add", **about, statement=t["statement"], sentiment=t["sentiment"])["thesis_ids"][0]
             fields = ("event", "by_date", "settle_by", "polarity", "outcome", "reason")
             ids = [run("claim.catalyst.add", thesis_id=thesis, **{k: c[k] for k in fields})["catalyst_id"] for c in t["catalysts"]]
             clock["now"] = datetime.now(UTC)

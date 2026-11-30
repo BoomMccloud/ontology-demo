@@ -141,7 +141,7 @@ def load_claims(db):
         for t in db.claims.company_theses(company):
             theses.append({
                 "id": t["id"], "co": t["company_id"], "theme": t["theme_id"], "text": t["statement"],
-                "status": STATUS[t["status"]], "reason": t["reason"], "upd": day(t["updated_at"]),
+                "sentiment": t["sentiment"], "status": STATUS[t["status"]], "reason": t["reason"], "upd": day(t["updated_at"]),
                 "cats": [{
                     "id": c["id"], "p": c["polarity"], "name": c["event"], "event": c["event"], "by": day(c["by_date"]),
                     "settle": day(c["settle_by"]), "outcome": c["outcome"], "why": c["reason"], "occ": c["occurred"],

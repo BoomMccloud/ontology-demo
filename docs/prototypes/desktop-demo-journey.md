@@ -249,7 +249,7 @@ About twelve minutes. Open `ontolog-signal.html?scenario`, then choose **Reset t
 | Adding and processing notes | Works | The result page, including a wait for consensus after the records are stored |
 | Matching an event, grading, evidence, settle by | Stored, with worker jobs that check them | Nothing in storage |
 | Undecided, Accept, Reject | Stored as open, accept, reject. A thesis always starts open | The page still lets one start as Accept |
-| Positive or negative thesis | None | `claim_theses.sentiment` |
+| Positive or negative thesis | Stored, required when a thesis is added | Nothing in storage |
 | Rumors | Labeled, weighed by a person author's accuracy, can be supported or contradicted | Showing that on the rumor |
 | Hint under the event | None | One fixed line on the catalyst form |
 | Suggesting a match or a result | Embeddings and ABOUT edges stored | A similarity check |
@@ -268,7 +268,7 @@ About twelve minutes. Open `ontolog-signal.html?scenario`, then choose **Reset t
 | Before and after | SUPERSEDES edge to the earlier consensus. The statement that caused it isn't stored |
 | What backs or contradicts a rumor | SUPPORTS and CONTRADICTS edges to the rumor view |
 | House view ring | `sentiment` on the linked events and views, through `claim_evidence` |
-| Positive or negative thesis | `claim_theses.sentiment`, planned |
+| Positive or negative thesis | `claim_theses.sentiment` |
 | Counts in the House view grid | Computed from `claim_evidence` and `claim_catalysts` |
 | Evidence over time on the market consensus page | `SUPPORTS` and `CONTRADICTS` edges |
 | House view, status, reason | `claim_theses` |

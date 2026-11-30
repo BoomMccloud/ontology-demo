@@ -121,7 +121,7 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 | `claim_theses.status` | `open` | **Undecided** | We haven't accepted or rejected it |
 | | `accept` | **Accept** | Settled. We believe the thesis holds for this company. It isn't a trade |
 | | `reject` | **Reject** | Settled. We don't believe it |
-| `claim_theses.sentiment`, planned | `positive`, `negative` | **Positive**, **Negative** | What the thesis means for its company. The PM sets it when adding the thesis. It isn't a trade, and the app never sets it |
+| `claim_theses.sentiment` | `positive`, `negative` | **Positive**, **Negative** | What the thesis means for its company. The PM sets it when adding the thesis. It isn't a trade, and the app never sets it |
 | `claim_catalysts.polarity` | `support`, `detract` | **Supports**, **Detracts** | What it means for the thesis if the prediction comes true, not if the event occurs |
 | `claim_catalysts.occurred` | `open`, `occurred`, `did_not_occur` | **Waiting**, **Occurred**, **Did not occur** | Whether the event we watch for occurred |
 | `claim_catalysts.followed` | `open`, `followed`, `did_not_follow` | **Waiting**, **Came true**, **Did not come true** | Whether our prediction came true |
