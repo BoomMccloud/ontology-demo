@@ -1,8 +1,8 @@
 ---
 proposal_id: "claim-contract"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "3cb8502 @ .claude/worktrees/merge-catalysts"
+candidate: "c55dfe4 @ .claude/worktrees/merge-catalysts"
 ---
 
 # Proposal: Match the Claim Layer to the Customer's Data Contract
@@ -196,6 +196,57 @@ None blocks proof.
 - `claim.thesis.add` no longer sets a status, so the theme page's add form loses its status and reason fields.
 
 ## Build
+
+Candidate: `c55dfe4 @ .claude/worktrees/merge-catalysts (branch proposal/catalyst-resolution)`, the commit of the reported uncommitted tree on `d2c3603`, unchanged. Protected witness `tests/test_claim_contract.py` is still blob `633d8a7abf91a407ad86a6b1c3f6b052ba154275`.
+
+### Files changed
+
+- `src/stock_ontology/db/schema.py`: the three contract tables. CHECKs cover closed sets, a reason once settled, and `settle_by` not before `by_date`. Evidence has a unique index on thesis, `COALESCE(catalyst_id, '')` and node, and a composite key that keeps a catalyst's evidence under its own thesis. The shape check refuses Phase 1, one-event and prediction shapes that hold rows and drops empty ones.
+- `src/stock_ontology/db/claims.py`: `ClaimStore` in the new shape, taking the worker clock's timestamp. `match_events` and `target_records` define which records can be chosen, for both the job and the page. Merge repointing keeps a confirmed link.
+- `src/stock_ontology/services/processing.py`: the 13 claim kinds and their shape checks. The window kind is gone.
+- `src/stock_ontology/worker.py`: the claim job reruns `check_claim` and enforces every rule. The suggestion job offers each target only records it can take and rechecks them when storing. The window job, automatic moves and history are gone.
+- `src/stock_ontology/models.py`, `src/stock_ontology/llm/{base,prompts,router}.py`: `suggest_evidence`, and the strict `EvidenceAnswer` with one list per kind of link.
+- `src/stock_ontology/web/research/{views,routes}.py`, `web/templates/{thesis,theme}.html`, `web/templates/partials/section_theses.html`, `web/static/claims.js`: the new shape on all three pages, and the thesis page's forms in each state that allows them. `claims.js` changed only its comments.
+- `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: the contract's fixed words. The dropped features' keys are removed.
+- `README.md`: the theme paragraph, the listed constraints, and the evidence-count entry removed. One constraint added: offer the model only the targets each record can take, and never move a suggested link from a catalyst to its thesis.
+- `docs/architecture/{README,pipeline,storage,web}.md`: the new shape, jobs and pages. Every `::test_` name cited in README and docs/architecture exists (checked by script).
+- `tests/test_db.py`, `tests/test_worker.py`, `tests/test_llm_router.py`, `tests/test_claims.py`, `tests/test_i18n.py`, `tests/test_web_research.py`, `tests/test_ontology_mutations.py`: Build's unit tests, with the claim cases Frame lists in the new shape.
+- `tests/test_catalyst_resolution.py`: its six listed claim cases removed, since the witness replaces them. Its note cases keep their assertions, with claim rows in the new shape. The one-event shape with links stays as an old shape. `NOTE_1`'s event dates moved from February to March 2025 so its event falls in the match window.
+
+### Unit evidence
+
+Logs are in `/private/tmp/claude-502/-Users-jasonbxu-Documents-GitHub-stock-ontology/9b2e811a-8690-4aa2-9e0d-12d04beaa69e/scratchpad/build-cc`. The log names below are in that folder.
+
+- `uv run pytest -q tests/test_db.py`: RED before its code, 39 failed (missing store methods, tables and columns); log: `red-db.log`. GREEN: 83 passed; log: `green-db.log`. The 2 failures left in that log are CLI ingest tests that were waiting on the worker change; they pass in the final run.
+- `python -m pytest -q tests/test_worker.py`, against an unmodified `git archive d2c3603` copy: RED, 82 failed (unknown claim kinds, no `suggest_evidence`); log: `red-worker.log`. The same tests were also run in the worktree, and failed, before the job code.
+- `python -m pytest -q tests/test_llm_router.py`, against the same copy: RED, 5 failed (no `EvidenceAnswer`, `EvidenceSuggestions` or prompt); log: `red-router.log`. GREEN: 22 passed; log: `green-router.log`. I drafted the answer format before these tests, so this RED comes from the d2c3603 sources and not from a run before the code was written.
+- `uv run pytest -q tests/test_claims.py tests/test_i18n.py tests/test_web_research.py`: RED before the views, templates and locales, 8 failed; log: `red-web.log`.
+- `uv run pytest -q tests/test_db.py tests/test_worker.py tests/test_llm_router.py tests/test_claims.py tests/test_i18n.py tests/test_web_research.py tests/test_ontology_mutations.py tests/test_catalyst_resolution.py`: GREEN, 333 passed; log: `unit-green.log`. After it I corrected one test comment in `tests/test_worker.py`; the full gate below covers that.
+- `tests/test_ontology_mutations.py` and `tests/test_catalyst_resolution.py` have no RED of their own. They were migrated after the job code. New cases there include an operator repair that merges a company holding claims.
+
+### Green evidence
+
+- Decisive witness: `uv run pytest -q tests/test_claim_contract.py` at d2c3603: 35 failed, 4 passed; log: `witness-red.log`. Now: 39 passed; log: `witness-green.log`.
+- Gate: `uv run pytest -q`: 913 passed; log: `gate-pytest.log`.
+- Gate: `uv run ruff check`: clean; log: `gate-ruff.log`.
+
+Limits: no live model was called, so the new prompt's answer quality is unmeasured. The pages were checked through `TestClient` only, not viewed in a browser. The five non-English translations are mine and no speaker has reviewed them.
+
+### Intervention record
+
+- `None`. I added no intervention ledger entry; Frame and Proof name none.
+
+### Deviations
+
+- None.
+
+Choices made inside the contract, for Audit:
+
+- A suggested link to a target that can't take the record is dropped with a warning, never moved to the thesis.
+- On a settled thesis, evidence can be linked, confirmed and removed, and catalysts added and removed. The contract puts no Open condition on those.
+- A merge of two confirmed links on one target keeps the survivor's polarity.
+- Past due and Past settle by are still shown on a settled thesis's catalysts. They are computed labels and offer no action there.
+- Frame lists records without a date as not choosable. They are left out of the forms, and the contract's "Needs a date" list is not shown, per open choice 5.
 
 ## Audit
 
