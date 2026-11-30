@@ -282,6 +282,8 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # An ingested note is final: `changed` when its file's content no longer matches the recorded
     # extraction, `missing` when its file is gone. The recorded facts stay either way.
     ("ingestion_log", "disk_state", "TEXT NOT NULL DEFAULT 'current'"),
+    # The one exact day the note's text gives as its own, set when it is first logged. Earlier notes have none.
+    ("ingestion_log", "publish_date", "TEXT"),
 )
 
 

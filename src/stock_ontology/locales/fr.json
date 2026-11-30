@@ -825,6 +825,8 @@
   "note_reader.job_superseded": "La note a changé ; une tâche plus récente a remplacé la précédente.",
   "note_reader.disk_changed": "Le fichier de cette note a changé après son ingestion. Les notes ingérées sont définitives : les faits ci-dessous viennent de l'original. Enregistrez la modification comme une nouvelle note.",
   "note_reader.disk_missing": "Le fichier de cette note n'est plus sur le disque. Ses faits ingérés restent dans l'ontologie.",
+  "note_reader.published": "Publiée",
+  "note_reader.ingested": "Ingérée",
   "catalog.note_changed": "Modifiée sur le disque",
   "catalog.note_missing": "Fichier manquant",
   "service_error.alternate_names_list": "Saisissez les noms alternatifs sous forme de liste.",

@@ -1,9 +1,10 @@
-"""Whether a note's text states an exact day, so a date a model made up is not stored as fact."""
+"""Which exact days a note's text states, so a date a model made up is not stored as fact."""
 
 from __future__ import annotations
 
 import re
 from datetime import date
+from itertools import product
 
 # Month names and abbreviations by number: English, French, Spanish.
 _MONTHS = (
@@ -44,3 +45,37 @@ def states_day(text: str, iso_day: str) -> bool:
         rf"(?<!\d)0?{d}[/.]0?{m}[/.](?:{y}|{y % 100:02d})(?!\d)",
     )
     return any(re.search(pattern, text, re.IGNORECASE) for pattern in patterns)
+
+
+_AS_OF = r"(?<![^\W_])as[\s-]of(?![^\W_])"
+
+
+def published_day(text: str, passage: str | None) -> str | None:
+    """The one exact day `passage` gives, as an ISO date, or None unless `passage` is in `text` word for word,
+    isn't and doesn't directly follow an "as of" date, and states exactly one day."""
+    text, passage = " ".join(text.split()), " ".join((passage or "").split())
+    if not passage or re.search(_AS_OF, passage, re.IGNORECASE):
+        return None
+    # A passage cut inside a number or a range states a day the note doesn't: "21 January" isn't 1 January.
+    start = r"(?<!\d)(?<!\d[-–—/.])" if passage[0].isdigit() else ""
+    end = r"(?!\d)" if passage[-1].isdigit() else ""
+    if not any(
+        re.search(_AS_OF + r"[\W_]*$", text[: found.start()], re.IGNORECASE) is None
+        for found in re.finditer(start + re.escape(passage) + end, text)
+    ):
+        return None
+    years = {int(y) for y in re.findall(r"(?<!\d)\d{4}(?!\d)", passage)}
+    years |= {2000 + int(y) for y in re.findall(r"(?<!\d)\d{1,2}[/.]\d{1,2}[/.](\d{2})(?!\d)", passage)}
+    # `states_day` is slow over every day of every year, so try only days whose month is named or is the number
+    # beside the day's.
+    numbers = [int(n) for n in re.findall(r"(?<!\d)\d{1,2}(?!\d)", passage)]
+    beside = set(zip(numbers, numbers[1:], strict=False)) | set(zip(numbers[1:], numbers, strict=False))
+    named = {m for m, names in enumerate(_MONTHS, 1) if any(name in passage.lower() for name in names.split("|"))}
+    stated: set[str] = set()
+    for year, month, day in product(sorted(years), range(1, 13), {n for n in numbers if 1 <= n <= 31}):
+        iso_day = f"{year:04d}-{month:02d}-{day:02d}"
+        if (month in named or (month, day) in beside) and states_day(passage, iso_day):
+            stated.add(iso_day)
+            if len(stated) > 1:
+                return None
+    return stated.pop() if stated else None

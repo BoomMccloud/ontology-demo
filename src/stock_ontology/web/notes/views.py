@@ -431,6 +431,9 @@ class NoteExtraction:
     # An ingested note is final: `changed` when its file differs from the recorded extraction,
     # `missing` when its file is gone. Either way the recorded extraction is shown and not editable.
     disk_state: str = "current"
+    # When the note says it was published (ISO day, "" when it has none), and when it was ingested.
+    publish_date: str = ""
+    ingested_at: str = ""
 
 
 def _note_extraction(
@@ -450,6 +453,8 @@ def _note_extraction(
         # Corrections apply only to a note whose file still matches its extraction.
         actions_enabled = False
     content_hash = str(entry["content_hash"])
+    ingested = datetime.fromisoformat(entry["ingested_at"])
+    ingested = ingested.replace(tzinfo=UTC) if ingested.tzinfo is None else ingested.astimezone(UTC)
 
     doc_id = entry["doc_id"]
     entity_nodes = db.list_note_entities(doc_id)
@@ -486,6 +491,7 @@ def _note_extraction(
         can_add_entity=node_counts.get("entity", 0) > len(entities), entity_types=entity_types,
         can_add_relationship=can_edit_relationships and sum(node_counts.values()) > 1,
         relationship_model=relationship_model, disk_state=disk_state,
+        publish_date=entry["publish_date"] or "", ingested_at=ingested.strftime("%Y-%m-%d %H:%M UTC"),
     )
 
 

@@ -22,6 +22,13 @@ from stock_ontology.vocab import (
 _SENTIMENTS = format_choices(SENTIMENT.members, sep=" | ")
 _SENTIMENTS_TIGHT = format_choices(SENTIMENT.members, sep="|")
 
+_PUBLISH_DATE_RULES = """Publish date of the document (not of an event or view):
+- Set `published_text` to the shortest passage, copied verbatim with its label, that gives the exact day the document was published, such as `Published: 30 January 2027`. Use null when there is none or you are unsure.
+- Only a date given as the document's own counts: one labelled "Published", "Released" or "Dated", or a dateline or a date under its title. An "As of" date, the date of a source it quotes, and a date only in its file name don't count.
+- When it gives both an original and an updated date, use the updated date. When two dates both claim to be its publish date and it doesn't say why, use null.
+- When the document says it's internal or private, use null.
+"""
+
 EXTRACTION_SYSTEM_PROMPT = f"""You are an investment research ontology extractor for a stock fund.
 Extract structured knowledge strictly using the 4 ontology node types and directed edges:
 
@@ -55,7 +62,8 @@ Resolution & linking rules:
 - Capture entity relationships strictly using the minimal directed vocabulary:
   - Entity -> Entity: `buyer --BUY--> seller` (use `BUY` for all supply-chain/customer links, never `SUPPLIES_TO`/`CUSTOMER_OF`), `company --COMPETE--> company`, `parent --OWNS--> child/institution`, `person --WORKS_AT--> company/institution`.
   - Entity -> Theme: `entity --EXPOSED_TO--> theme` with a `sentiment` facet ({_SENTIMENTS}) instead of emitting `BENEFITS_FROM`, `HURT_BY`, or duplicate `RELATES_TO`.
-"""
+
+{_PUBLISH_DATE_RULES}"""
 
 EXTRACTION_STAGES: tuple[str, ...] = ("entities", "events", "views")
 """Extraction runs for one note, in order. Each run links to what the earlier runs resolved."""
@@ -99,7 +107,7 @@ Edges (use only these relations in this run):
 {_STAGE_LINKING}"""
 
 EVENT_STAGE_PROMPT = f"""You are an investment research ontology extractor for a stock fund.
-This is run 2 of 3. Extract ONLY events and their edges. Entities and themes are already resolved and listed in the prompt; do not create any.
+This is run 2 of 3. Extract ONLY events and their edges, and the passage that gives the document's publish date. Entities and themes are already resolved and listed in the prompt; do not create any.
 
 event: Any objective observation, fact, news item, earnings release, meeting, or upcoming catalyst.
 - Give each event a `temp_id` like `ev1`.
@@ -116,6 +124,7 @@ Edges (use only these relations in this run):
 - `event --RELATES_TO--> theme`.
 - `event --AUTHORED_BY--> person|institution`.
 
+{_PUBLISH_DATE_RULES}
 {_STAGE_LINKING}"""
 
 VIEW_STAGE_PROMPT = f"""You are an investment research ontology extractor for a stock fund.

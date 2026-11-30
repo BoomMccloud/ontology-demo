@@ -56,7 +56,8 @@ search bar.
   `resolve_safe_note_path`. The note page (`?file=`) hands its reader partial
   one frozen `NoteDetail` (with `NoteCompanyChip`, `NoteAuthorChip` and
   `NoteLink`s), built by `_note_detail`. The reader shows the current ontology
-  extraction above the source. A note with no ingestion log entry shows **Not
+  extraction above the source, with when a logged note was ingested and, when one
+  is stored, its publish date, below any changed or missing notice. A note with no ingestion log entry shows **Not
   processed** and can be processed on demand; any other note is final. The
   reader and every catalog list mark one whose file changed or is missing
   (`data-note-state`).

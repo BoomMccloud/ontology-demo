@@ -825,6 +825,8 @@
   "note_reader.job_superseded": "ノートが変更され、新しいジョブに置き換わりました。",
   "note_reader.disk_changed": "このノートのファイルは取り込み後に変更されました。取り込み済みのノートは確定しているため、以下の事実は元の内容に基づきます。変更は新しいノートとして保存してください。",
   "note_reader.disk_missing": "このノートのファイルはディスク上にありません。取り込まれた事実はオントロジーに残っています。",
+  "note_reader.published": "公開日",
+  "note_reader.ingested": "取り込み日時",
   "catalog.note_changed": "ファイル変更あり",
   "catalog.note_missing": "ファイルなし",
   "service_error.alternate_names_list": "別名はリスト形式で入力してください。",

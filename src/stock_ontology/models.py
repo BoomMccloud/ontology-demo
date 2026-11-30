@@ -353,11 +353,18 @@ class ExtractedEdge(BaseModel):
 class ExtractionResult(BaseModel):
     """Full structured extraction output for a single unstructured document."""
 
+    model_config = _sent_as_required(nullable=("published_text",))
+
     entities: list[ExtractedEntity] = Field(default_factory=list)
     events: list[ExtractedEvent] = Field(default_factory=list)
     views: list[ExtractedView] = Field(default_factory=list)
     themes: list[ExtractedTheme] = Field(default_factory=list)
     edges: list[ExtractedEdge] = Field(default_factory=list)
+    published_text: str | None = Field(
+        default=None,
+        description="Shortest passage, copied verbatim from the document with its label, that gives the exact day the "
+        "document itself was published. Null when there is none or unsure.",
+    )
 
 
 class EntityStageResult(BaseModel):
@@ -369,10 +376,17 @@ class EntityStageResult(BaseModel):
 
 
 class EventStageResult(BaseModel):
-    """Extraction run 2: the note's events and their edges to resolved nodes."""
+    """Extraction run 2: the note's events and their edges to resolved nodes, and the passage that dates it."""
+
+    model_config = _sent_as_required(nullable=("published_text",))
 
     events: list[ExtractedEvent] = Field(default_factory=list)
     edges: list[ExtractedEdge] = Field(default_factory=list)
+    published_text: str | None = Field(
+        default=None,
+        description="Shortest passage, copied verbatim from the document with its label, that gives the exact day the "
+        "document itself was published. Null when there is none or unsure.",
+    )
 
 
 class ViewStageResult(BaseModel):

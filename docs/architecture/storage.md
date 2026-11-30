@@ -18,7 +18,8 @@ Pure definitions. Nothing here opens a connection.
 
 - `init_schema(conn, embedding_dim)` creates the tables and indexes:
   `nodes`, `edges`, `node_vectors` (a `vec0` virtual table, cosine distance),
-  `ingestion_log`, `note_entities` (current document-to-canonical-entity
+  `ingestion_log` (one row per note, with its publish date, set when the row is
+  first written and empty for notes logged before it), `note_entities` (current document-to-canonical-entity
   membership), `db_metadata`, `node_lookup` (casefolded names and
   aliases, for exact-match resolution), `jobs` (kind, target and revision,
   priority, state, stage, attempts, next attempt time, claim ID, lease expiry,

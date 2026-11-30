@@ -21,9 +21,11 @@ The agent's chat models are Pydantic AI's own, built here in `agent_model.py`.
 `LLMClient` has these methods:
 
 - `extract_stage(stage=...)` runs one ordered extraction (`entities`, `events`
-  or `views`) and returns an `ExtractionResult`. Providers and the router
+  or `views`) and returns an `ExtractionResult`. The `events` run also names the
+  passage that gives the note's publish date (`published_text`). Providers and the router
   implement it; a client without it falls back to `extract_document`.
-- `extract_document(...)` returns an `ExtractionResult` from one call.
+- `extract_document(...)` returns an `ExtractionResult` from one call, with that
+  passage.
 - `synthesize_consensus(...)` returns a `ConsensusSynthesis`.
 - `embed_texts(texts)` returns vectors.
 

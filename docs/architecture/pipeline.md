@@ -19,9 +19,12 @@ edges through ingestion, then refresh affected consensus.
 
 An ingested note is final. Its log entry is written in the transaction that
 writes its rows, so an entry means a completed extraction, and an unfinished
-one leaves none. A note with an entry is never re-extracted or removed, because
-matched events and evidence point at its nodes. When its
-file changes, `process_note` and `run` keep its facts and record
+one leaves none. The entry also holds the note's publish date, set once: the
+one exact day given by the passage the extraction names in `published_text`
+(`dates.published_day`), or empty. A refused passage is counted in
+`invalid_facets_dropped` as `publish_date` and repeats nothing. A note with an entry
+is never re-extracted or removed, because matched events and evidence point at
+its nodes. When its file changes, `process_note` and `run` keep its facts and record
 `ingestion_log.disk_state = 'changed'` with the file's size and mtime. When
 its file is gone, `run` keeps its facts and log entry and records `missing`.
 `services.notes.has_changes` stops reporting either, so scans don't loop, and
@@ -54,11 +57,13 @@ plain run.
    recent ones.
    - `entities`: entities, themes, and `WORKS_AT`, `OWNS`, `BUY`, `COMPETE`
      and `EXPOSED_TO` edges. Only this run creates entities and themes.
-   - `events`: events and their edges, linked to the resolved entities and themes.
+   - `events`: events and their edges, linked to the resolved entities and themes,
+     and the passage that gives the note's own publish date.
    - `views`: views and their edges, linked to everything resolved so far.
 
-   Each run's output schema only allows the node types it owns, and its new
-   temp IDs are namespaced so runs cannot collide. A refused write repeats the
+   Each run's output schema only allows the node types it owns, and only the
+   event run's has `published_text`. A run's new temp IDs are namespaced so runs
+   cannot collide. A refused write repeats the
    run that owns the item and every later run, up to `MAX_EXTRACTION_ATTEMPTS`
    for the note. `IngestReport.extraction_retries` counts these by run, and
    `unresolved_edge_refs` counts edges whose endpoint matched no node. A client

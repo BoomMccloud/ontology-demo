@@ -396,6 +396,22 @@ def test_the_schema_sent_to_a_model_makes_it_state_a_date_or_null(model: str, fi
     assert getattr(built, field) is None, "an answer without it still validates"
 
 
+@pytest.mark.parametrize("model", ["EventStageResult", "ExtractionResult"])
+def test_the_schema_sent_to_a_model_makes_it_name_the_publish_date_passage_or_null(model: str) -> None:
+    """Optional, a model leaves the field out, as it did with event dates (2026-11-29)."""
+    import stock_ontology.models as models
+
+    result = getattr(models, model)
+    schema = result.model_json_schema()
+    assert "published_text" in schema["required"]
+    field = schema["properties"]["published_text"]
+    assert "default" not in field
+    assert {option["type"] for option in field["anyOf"]} == {"string", "null"}
+    assert result.model_validate({}).published_text is None, "an answer without it still validates"
+    for other in (models.EntityStageResult, models.ViewStageResult):
+        assert "published_text" not in other.model_json_schema()["properties"]
+
+
 def test_the_generic_endpoint_sends_an_output_limit_and_other_providers_do_not() -> None:
     """Without one, a local model's repeated answer ran to its context size and blocked the server."""
     from stock_ontology.llm.providers.openai_compat import (

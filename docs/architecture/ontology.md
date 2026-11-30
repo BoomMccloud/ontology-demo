@@ -32,7 +32,9 @@ layer.
   and `normalize_sentiment` are re-exported from `vocab.py`.
 - LLM structured-output shapes used by ingestion: `ExtractedEntity`,
   `ExtractedEvent`, `ExtractedView`, `ExtractedTheme`, `ExtractedEdge`,
-  `ExtractionResult`, `ConsensusSynthesis`, and `FacetKV`. Their enum fields are
+  `ExtractionResult`, `ConsensusSynthesis`, and `FacetKV`. The one note-level
+  field is `published_text` on `ExtractionResult` and `EventStageResult`, the
+  passage that gives the note's own publish date, or null. Their enum fields are
   typed with the vocab `Literal`s behind a before-validator, so an
   out-of-vocabulary value becomes the field's fallback (an unknown sentiment
   becomes missing). The required subtypes (`entity_type`, `event_type`,

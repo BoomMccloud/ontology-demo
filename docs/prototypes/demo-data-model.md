@@ -361,7 +361,7 @@ The date beside a source note is its record's date, not a stored publish date.
 
 | Part | Today | Needed |
 | --- | --- | --- |
-| Publish date of a note | Not built | One date for each note, never on a node. Earlier notes stay empty |
+| Publish date of a note | Built in `ingestion_log` | One date for each note, never on a node. Earlier notes stay empty |
 | Theses and catalysts (C1, C2, C3, C7) | Built in `claim_theses` and `claim_catalysts` | Rename the status values to `open`, `accept`, `reject` |
 | Grading (C4, C5) | Columns and checks built, nothing writes them | Jobs that enforce the rules in Part 2, and a required `settle_by` column |
 | Evidence (C6) | Not in the database | `claim_evidence(thesis_id NOT NULL, catalyst_id, node_id NOT NULL, polarity, basis)` |

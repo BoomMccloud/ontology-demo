@@ -450,3 +450,43 @@ def test_note_reader_changed_and_missing_states_render_in_every_language(tmp_pat
         assert refused.status_code == 409, refused.text
         assert refused.json()["detail"] == translate("service_error.note_changed", lang=lang), lang
         assert refused.json()["detail"] != translate("service_error.stale_source_note", lang=lang), lang
+
+
+def test_note_reader_publish_and_ingestion_dates_render_in_every_language(tmp_path: Path) -> None:
+    """Published shows only when stored, Ingested for every logged note in UTC, both under a changed or missing
+    notice so the file's new text isn't shown as published then (proposal publish-date)."""
+    from fastapi.testclient import TestClient
+    from web_support import DIM as WEB_DIM
+    from web_support import FakeWebLLM, seed_web_db
+
+    from stock_ontology.web import create_app
+
+    db_path = tmp_path / "notes_i18n.db"
+    seed_web_db(db_path)
+    data_dir = tmp_path / "notes"
+    data_dir.mkdir()
+    for file in ("dated.md", "undated.md", "new.md"):
+        (data_dir / file).write_text("# Note\n\nBody.\n", encoding="utf-8")
+    logged = {"dated.md": "2027-01-30", "missing.md": "2027-02-02", "undated.md": None}
+    with OntologyDB(db_path, embedding_dim=WEB_DIM) as db:
+        for file, day in logged.items():
+            at = "2026-11-24T17:05:30+08:00" if file == "dated.md" else "2026-11-24T09:05:30"
+            db.upsert_ingestion_log(file, f"doc_{file}", "sha256:original", at, entity_ids=(), publish_date=day)
+        db.update_ingestion_stat("missing.md", None, None, disk_state="missing")
+    settings = Settings(db_path=db_path, embedding_dim=WEB_DIM, data_dir=data_dir, registry_path=tmp_path / "none.json")
+    llm = FakeWebLLM()
+    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model))
+    for lang in SUPPORTED_LANGUAGE_CODES:
+        published, ingested = (translate(f"note_reader.{key}", lang=lang) for key in ("published", "ingested"))
+        assert not {published, ingested} & {"note_reader.published", "note_reader.ingested"}, lang
+        assert lang == DEFAULT_LANGUAGE or ingested != translate("note_reader.ingested", lang=DEFAULT_LANGUAGE), lang
+        for file, day in logged.items():
+            page = html.unescape(client.get("/catalog", params={"file": file, "lang": lang}).text)
+            dates = re.search(r"<p[^>]*data-note-dates[^>]*>(.*?)</p>", page, re.DOTALL)
+            assert dates is not None, (lang, file)
+            shown = " ".join(re.sub(r"<[^>]*>", " ", dates.group(1)).split())
+            assert f"{ingested}: 2026-11-24 09:05 UTC" in shown, (lang, file)
+            assert (f"{published}: {day}" in shown) if day else (published not in shown), (lang, file)
+            if file != "undated.md":
+                assert page.index("data-note-state=") < dates.start(), (lang, file)
+        assert "data-note-dates" not in client.get("/catalog", params={"file": "new.md", "lang": lang}).text, lang

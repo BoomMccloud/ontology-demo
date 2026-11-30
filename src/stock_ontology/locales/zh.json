@@ -825,6 +825,8 @@
   "note_reader.job_superseded": "笔记已更改，新任务已替换上一个任务。",
   "note_reader.disk_changed": "此笔记的文件在抽取后已被修改。已抽取的笔记不可更改，下面的事实来自原始版本。请将修改另存为新笔记。",
   "note_reader.disk_missing": "此笔记的文件已不在磁盘上。其已抽取的事实仍保留在本体中。",
+  "note_reader.published": "发布日期",
+  "note_reader.ingested": "入库时间",
   "catalog.note_changed": "文件已更改",
   "catalog.note_missing": "文件缺失",
   "service_error.alternate_names_list": "请以列表形式输入别名。",

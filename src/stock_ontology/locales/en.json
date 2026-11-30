@@ -825,6 +825,8 @@
   "note_reader.job_superseded": "The note changed; a newer job replaced the last one.",
   "note_reader.disk_changed": "This note's file changed after it was ingested. Ingested notes are final, so the facts below are from the original. Save the change as a new note.",
   "note_reader.disk_missing": "This note's file is no longer on disk. Its ingested facts stay in the ontology.",
+  "note_reader.published": "Published",
+  "note_reader.ingested": "Ingested",
   "catalog.note_changed": "Changed on disk",
   "catalog.note_missing": "File missing",
   "service_error.alternate_names_list": "Enter alternate names as a list.",

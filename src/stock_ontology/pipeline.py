@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from stock_ontology.config import SUPPORTED_EXTENSIONS, NoteConflictError, note_revision
-from stock_ontology.dates import is_iso_day, states_day
+from stock_ontology.dates import is_iso_day, published_day, states_day
 from stock_ontology.db import LeaseLostError, OntologyDB, RegistryChangedError, node_meta
 from stock_ontology.llm import EXTRACTION_STAGES, LLMClient
 from stock_ontology.registry import FacetSchemaError, OntologyRegistry
@@ -156,11 +156,12 @@ class IngestionPipeline:
 
     def _log_note(
         self, rel_path: str, doc_id: str, content_hash: str, ingested_at: str, *,
-        size: int | None, mtime_ns: int | None, entity_ids: tuple[str, ...],
+        size: int | None, mtime_ns: int | None, entity_ids: tuple[str, ...], publish_date: str | None = None,
     ) -> None:
         """Record a completed extraction in the note's own transaction."""
         self.db.upsert_ingestion_log(
-            rel_path, doc_id, content_hash, ingested_at, size=size, mtime_ns=mtime_ns, entity_ids=entity_ids
+            rel_path, doc_id, content_hash, ingested_at, size=size, mtime_ns=mtime_ns, entity_ids=entity_ids,
+            publish_date=publish_date,
         )
         if self.note_logged is not None:
             self.note_logged(rel_path, doc_id, content_hash)
@@ -420,6 +421,10 @@ class IngestionPipeline:
             note_companies.clear()
             pending: dict[str, int] = {}
             dropped: dict[str, int] = {}
+            # The text gives the date, not the model: the passage is checked, and a refused one is only counted.
+            publish_date = published_day(text, extraction.published_text)
+            if publish_date is None and (extraction.published_text or "").strip():
+                dropped["publish_date"] = 1
             cursor: dict[str, str | None] = {"stage": None}
             unresolved: list[str] = []
             try:
@@ -448,7 +453,7 @@ class IngestionPipeline:
                     self._evidence_changed(note_companies)
                     self._log_note(
                         rel_path, doc_id, content_hash, now_iso, size=size, mtime_ns=mtime_ns,
-                        entity_ids=tuple(entity_ids),
+                        entity_ids=tuple(entity_ids), publish_date=publish_date,
                     )
             except RegistryChangedError:
                 raise
@@ -542,7 +547,10 @@ class IngestionPipeline:
             )
             for edge in result.edges
         ]
-        return ExtractionResult(entities=entities, themes=themes, events=events, views=views, edges=edges)
+        return ExtractionResult(
+            entities=entities, themes=themes, events=events, views=views, edges=edges,
+            published_text=result.published_text,
+        )
 
     def _clear_prior_artifacts(self, doc_id: str, affected_company_ids: set[str]) -> None:
         affected_company_ids.update(self.db.get_doc_affected_company_ids(doc_id))
@@ -1199,13 +1207,15 @@ class IngestionPipeline:
 
 
 def _merge_stages(results: list[ExtractionResult]) -> ExtractionResult:
-    """One `ExtractionResult` holding the nodes and edges of `results`; the edge objects are shared."""
+    """One `ExtractionResult` holding the nodes and edges of `results`, and the passage the event run names for
+    the note's publish date; the edge objects are shared."""
     return ExtractionResult.model_construct(
         entities=[n for r in results for n in r.entities],
         themes=[n for r in results for n in r.themes],
         events=[n for r in results for n in r.events],
         views=[n for r in results for n in r.views],
         edges=[e for r in results for e in r.edges],
+        published_text=next((r.published_text for r in results if r.published_text), None),
     )
 
 

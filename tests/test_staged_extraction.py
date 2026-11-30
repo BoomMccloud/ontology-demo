@@ -10,7 +10,7 @@ import pytest
 from stock_ontology.db import OntologyDB
 from stock_ontology.llm import EXTRACTION_STAGES, build_stage_prompt
 from stock_ontology.llm.base import BaseLLMProvider
-from stock_ontology.llm.prompts import STAGE_SCHEMAS, STAGE_SYSTEM_PROMPTS
+from stock_ontology.llm.prompts import EXTRACTION_SYSTEM_PROMPT, STAGE_SCHEMAS, STAGE_SYSTEM_PROMPTS
 from stock_ontology.models import (
     ConsensusSynthesis,
     EntityStageResult,
@@ -18,7 +18,7 @@ from stock_ontology.models import (
     ExtractionResult,
     ViewStageResult,
 )
-from stock_ontology.pipeline import MAX_EXTRACTION_ATTEMPTS, IngestionPipeline
+from stock_ontology.pipeline import MAX_EXTRACTION_ATTEMPTS, IngestionPipeline, _merge_stages
 from stock_ontology.registry import load_registry
 
 DIM = 8
@@ -129,7 +129,7 @@ def test_same_temp_id_in_different_runs_does_not_collide(tmp_path: Path) -> None
 
 def test_stage_schemas_only_allow_the_node_types_each_run_owns() -> None:
     assert set(EntityStageResult.model_fields) == {"entities", "themes", "edges"}
-    assert set(EventStageResult.model_fields) == {"events", "edges"}
+    assert set(EventStageResult.model_fields) == {"events", "edges", "published_text"}
     assert set(ViewStageResult.model_fields) == {"views", "edges"}
     assert list(STAGE_SCHEMAS) == list(EXTRACTION_STAGES) == list(STAGE_SYSTEM_PROMPTS)
 
@@ -269,3 +269,74 @@ def test_staged_extraction_cannot_set_a_person_accuracy(tmp_path: Path) -> None:
     with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as db:
         person = db.find_by_name_or_alias("Jo Lee", node_type="entity")
         assert person is not None and "accuracy" not in person.facets
+
+
+@pytest.mark.parametrize("prompt", [EXTRACTION_SYSTEM_PROMPT, STAGE_SYSTEM_PROMPTS["events"]], ids=["single", "events"])
+def test_the_prompt_states_which_passage_gives_a_notes_publish_date(prompt: str) -> None:
+    """A fake model can't show that a live one follows these rules, so each must at least be stated."""
+    rules = prompt[prompt.index("Publish date"):]
+    for stated in (
+        "`published_text`", "shortest passage", "verbatim", "with its label",
+        "document's own", '"Published", "Released" or "Dated"', "dateline", "under its title",  # 1A
+        '"As of"', "source it quotes", "file name", "don't count",
+        "updated date", "original", "doesn't say why",  # 2A
+        "internal or private",  # 3A
+        "null when there is none or you are unsure",
+    ):
+        assert stated in rules, stated
+    assert "`source_date`" in prompt, "the free-form source date is still asked for"
+
+
+def test_only_the_run_that_asks_for_dates_names_the_publish_date() -> None:
+    assert "published_text" not in STAGE_SYSTEM_PROMPTS["entities"] + STAGE_SYSTEM_PROMPTS["views"]
+
+
+def test_the_passage_survives_namespacing_and_merging(tmp_path: Path) -> None:
+    named = ExtractionResult.model_validate(_events(published_text="Published: January 30, 2027"))
+    with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=load_registry(SHIPPED)) as db:
+        kept = IngestionPipeline(db, _StageLLM(), tmp_path)._namespace_temp_ids(named, 2)
+    assert kept.published_text == "Published: January 30, 2027"
+    entities, views = ExtractionResult.model_validate(_entities()), ExtractionResult.model_validate(_views())
+    assert _merge_stages([entities, kept, views]).published_text == kept.published_text
+    assert _merge_stages([entities, views]).published_text is None and _merge_stages([]).published_text is None
+
+
+def _published(tmp_path: Path, llm: _StageLLM) -> tuple[Any, str | None]:
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "note.md").write_text("Acme note.\n\nPublished: January 30, 2027", encoding="utf-8")
+    reg = load_registry(SHIPPED)
+    with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=reg) as db:
+        report = IngestionPipeline(db, llm, data, registry=reg).run()
+        return report, db.get_note_state("note.md")["publish_date"]
+
+
+@pytest.mark.parametrize(("passage", "day", "dropped"), [
+    ("Published: January 30, 2027", "2027-01-30", {}), (None, None, {}), (" ", None, {}),
+    ("Published: January 31, 2027", None, {"publish_date": 1}), ("January", None, {"publish_date": 1}),
+])
+def test_a_refused_passage_is_counted_and_does_not_repeat_the_extraction(
+    tmp_path: Path, passage: str | None, day: str | None, dropped: dict[str, int]
+) -> None:
+    llm = _StageLLM(events=[_events(published_text=passage)])
+    report, stored = _published(tmp_path, llm)
+    assert (stored, report.invalid_facets_dropped, report.extraction_retries) == (day, dropped, {})
+    assert llm.calls == list(EXTRACTION_STAGES)
+
+
+def test_a_retried_view_run_keeps_the_passage_and_a_repeated_event_run_replaces_it(tmp_path: Path) -> None:
+    bad_views, good_views = _views({"key": "target_price", "value": "$650"}), _views()
+    for name, llm, calls in (
+        ("view", _StageLLM(events=[_events(published_text="Published: January 30, 2027")], views=[bad_views, good_views]),
+         ["entities", "events", "views", "views"]),
+        ("event", _StageLLM(events=[
+            _events(published_text="January 31, 2027",
+                    events=[{"temp_id": "e1", "name": "x" * 201, "summary": "s", "event_type": "news"}]),
+            _events(published_text="Published: January 30, 2027")]),
+         ["entities", "events", "views", "events", "views"]),
+    ):
+        (tmp_path / name).mkdir()
+        report, stored = _published(tmp_path / name, llm)
+        assert report.errors == [] and llm.calls == calls
+        assert stored == "2027-01-30", name
+        assert "publish_date" not in report.invalid_facets_dropped, "a refused extraction's passage is not counted"

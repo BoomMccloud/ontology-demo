@@ -907,6 +907,36 @@ def test_ingestion_log_migrates_old_schema_and_stores_stat(tmp_path: Path) -> No
         assert (log["a.md"]["size"], log["a.md"]["mtime_ns"]) == (7, 456)
 
 
+def test_a_notes_publish_date_is_written_only_when_it_is_first_logged(tmp_path: Path) -> None:
+    db_path = tmp_path / "o.db"
+    with OntologyDB(db_path, embedding_dim=4, read_only=False) as db:
+        db.upsert_ingestion_log("dated.md", "doc_1", "h", publish_date="2027-01-30")
+        db.upsert_ingestion_log("undated.md", "doc_2", "h")
+        for day in ("2027-03-05", None):
+            db.upsert_ingestion_log("dated.md", "doc_1", "h2", publish_date=day)
+            db.upsert_ingestion_log("undated.md", "doc_2", "h2", publish_date=day)
+            assert db.get_note_state("dated.md")["publish_date"] == "2027-01-30"
+            assert db.get_note_state("undated.md")["publish_date"] is None
+        db.relink_document("doc_1", "dated.md", "moved.md", size=1, mtime_ns=1)
+        assert db.get_note_state("moved.md")["publish_date"] == "2027-01-30"
+        assert all("publish_date" not in row for row in db.get_ingestion_log().values()), "lists don't gain it"
+
+
+def test_a_log_from_before_publish_dates_reads_empty_and_gains_the_column_once(tmp_path: Path) -> None:
+    db_path = tmp_path / "older.db"
+    with OntologyDB(db_path, embedding_dim=4, read_only=False) as db:
+        db.upsert_ingestion_log("a.md", "doc_a", "h")
+        db.conn.execute("ALTER TABLE ingestion_log DROP COLUMN publish_date")
+        db.conn.commit()
+    with OntologyDB(db_path, embedding_dim=4, read_only=True) as db:
+        assert db.get_note_state("a.md")["publish_date"] is None
+        assert "publish_date" not in {row[1] for row in db.conn.execute("PRAGMA table_info(ingestion_log)")}
+    for _ in range(2):
+        with OntologyDB(db_path, embedding_dim=4, read_only=False) as db:
+            assert db.get_note_state("a.md")["publish_date"] is None
+            assert [row[1] for row in db.conn.execute("PRAGMA table_info(ingestion_log)")].count("publish_date") == 1
+
+
 def test_get_nodes_preserves_order_and_skips_missing(tmp_path: Path) -> None:
     with OntologyDB(tmp_path / "gn.db", embedding_dim=4, read_only=False) as db:
         for nid in ("n1", "n2", "n3"):
