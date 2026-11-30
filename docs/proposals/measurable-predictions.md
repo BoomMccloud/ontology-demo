@@ -1,8 +1,8 @@
 ---
 proposal_id: "measurable-predictions"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "d9345ac @ worktree/measurable-predictions"
+candidate: "git tree 625d93d9 @ worktree/measurable-predictions, uncommitted on 4004b5a"
 ---
 
 # Proposal: Measurable Predictions
@@ -198,7 +198,57 @@ All are in `tests/test_measurable_predictions.py`. They use temporary databases,
 
 ## Build
 
-Not started.
+Candidate: git tree `625d93d912b33cb8ae73b514230e9b476a6e9e37`, made with a throwaway index from HEAD `4004b5a` @ `.claude/worktrees/measurable-predictions`, branch `proposal/measurable-predictions`. It's the uncommitted working tree, with `docs/proposals` left at HEAD. 24 files differ from HEAD.
+
+Witness: `tests/test_measurable_predictions.py` is at blob `ced52be985ec28228f04a21cb33d9f2b9c371fe1`, as protected. `tests/test_observations.py`, `tests/test_observation_rules.py` and `tests/test_publish_date.py` have the same blobs as HEAD.
+
+### Files changed
+
+- `docs/prototypes/demo-data-model.md`: the approved contract amendment, applied first. Nothing else in it changed.
+- `src/stock_ontology/observations.py`: one public currency list (`CURRENCIES`, which the number reader now uses too), `is_whole_months`, and `measurable`. `measurable` gives the metrics and currencies a company's test may use, for both the form and the job.
+- `src/stock_ontology/services/processing.py`: `check_claim` takes the optional test. All or none, blanks count as absent, one plain finite threshold, whole months. It accepts its own output.
+- `src/stock_ontology/worker.py`: the add job checks the metric, company and currency against `get_applied`, then stores the test.
+- `src/stock_ontology/db/claims.py`: `add_catalyst` writes the six columns. They're optional arguments, so existing callers still work.
+- `src/stock_ontology/db/schema.py`: six nullable columns in `_ADDED_COLUMNS`, with the all-or-none, currency and operator `CHECK`s. `_NEW_CLAIM_COLUMNS` is unchanged. Two comments updated.
+- `src/stock_ontology/web/research/views.py`, `routes.py`, `web/templates/thesis.html`: the test and its actuals in the outcome cell, directly above the grading forms, and the test fields at the end of the add form. Observations are read once for the page, and the value formatter is shared with the company page. No existing control moved. No CSS or script changed.
+- `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: 15 labels each.
+- `docs/prototypes/validate_claim_connections.py`: names its insert's columns.
+- `README.md`: the `claim_*` reshape rule, under Invariants changed. `docs/architecture/{README,storage,web}.md`: the test, the add write and the thesis page.
+- `tests/test_claim_contract.py`: the six columns and the optional test, under Invariants changed.
+- `tests/test_worker.py`, `tests/test_db.py`, `tests/test_web_research.py`: unit tests for the supporting obligations. `test_worker.py` also has one existing test edited (see Deviations).
+
+### Unit evidence
+
+Logs are in `work/measurable-predictions/build/`.
+
+- Builder-owned decisive witness: none, the route is `independent`.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_worker.py tests/test_db.py tests/test_web_research.py tests/test_claim_contract.py`: RED, 33 failed and 262 passed. Every failure was missing test behavior, columns or functions; log: `unit-red.log`. After RED, two fields the `Observation` model requires were added to one new page test's fixture. Its assertions didn't change.
+- The same command plus `tests/test_i18n.py`: GREEN, 308 passed; log: `unit-green.log`.
+
+### Green evidence
+
+- Decisive witness: `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_measurable_predictions.py`: 64 failed before the code (`witness-red.log`), 64 passed after (`witness-green.log`).
+- Gate: `.venv/bin/python -m pytest -q -p no:cacheprovider`: 1688 passed; log: `full.log`.
+- Gate: `.venv/bin/ruff check --no-cache .`: clean; log: `ruff.log`.
+- Gate: `PYTHONPATH=src .venv/bin/python docs/prototypes/validate_claim_connections.py`: 0 failed; log: `validate.log`.
+- Rendered page: `work/measurable-predictions/build/thesis.html`, from a temporary database through the worker with the witness's fake notes. It has a money test with two actuals, a percent test with none, and a prediction with no test. The stylesheet is inlined so the file opens alone. It was checked in headless Chrome, in English at desktop width only.
+
+### Intervention record
+
+- None. The ledger names no intervention ledger and no outcome to measure.
+
+### Deviations
+
+- `tests/test_worker.py::test_claim_rows_take_their_dates_from_the_worker_clock` was edited, and Frame's Invariants changed doesn't list it. It read `created_at` and `updated_at` as the last two columns of a row. `_ADDED_COLUMNS` always appends, so it failed once the columns existed. It now selects the two columns by name and asserts the same values. The rule it checks is unchanged. Please approve this edit.
+- `src/stock_ontology/db/claims.py` isn't a path in Frame's supporting obligations. Frame does cite its insert (`:204-215`) as part of the add job it reuses, and the test can't be stored without it. Only `add_catalyst` changed. Please confirm it's in scope.
+
+Doubts, none blocking:
+
+- If the published registry file can't be read and no registry was ever adopted, the page offers no test, and the job refuses one with an error. A prediction without a test still adds.
+- The threshold is a number box, as a typed input. A browser lets someone type `1e11` there. The job refuses it and says why.
+- The currency select shows for every metric, labelled "leave blank for a percent". Picking one for a percent is refused by the job, not in the browser.
+- The five non-English translations haven't been read by a native speaker.
+- Helper scripts went to the shared session scratchpad under plain names (`amend.py`, `tests.py`, `impl.py`, `fix.py`, `render.py`). Other sessions' files are there too, and I didn't check for name clashes before writing. Nothing in the repository depends on them.
 
 ## Audit
 
