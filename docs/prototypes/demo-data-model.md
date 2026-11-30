@@ -84,7 +84,7 @@ Breakdown of evidence edges in `ontology.db`: `SUPPORTS` (42 extracted, 381 synt
 
 | # | Action | Target | Fixed choices / constraints | Stored in | Status |
 | --- | --- | --- | --- | --- | --- |
-| **O1** | **Process note** | Source document | Ingestion extracts valid `nodes` + `extracted` `edges`, refreshes `view:consensus` (via `upsert_consensus_view`), and will suggest eligible C4 / C6 links. Notes are append-only: an append is a new note. | `nodes`, `edges`, `ingestion_log`, `note_entities` | Ingestion built; suggestions not built |
+| **O1** | **Process note** | Source document | Ingestion extracts valid `nodes` + `extracted` `edges`, refreshes `view:consensus` (via `upsert_consensus_view`), and will suggest eligible C4 / C6 links. Notes are append-only: an append is a new note. Ingestion stores the note's publish date when the note states the exact day it was published, and leaves it empty otherwise. It's set once, at ingestion. | `nodes`, `edges`, `ingestion_log`, `note_entities` | Ingestion built; suggestions not built |
 | **O2** | **Relationship correction** | Extracted edge (`basis = extracted`) | **Add**, **Change**, or **Delete**. Endpoints and relation must match `ontology_registry.json` (e.g., adding `SUPPORTS`/`CONTRADICTS` onto `view:rumor`, or setting `EXPOSED_TO.sentiment`). Cannot edit `synthesized` edges. | `edges` (correction job) | Built |
 | **O3** | **Person accuracy correction** | `entity:person` | `accuracy` ∈ `{high, medium, low}` (plus `role`, `organization` edits). Never set on a source document or institution. | `nodes.facets_json` | Built |
 | **O4** | **Theme discovery & stage** | `theme` / uncovered `entity:company` | Edit `theme.stage` ∈ `{emerging, accelerating, consensus, fading}`. For an `entity:company` linked to a `theme` (via `EXPOSED_TO`, or `ABOUT` + `RELATES_TO`) with **no** `claim_theses` row: **`Add thesis`** (opens C1/C2 form prefilled) or **`Leave uncovered`** (writes nothing). | `nodes.facets_json` / `claim_theses` | Theme stage & candidate listing built |
@@ -193,7 +193,7 @@ A settled thesis with new evidence shows "New evidence for" or "New evidence aga
 | | Dated | `event_date`, or `as_of` for a view |
 | | On a catalyst: its event occurred, and the record is dated on or after that event | `event_date`, `as_of` |
 
-A record with no date can't be chosen, and is listed as "Needs a date". A record about another company can be chosen once a relationship correction (O2) adds `ABOUT` to it. The schema can't enforce these rules, so the job that writes an answer has to.
+A record with no date can't be chosen, and is listed as "Needs a date". A note's publish date doesn't date its records. A record about another company can be chosen once a relationship correction (O2) adds `ABOUT` to it. The schema can't enforce these rules, so the job that writes an answer has to.
 
 Eligible means it can be chosen. Whether it's the event the catalyst means is the PM's judgment, because what a catalyst watches for is free text.
 
@@ -238,6 +238,8 @@ Needs review is one component. It loads suggestions from the states of the recor
 | New evidence for, New evidence against | Computed from C6 on the thesis itself, when it's settled | |
 | Linked trigger event | `nodes.{name, summary}`, `event_date`, `source_doc_id` via `claim_catalysts.event_id` | Ingestion |
 | Evidence item & summary | `nodes.{name, summary}`, `event_date` or `as_of`, `source_doc_id` via `claim_evidence.node_id` | Ingestion |
+| Published, on a note | The note's publish date, stored once for the note | Ingestion |
+| Ingested, on a note | `ingestion_log.ingested_at` | Ingestion |
 | Author credibility on `view:rumor` | Linked `entity:person` (`AUTHORED_BY`) and its `accuracy` (`high \| medium \| low`) | Ingestion + Person correction (O3) |
 | Corroboration / challenge on `view:rumor` | Incoming `SUPPORTS` / `CONTRADICTS` edges targeting that `view:rumor` node | Ingestion + Edge correction (O2) |
 | Thesis, verdict & reason | `claim_theses.{statement, status, reason}` | Team |
@@ -257,6 +259,7 @@ If a field is null/empty on the record, the UI omits it — never backfills a pl
 | **Market consensus page** (under a company) | The active `view:consensus` and its `pillars`, every `SUPPORTS` and `CONTRADICTS` record in full excluding `pm_view`, each record's C6 links to our theses and predictions, and earlier versions by `SUPERSEDES` | Which pillar a record supports. Edges point to the whole consensus |
 | **House view page** (under a company) | `claim_theses` for the company, with computed evidence counts and predictions graded | Any score |
 | **Thesis** (opens over the page) | One `claim_theses` row with its waiting questions, C6 evidence, catalysts, verdicts and matched events, its actions, and the active market consensus | — |
+| **Note page** | One note's title and text, its publish date and when it was ingested | No reliability score. Empty publish date shows nothing |
 | **Theme page** | 1. `theme` header (`name`, `description`, `stage` with O4 edit)<br>2. `claim_theses` grouped by Undecided, Accept and Reject<br>3. **Uncovered companies** (`entity:company` with `EXPOSED_TO -> theme` or `ABOUT + RELATES_TO` evidence, minus `covered_company_ids(theme_id)`) → O4 `Add thesis` / `Leave uncovered`<br>4. Theme `event` & `view` feed (`RELATES_TO` / `ABOUT` theme) | — |
 | **Catalyst detail** | Single `claim_catalysts` row + parent `claim_theses` + linked `event_id` node (if Occurred) + its C6 rows + eligible C4 events + grading by hand | Never shows thesis-level pre-event facts as C4 matches; shows thesis-level C6 clearly on the parent thesis. |
 | **Rumor card (`view:rumor`)** | `nodes.{name, summary, as_of}` + `AUTHORED_BY -> entity:person.{name, role, organization, accuracy}` (+ O3 edit) + incoming `SUPPORTS` / `CONTRADICTS` edges (+ O2 edit) | Never shows a document-level reliability score or a "Confirm with another source" button. |
@@ -297,6 +300,8 @@ The sample idea isn't a record. Saved, it makes one Undecided Apple thesis under
 ### Source notes → exact ontology records, edges, and claim roles
 
 Every edge below complies strictly with `ontology_registry.json` v2 (`from_types`, `to_types`, `basis = extracted`, required `EXPOSED_TO.sentiment`).
+
+The date beside a source note is its record's date, not a stored publish date.
 
 | Source note (date) | Stored node | Extracted edges | Claim-graph role |
 | --- | --- | --- | --- |
@@ -356,6 +361,7 @@ Every edge below complies strictly with `ontology_registry.json` v2 (`from_types
 
 | Part | Today | Needed |
 | --- | --- | --- |
+| Publish date of a note | Not built | One date for each note, never on a node. Earlier notes stay empty |
 | Theses and catalysts (C1, C2, C3, C7) | Built in `claim_theses` and `claim_catalysts` | Rename the status values to `open`, `accept`, `reject` |
 | Grading (C4, C5) | Columns and checks built, nothing writes them | Jobs that enforce the rules in Part 2, and a required `settle_by` column |
 | Evidence (C6) | Not in the database | `claim_evidence(thesis_id NOT NULL, catalyst_id, node_id NOT NULL, polarity, basis)` |
@@ -363,7 +369,7 @@ Every edge below complies strictly with `ontology_registry.json` v2 (`from_types
 | Suggestions for C4 and C6 | Not built | A similarity check. Until then people match events and link evidence by hand |
 | Reprocessing a note with a matched event | Fails on the foreign key, or aborts the run | The protections in the epic's Phase 2 section |
 
-No other field or table is added, and nothing is added to the ontology.
+No other field or table is added except a note's publish date, which belongs to the note and not to a node or edge. Nothing is added to the ontology.
 
 ### Decisions (29 Nov 2026)
 
@@ -373,7 +379,7 @@ No other field or table is added, and nothing is added to the ontology.
 4. **Every prediction has a Settle by date.** Passing it only asks.
 5. **An event from before the catalyst was added** can't resolve it. No exceptions.
 6. **An undated record** can't resolve a catalyst or be evidence.
-7. **No other new fields.** No suggestions table, processed date or history table.
+7. **No other new fields in this version, except a note's publish date.** No suggestions table, processed date or history table.
 8. **Notes are append-only.** An append is a new note, and a note with a matched event is never extracted again.
 9. **Market consensus excludes `pm_view`,** and is separate from the House view in `claim_theses`.
 10. **`fact` stays an event type** and never resolves a catalyst.
