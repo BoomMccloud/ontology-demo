@@ -1,6 +1,6 @@
 ---
 proposal_id: "publish-date"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "cf5a6ec @ .claude/worktrees/publish-date"
 ---
@@ -186,7 +186,54 @@ Candidate: `cf5a6ec @ .claude/worktrees/publish-date (branch proposal/publish-da
 
 ## Proof
 
-Not started.
+Candidate: `cf5a6ec @ .claude/worktrees/publish-date` (HEAD `2aaa239`, which adds only the ledger's Frame), plus the uncommitted `tests/test_publish_date.py`. No product code, ledger or existing test was changed.
+
+**Protected witness**
+
+The fake model answers through the real prompts, stage schemas and `BaseLLMProvider` calls, and each note is ingested by the worker into a temporary database. Unless noted, "stored and shown" means the raw `ingestion_log.publish_date`, `get_note_state` and the extraction section of `GET /catalog?file=` agree. The page must say `Published` with the ISO day, or not say it, and `Ingested` with `YYYY-MM-DD HH:MM UTC`. All of it is checked again after a second writable open, except where a limit says otherwise.
+
+- Primary claim, stored and shown — `tests/test_publish_date.py` / `test_the_day_a_passage_gives_is_stored_and_shown` (6 cases), `test_each_kind_of_stated_day_is_read_from_its_passage` (10 cases)
+  - Defect and boundary: the day the model names is lost between the model's answer, the staged merge, the note's transaction and the reader; crosses LLM schema, pipeline, database and web.
+  - Assertion: the named day is stored and shown for `process`, scan and `ingest`, staged and single-call, two dated notes and one the model names none for, in rendered and raw view. Labelled, dateline, header, reflowed, Chinese, French and Korean passages, an updated date, a day after ingestion, and an own date beside an "as of" date each give their day; proves the path and the reading of one exact day. Limit: a fake model picks the passage.
+- Primary claim, retried runs — `test_a_retried_run_stores_the_day_of_the_extraction_that_was_kept` (6 cases)
+  - Defect and boundary: a repeated run or job drops the day, or keeps a refused answer's day; crosses the retry loop and the job queue.
+  - Assertion: a later run refused, the naming run refused after it named another passage, and a job retried after a provider failure each store the kept extraction's day; proves the date belongs to the extraction that committed. Limit: in single-call the later run and the naming run are the same call.
+- Primary claim, every other note has none — `test_no_day_is_stored_without_one_exact_stated_day` (36 cases), `test_a_blank_note_has_no_publish_date` (3), `test_a_note_that_is_not_ingested_shows_neither_date` (1)
+  - Defect and boundary: an echoed, guessed or borrowed day is stored as a stated one; crosses model output into stored data.
+  - Assertion: empty for a day only in the path, the ingestion day, a passage not in the text, no year, a month, a quarter, no such day, two days, a day range, `11/12/2026`, "as of" in the passage or directly before it, none named, the field left out, a blank passage, a blank note and a note not ingested. A refused passage costs no extra extraction. Each test also ingests a note that must have a date, so storing nothing can't pass; proves empty otherwise. Limit: "directly before" includes "As of:" and "as of" split over a line, but not markdown around it. 3A and a quoted source's date (1A) are the model's choice and aren't tested here.
+- Guardrail, a logged date never changes — `test_a_logged_publish_date_outlives_what_happens_to_its_note` (12 cases)
+  - Defect and boundary: a write to the log row or the graph clears or replaces the date; crosses ingestion, corrections, repair and the log.
+  - Assertion: the day is unchanged after a rescan, move, changed file, missing file, restored file, Process again, forced ingest, person correction and entity removal, entity merge, `repair` job, removed artifacts and a second `upsert_ingestion_log`, while the model would now answer differently. An undated note beside it keeps an empty row, and nothing is extracted again; proves set once. Limit: the undated note's page isn't re-read here. It can't prove no route, job or command sets the date; Audit reads the diff for that.
+- Guardrail, older databases — `test_an_older_database_gains_the_column_once_and_its_notes_stay_empty`, `test_an_older_database_opened_read_only_still_serves_the_note_page`
+  - Defect and boundary: the upgrade rewrites or backfills earlier rows, or a read-only open needs the column; crosses schema version and reads.
+  - Assertion: a writable open adds the column, leaves every earlier value unchanged and the date NULL, and a second open changes nothing. Process, forced ingest and a move leave earlier notes empty while a new note gets its day. Read-only, the page of a present and a missing note says only when it was ingested, `/`, `/catalog` and `/search` answer 200, and the rows don't change. Limit: the older database is a current one with the column dropped. The read-only page check is followed by no writable read-only comparison beyond the rows.
+- Guardrail, the date is only on the note — `test_the_date_reaches_nothing_but_its_note`, `test_lists_do_not_gain_the_date`
+  - Defect and boundary: the date leaks to a node, a search, a claim rule, model input or a list; crosses the note into the ontology and claim graph.
+  - Assertion: two workspaces that differ only in whether the model names the passage have the same nodes, edges, facets, `source.date`, match, thesis and outcome eligibility, evidence links, all model input and search results. Undated records stay ineligible, and the free-form `source_date` still reaches `source.date`. The ISO day is in no ordinary table but `ingestion_log`, in no prompt, and on none of `/`, `/catalog`, the author view, the company and theme pages, or search. `get_ingestion_log` and `note list --json` don't carry it. Limit: generated IDs and timestamps are normalized, search uses no embeddings, and virtual tables aren't read.
+- Protected paths: `tests/test_publish_date.py`.
+- Protected revision: git blob `e5ef0de08d89c282012acf876d07b188e39992bf`, written to the object store (`git cat-file -p e5ef0de0`). Uncommitted.
+
+**Red evidence**
+- `uv run pytest tests/test_publish_date.py -q -rA --tb=short` → 78 failed, 0 passed, no collection, import or fixture error; log: `work/publish-date/proof/red.log` (gitignored, in the worktree).
+  - 75 fail because the row and the note state have no date where the day is expected (`(None, None) == ('2027-01-30', '2027-01-30')` or that case's day).
+  - 1, the older database opened writable, fails because no `publish_date` column is added.
+  - 1, the older database opened read-only, fails because the page shows no `Ingested`.
+  - 1, the date reaching nothing else, fails because no table holds the day. Its equality and eligibility checks pass before that point.
+- No witness passes today, so there is no passing guardrail to justify. In the empty-date and unchanged-date cases, RED is seen at the dated note each requires. Their negative halves are true today because nothing is stored, and the single-line defects below show they bite.
+- Witness check, not proof and not product code: a throwaway implementation in a scratch copy passes 78 of 78; log: `work/publish-date/proof/reference-green.log`. Before that run, it exposed a setup error in the correction case, now fixed.
+  - 33 defects injected into that copy, against the version of the test before its last edit: 30 killed, 3 survived; log: `work/publish-date/proof/mutants.log`.
+  - Two survivors, a borrowed year, change nothing when applied alone. A working form fails both `no-year` cases; log: `work/publish-date/proof/mutant-borrowed-year.log`.
+  - The third, backfill on Process, was a weak defect, and it also exposed a test gap: Process of an unchanged note returned the earlier job and never reached the note. Those notes are now ingested by scan first. A working form fails the older-database test, and a Process that overwrites the date fails `reprocessed`; log: `work/publish-date/proof/mutant-backfill.log`. The other mutants weren't rerun after that edit.
+- `uv run pytest -q --ignore=tests/test_publish_date.py` → 919 passed, log: `work/publish-date/proof/existing-suite.log`. `uv run ruff check .` → clean.
+- Each claim above has proof only through the RED recorded here.
+
+**Supporting test plan**
+- `published_text` is sent as required with null allowed on the event run and the single call, and an answer without it validates → Build: `tests/test_llm_router.py`, beside line 382; catches a provider schema that lets a model skip it. Amend `tests/test_staged_extraction.py:132` as Frame's `Invariants changed` lists.
+- Both the single-call and event prompts ask for the shortest verbatim passage and state 1A, 2A and 3A, with null when none or unsure → Build: `tests/test_staged_extraction.py`; catches a rule missing from one prompt.
+- The `dates.py` function's cases: whitespace, "as of" in and before the passage, no day, one, two, ambiguous → Build: `tests/test_dates.py`; catches a misread passage without a worker.
+- `_namespace_temp_ids` and `_merge_stages` carry the field, and a refused passage is counted as `publish_date` in `invalid_facets_dropped` → Build: `tests/test_staged_extraction.py`; catches a lost field or an uncounted refusal.
+- The `upsert_ingestion_log` keyword is written only on insert, even when a second call passes another day, and `get_note_state` reads NULL without the column → Build: `tests/test_db.py`, beside line 889; catches an overwrite by the keyword, which the witness can't call before it exists.
+- The two new `note_reader` keys exist in six locales and show in every language → Build: `tests/test_i18n.py`, beside line 414; catches an untranslated label.
 
 ## Build
 
