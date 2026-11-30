@@ -1,6 +1,6 @@
 ---
 proposal_id: "publish-date"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "e288db4 @ .claude/worktrees/publish-date"
 ---
@@ -281,7 +281,34 @@ Candidate: `e288db4 @ .claude/worktrees/publish-date` (branch `proposal/publish-
 
 ## Audit
 
-Not started.
+Candidate: `e288db4 @ .claude/worktrees/publish-date` (HEAD `4793c15` adds only the ledger's Build; working tree clean before and after)
+
+Independence: fresh-context — `this context authored none of the proposal, proof or code. It saw the whole ledger, including Build's claims, then the diff, the witness and the proof logs, and ran its own checks. Throwaway copies and experiments stayed in its scratchpad.`
+
+Primary-claim verdict: PROVED — evidence: `tests/test_publish_date.py` is git blob `e5ef0de08d89c282012acf876d07b188e39992bf` at `e992de0` and HEAD, the protected revision. I reran it RED against a copy of `e992de0` (78 failed). `work/publish-date/proof/red.log` shows each failure is a missing date, column or label, with no collection, import or fixture error. At the candidate, `uv run pytest -q tests/test_publish_date.py`: 78 passed. I put 15 single-point defects into a copy of `e288db4`. The witness killed 12, and the unit tests killed 2 more (the uncounted refusal and the passage cut inside a number). The last, taking years from the whole note, can't change a result, because `states_day` still requires the year in the passage. By reading, `pipeline._process_document` is the one caller that passes a date to `_log_note`, inside the note's transaction, for `process`, scan and `ingest`. A blank note passes none. Limit: a fake model picks the passage. 1A, 2A and 3A are checked only as stated in both prompts, so whether a live model follows them is unproved, as Frame says.
+
+Guardrail verdicts:
+- The publish date exists only on the note: PROVED — evidence: `test_the_date_reaches_nothing_but_its_note` and `test_lists_do_not_gain_the_date` pass, and both were RED. In `src`, `publish_date` is read only by `get_note_state` and the note page, `source_meta` is unchanged, and the `source_date` prompt lines are unchanged. Limit: search uses no embeddings and virtual tables aren't read. The diff adds no write to either.
+- A logged note's date never changes, nothing can set it, and earlier notes stay empty: PROVED — evidence: the 12 `test_a_logged_publish_date_outlives_what_happens_to_its_note` cases and the older-database test pass, and all were RED. `upsert_ingestion_log` writes the column only in its INSERT, and adding it to the conflict update fails one witness case and one unit test. No `DELETE FROM ingestion_log` and no UPDATE of the column exists in `src`, and no route, job or command was added. Limit: "no route, job or command" rests on reading the diff and grep.
+- An older database gains the column once, and serves read-only without it: PROVED — evidence: both older-database witness tests and `tests/test_db.py::test_a_log_from_before_publish_dates_reads_empty_and_gains_the_column_once` pass. Removing the read guard or the `_ADDED_COLUMNS` entry fails the witness. Limit: the older database is a current one with the column dropped, and no real, demo or server database was opened.
+
+Scope and duty verdict: scope HELD; duties HELD — evidence: `git show --stat e288db4` touches 26 files, each under Frame's obligations, tests or `Invariants changed`. The build reuses `_ADDED_COLUMNS`, `_log_note`, `get_note_state`, `states_day`, `_sent_as_required` and `NoteExtraction`, and adds no table, job, model call or route. Every `Invariants changed` entry was made. The only existing assertion changed is the listed `EventStageResult` field set in `tests/test_staged_extraction.py`. The README date constraint carries its Why and Guarded by, and every test it names exists. The Part 5 row moved in the same commit. The day-matching filter and cut-number guard serve the framed `dates.py` function. Limit: judged by reading the diff. Counting one occurrence not after "as of" as enough is Build's reading of Frame's "directly follow", and a unit test pins it.
+
+Test homes: `tests/test_publish_date.py` — worker-to-page witness, the owner Frame named; `tests/test_dates.py` — `published_day` cases beside `states_day`; `tests/test_db.py` — write once and the column upgrade, beside the ingestion-log migration test; `tests/test_llm_router.py` — sent schema, beside the event-date schema test; `tests/test_staged_extraction.py` — prompt rules, carrying, counting and retries; `tests/test_i18n.py` — labels in six languages, beside the changed and missing states. All match Frame and Proof's supporting test plan.
+
+Full gates: PASS — `uv run pytest -q`: 1050 passed; `uv run ruff check`: all checks passed; `uv run python docs/prototypes/validate_claim_connections.py`: 0 failed; limit: offline, at HEAD `4793c15`, whose code and tests equal `e288db4`. No browser and no live model.
+
+Residual risks:
+- A live model may name the wrong passage, or name one for an internal note or a quoted source. The stored date can't be corrected (5A).
+- The "as of" check covers only the English words directly before or inside the passage. Run on `published_day`, these still store the day: the passage `January 30, 2027` in "As of Friday, January 30, 2027", "As of the close on January 30, 2027", "Data as at January 30, 2027", or "as‑of" with a non-breaking hyphen; and `of January 30, 2027`, which starts inside "As of January 30, 2027". Frame's obligation names only "as of" in or directly before the passage, so none breaks it. Only the prompt covers these.
+- A passage the model cuts from a longer date stores the part: `12 November 2026` from "11 and 12 November 2026" or "11 – 12 November 2026" with spaces. The unspaced range is refused.
+- Within one passage, a second date with no month name or year isn't seen, so "2027-01-30, updated 02-02" gives 30 January. A dotted date is read day first, so "12.01.2027" gives 12 January. Both come from `states_day`.
+- Some exact days store nothing, such as "30-Jan-2027" and "Nov. 2, 2026 (FY2027)", as Frame stated.
+- `proposal/claim-history` edits the same contract lines. Whichever merges second needs the combined wording in Proposal.
+- A `registry.apply` preview made before the upgrade is refused and must be made again.
+
+Recommendation: ACCEPT
+Packet: No rework. The orchestrator sets `state: ACCEPTED`. Merging, pushing, deploying, opening the real or server database writable, and any live-model check of 1A, 2A and 3A wait on the human. Re-audit only if `src`, `tests` or the README constraint changes, with the witness blob, the three gates and a new candidate identity as evidence.
 
 ## Revisions
 
