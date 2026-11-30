@@ -1,6 +1,6 @@
 ---
 proposal_id: "measurable-predictions"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "git tree 625d93d9 @ worktree/measurable-predictions, uncommitted on 4004b5a"
 ---
@@ -252,7 +252,52 @@ Doubts, none blocking:
 
 ## Audit
 
-Not started.
+Candidate: git tree `625d93d912b33cb8ae73b514230e9b476a6e9e37`, the uncommitted working tree at `.claude/worktrees/measurable-predictions`, branch `proposal/measurable-predictions`, HEAD `0235d0f`, with `docs/proposals` as at `4004b5a`. Recomputed with a throwaway index before and after the audit, same both times.
+
+Independence: fresh-context. This context had seen the ledger, the candidate and the repository only. It authored none of the proposal, proof or code, and it didn't rely on Build's logs.
+
+Primary-claim verdict: PROVED
+- Evidence, witness: `tests/test_measurable_predictions.py` is at protected blob `ced52be985ec28228f04a21cb33d9f2b9c371fe1`, the same as at `4004b5a`. Proof wrote it before Build, under its permanent owner. It gave 64 failed on an export of `4004b5a`, every one an assertion (`work/measurable-predictions/audit/red.log`), and 64 passed on the candidate (`audit/witness.log`).
+- Evidence, strength: I made 19 one-line defects in a copy. Each turned the witness red (`audit/mutations.log`). They cover kind, metric, period end and currency matching, the job check, the registry source, rounding, the note's words, when the test shows, and an offered metric for another company.
+- Evidence, browser: I drove the real page, `claims.js`, API and worker on a temporary database with a fake LLM (`audit/serve.py`). A test with two actuals, one a range, showed above the grading forms with words and note links. A test with no actuals stood alone. A test added through the form appeared after reload, and a prediction with every test field blank was added. Six bad tests were each refused with a clear message and stored nothing.
+- Limit: synthetic notes, English, one desktop-size window. Grading was driven by the witness, not clicked in the browser.
+
+Guardrail verdicts:
+- A test and a number only inform: PROVED. Evidence: `test_a_test_and_its_numbers_change_no_question_choice_suggestion_or_model_call` and `test_the_page_says_nothing_about_whether_a_test_is_met`, both RED before and green now. Sending the threshold to the model turned the first red, and a style tied to the operator turned the second red. Reading the code, `PredictionTest` compares nothing, and `worker._offer` still names only a catalyst's ID, event, outcome and eligible records. Limit: English pages. The agent chat was only searched: `agent.py` doesn't read the claim tables.
+- Existing claim rows survive: PROVED. Evidence: `test_older_claims_gain_the_columns_and_keep_every_value`. Putting a new column in `_NEW_CLAIM_COLUMNS`, or reading `metric` from a row without it, turned it red. `tests/test_db.py::test_a_catalysts_test_is_stored_whole_or_not_at_all` holds the CHECKs on new and upgraded databases. A registry without metrics is covered by `test_a_test_may_name_the_applied_registrys_metrics_for_its_company`. Limit: temporary databases only. No real, `.demo` or server database was opened.
+- A saved test doesn't change: PROVED. Evidence: `test_a_saved_test_outlives_every_later_write`. No UPDATE in `db/claims.py` names a test column. The form has seven old fields and six test fields, and none is a likelihood. Limit: named claim jobs, later ingestion, registry adoption and one merge.
+
+Scope and duty verdict: scope HELD; duties HELD
+- Evidence, scope: 24 files differ from `4004b5a` outside `docs/proposals`. Each is in Frame's obligations, its Invariants changed, or the two deviations. The human approved both deviations on 2026-11-30, as the ledger's status and commit `0235d0f` record. `tests/test_worker.py::test_claim_rows_take_their_dates_from_the_worker_clock` still asserts the same four dates, by column name. Only `add_catalyst` changed in `db/claims.py`. Other test edits are additions, the listed contract edit, and one helper's type hint.
+- Evidence, protected paths: `tests/test_observations.py`, `tests/test_observation_rules.py` and `tests/test_publish_date.py` are byte-identical to `4004b5a`. No CSS, script, prompt, registry, ingestion or agent file changed. No control moved.
+- Evidence, smallest: it reuses `check_claim`, the add job, `_ADDED_COLUMNS`, `get_applied`, `resolve_company`, `list_observations`, `ObservationRow` and the value formatter, as Frame named. No new table, scale picker or verdict mark.
+- Evidence, Invariants changed: every listed entry was made. The contract amendment matches the approved wording, with the Part 5 and Decision 7 lines.
+- Evidence, constraint capture: the new durable rule, adding an optional claim column through `_ADDED_COLUMNS`, is in the `README.md` reshape entry with its Why and a Guarded by test that exists.
+- Limit: file order can't be checked in an uncommitted tree, so "amendment applied first" rests on Build's word. Translations were checked for presence, not wording.
+
+Test homes: `tests/test_measurable_predictions.py` (Proof's, unchanged) owns the journey across form, job, rows and page. `tests/test_worker.py` owns submission shape, the spooled-job recheck, and the shared currency and month checks. `tests/test_db.py` owns the stored CHECKs. `tests/test_web_research.py` owns the six languages and the reader view. `tests/test_claim_contract.py` owns the column list.
+
+Full gates: PASS
+- `.venv/bin/python -m pytest -q -p no:cacheprovider`: 1688 passed; `work/measurable-predictions/audit/full.log`.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_measurable_predictions.py`: 64 passed; `audit/witness.log`.
+- `.venv/bin/ruff check --no-cache .`: clean; `audit/ruff.log`.
+- `PYTHONPATH=src .venv/bin/python docs/prototypes/validate_claim_connections.py`: 0 failed; `audit/validate.log`.
+- `git diff --check`: clean.
+- Limit: offline with fake LLMs, on this machine.
+
+Residual risks:
+- The label doesn't say how to enter a percent. A PM who types 0.46 for 46% saves a test that shows 0.46%. It's visible on the row, and the Waiting catalyst can be removed and added again.
+- A PM has to know a company's fiscal quarter as whole months. A valid period no note uses saves and never gets an actual.
+- A number box accepts `1e11`. The job refuses it, with a message.
+- A test on a company outside the registry never gets an actual, as Frame accepts.
+- Threshold input is stored as a float, so more than about 15 digits is rounded.
+- If a later registry gives a metric a different unit, saved tests keep their old currency and print as before.
+- With an unreadable published registry and none adopted, a test is refused and a plain prediction still adds. This is Build's report, and I didn't run it.
+- Five translations need a native reader.
+- Narrow screens weren't checked.
+
+Recommendation: ACCEPT
+Packet: none needed to re-audit. The next step is the human's: commit the candidate on this branch. Merge, push, deploy, `registry-publish`, `registry-apply`, and opening the real, `.demo` or server database each stay separate human actions. A new audit is needed only if the tree stops being `625d93d9`.
 
 ## Revisions
 
