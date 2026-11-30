@@ -1,6 +1,6 @@
 ---
 proposal_id: "measurable-predictions"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "d049f8b @ worktree/measurable-predictions (tree 97ac9074 plus docs/proposals)"
 ---
@@ -143,7 +143,58 @@ Candidate: `3634e374b4dfca749438edd609e63a5f292949b2 @ .claude/worktrees/measura
 
 ## Proof
 
-Not started.
+Candidate: `d049f8b @ .claude/worktrees/measurable-predictions, branch proposal/measurable-predictions`. RED was observed at head `a13f9ba`, which differs from `d049f8b` only in the ledger. The one change in the tree is the new, uncommitted witness file. Without it, the suite gives 1592 passed.
+
+**Protected witness**
+
+All are in `tests/test_measurable_predictions.py`. They use temporary databases, a fake LLM, the real worker and the real pages.
+
+- Primary claim — `test_the_actuals_show_beside_the_prediction_they_measure_and_the_pm_grades_it` (money, per-share, percent)
+  - Defect and boundary: a test or an actual is lost, mismatched or allowed to change the grade; crosses `POST /api/claims`, spool, job, `claim_catalysts`, `observations` and `GET /thesis/{id}`.
+  - Assertion: after a second writable open, the row shows the test and exactly three actuals (a range, a single number and an equal number from a third note), each with its value, words and note link. Guidance, street estimates, another metric, company, period start, period end or currency don't show. With no number, the test stays alone. The PM grades one prediction Came true and one Did not come true on the same test. An untested prediction saves, and its row is otherwise the same. Proves the primary claim; limit: markup and text, not a browser's layout.
+- Primary claim, the form — `test_the_add_form_offers_a_test_made_of_fixed_choices`
+  - Defect and boundary: the PM can't enter a test, or can enter a likelihood; crosses the registry, the page and the job's fields.
+  - Assertion: the form has today's seven fields plus the six test fields and no others. Selects start blank, nothing is preselected, periods are date inputs, and only metrics for the company are offered. Proves a typed, optional test; limit: not the unit shown beside a metric, the whole-months label or `claims.js`.
+- Refusals — `test_a_test_that_is_not_whole_and_typed_is_refused` (53 cases)
+  - Defect and boundary: a partial or untyped test is stored; crosses submission and job.
+  - Assertion: each is refused as `invalid` and every claim row is unchanged. Proves Frame's refusal list; limit: doesn't tell which layer refused.
+- Control for the refusals — `test_a_typed_test_is_accepted_at_its_edges`
+  - Defect and boundary: a valid test is refused; crosses submission, spool, job and page.
+  - Assertion: all four operators, negative and zero thresholds, a threshold sent as a number, TWD, a leap-year February and a whole year save and show. Proves the refusals aren't a blanket no; limit: these values only.
+- Metric source — `test_a_test_may_name_the_applied_registrys_metrics_for_its_company` and `test_a_database_that_never_adopted_a_registry_takes_what_its_page_offers`
+  - Defect and boundary: the form and the job read different registries; crosses the published file, the applied registry, the page and the job.
+  - Assertion: both use the applied registry, or the published file when none was adopted. A metric limited to other companies is refused. Revenue works for a company outside the registry. A registry without metrics offers no test, refuses one, and still adds a prediction. Proves one answer for both; limit: temporary registries only.
+- Guardrail, only inform — `test_a_test_and_its_numbers_change_no_question_choice_suggestion_or_model_call`
+  - Defect and boundary: a test or number reaches a question, choice, suggestion or model input; crosses claims, pages, suggestion jobs and the LLM interface.
+  - Assertion: two workspaces that differ only by tests have the same thesis page outside the test elements, and the same theme page, company page, model call inputs, jobs, verdicts and evidence. Past due, Past settle by and Change the grade? are all present. Proves the guardrail for those surfaces; limit: English pages, and no agent chat.
+- Guardrail, no verdict — `test_the_page_says_nothing_about_whether_a_test_is_met`
+  - Defect and boundary: a met mark, a style or a calculated difference; crosses stored numbers and the page.
+  - Assertion: for four operators and thresholds below and above the actuals, rows are identical except operator and threshold. Proves nothing depends on the comparison; limit: ungraded predictions on one metric.
+- Guardrail, existing rows — `test_older_claims_gain_the_columns_and_keep_every_value`
+  - Defect and boundary: an upgrade refuses, drops or changes old claims, or breaks a read-only page; crosses the old schema, the read-only and writable opens, and the pages.
+  - Assertion: an old database with a settled thesis, a grade and evidence serves all three pages unchanged, then gains the six columns with every old value kept, twice. A new test then works. Without `observations` the pages still serve. Proves the guardrail; limit: the 13-column shape, not a real database.
+- Guardrail, a saved test doesn't change — `test_a_saved_test_outlives_every_later_write`
+  - Defect and boundary: a later write changes a test or parts it from its actuals; crosses claim jobs, ingestion, registry adoption and company merge.
+  - Assertion: the test stays the same and on the page through match, grade, evidence, regrade, reword, settle, reopen, a later note, a registry change that drops its metric, and a merge. It goes only with its catalyst or thesis. Proves the guardrail; limit: `tests/test_worker.py` already owns the refused `claim.catalyst.edit`.
+- Names the witness fixes: params, form fields and `claim_catalysts` columns `metric`, `period_start`, `period_end`, `operator`, `threshold`, `currency`. Stored operators `above`, `at_least`, `below`, `at_most`. One `data-prediction-test` element in the catalyst's `data-catalyst-id` row holds the test first, then its actuals. One `data-observation-id` element per actual holds the stored ID, value, words and `/catalog?file=` link. Metric option values are the metric names.
+- Protected paths: `tests/test_measurable_predictions.py`. Frame's excluded `tests/test_observations.py`, `tests/test_observation_rules.py` and `tests/test_publish_date.py` also stay unchanged.
+- Protected revision: git blob `ced52be985ec28228f04a21cb33d9f2b9c371fe1`, written to the repository's object store. Compare with `git hash-object tests/test_measurable_predictions.py`. A copy is at `work/measurable-predictions/proof/test_measurable_predictions.py`.
+
+**Red evidence**
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_measurable_predictions.py` → 64 failed, all on assertions, with no import, setup or key error. The 53 refusal cases fail because the job succeeds and ignores the test. The others fail because no test is stored (`{}` or `None`), the form has no test fields, or the columns are missing; log: `work/measurable-predictions/proof/red.log`.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider --ignore tests/test_measurable_predictions.py` → 1592 passed. `.venv/bin/ruff check --no-cache .` → clean. Neither has a log.
+- The witness can pass: a rough throwaway implementation, made in a copy outside the worktree and not kept for Build, gives 64 passed; log: `work/measurable-predictions/proof/reference-green.log`.
+- It catches defects: 26 one-line defects in that copy each turned the witness red. One, ignoring the period end, survived the first run. A later-ending number was added to the witness, and the rerun caught it; log: `work/measurable-predictions/proof/mutations.log`. The last edit after that run only made three lookups fail as assertions instead of key errors.
+- Every claim above was observed RED. Parts that already hold, such as old pages serving read-only, are green today and sit in tests that fail on the missing behavior.
+
+**Supporting test plan**
+- `check_claim` takes the optional test, treats blanks as absent and accepts its own output. The job refuses a bad test spooled past submission → Build: `tests/test_worker.py`, beside line 1227; catches a check that runs only at submission, or that fails on its own number.
+- The stored rule refuses a row with some parts, a currency alone or an unknown operator, on both a new and an upgraded database → Build: `tests/test_db.py`, beside line 1780; catches a missing or half-applied `CHECK`.
+- The shared currency list and whole-month check, with a company's reporting currency allowed even when it's off the list → Build: the unit tests for `observations.py`, without changing the three protected files; catches a second list that drifts.
+- The six locales hold the new labels, each metric shows its unit, and the dates are labelled whole months → Build: the existing locale tests and `tests/test_web_research.py`; catches a missing or wrong label.
+- The existing form test still sends what its job takes → Build: `tests/test_web_research.py`; catches a test field that blocks an add with no metric.
+- `tests/test_claim_contract.py` names the six columns and the optional test → Build, under Invariants changed; catches an unlisted column.
+- `docs/prototypes/validate_claim_connections.py` names its insert's columns → Build: run it and expect 0 failed; catches the positional insert breaking.
 
 ## Build
 
