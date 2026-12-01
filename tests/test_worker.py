@@ -1183,6 +1183,8 @@ def _claim_job(settings: Settings, kind: str, params: dict[str, Any]) -> dict[st
 _CATALYST = {"event": "E", "by_date": "2027-03-31", "polarity": "support", "outcome": "O", "settle_by": "2027-06-30",
              "reason": "R"}
 _LINK = {"thesis_id": "ths_missing", "catalyst_id": None, "node_id": "evt_q3"}
+_MEASURED = {"metric": "Revenue", "period_start": "2027-01-01", "period_end": "2027-03-31", "operator": "at_least",
+             "threshold": "138000000000", "currency": "USD"}
 
 
 def test_claim_jobs_refuse_a_missing_theme_company_thesis_catalyst_or_link(tmp_path: Path) -> None:
@@ -1245,6 +1247,14 @@ _SHAPES = [
     ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "by_date": "2027-02-30"}, "by_date must be a real date"),
     ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "settle_by": "soon"}, "settle_by must be a date"),
     ("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, "settle_by": "2027-03-30"}, "before by_date"),
+    *(("claim.catalyst.add", {"thesis_id": "t", **_CATALYST, **_MEASURED, **bad}, because) for bad, because in (
+        ({"metric": ""}, "metric is required"), ({"threshold": " "}, "threshold must be one plain number"),
+        ({"operator": ""}, "above, at_least, below or at_most"), ({"period_end": ""}, "period_end is required"),
+        ({"threshold": "46%"}, "one plain number"), ({"threshold": "1e11"}, "one plain number"),
+        ({"threshold": "9" * 400}, "one plain number"), ({"threshold": 10**400}, "one plain number"),
+        ({"threshold": True}, "one plain number"), ({"period_start": "2027-01-02"}, "whole months"),
+        ({"period_start": "2027-04-01"}, "whole months"), ({"currency": 3}, "currency must be text"),
+        (dict.fromkeys(_MEASURED, "") | {"currency": "USD"}, "metric is required"))),
     ("claim.event.match", {"catalyst_id": "c"}, "event_id is required"),
     ("claim.prediction.grade", {"catalyst_id": "c", "followed": "occurred"}, "followed, did_not_follow or open"),
     ("claim.prediction.grade", {"catalyst_id": "c", "followed": "followed", "node_ids": "evt"}, "node_ids must be a list"),
@@ -1268,6 +1278,48 @@ def test_claim_writes_are_checked_at_submission(tmp_path: Path, kind: str, param
     with pytest.raises(ServiceError, match=because) as refused:
         ProcessingService(_claim_settings(tmp_path)).submit_claim(kind, params)
     assert refused.value.code == "invalid"
+
+
+def test_an_added_catalyst_takes_a_whole_typed_test_or_none() -> None:
+    from stock_ontology.services.processing import check_claim
+
+    plain = {"thesis_id": "t", **_CATALYST}
+    for blank in ({}, dict.fromkeys(_MEASURED, ""), dict.fromkeys(_MEASURED, " "), dict.fromkeys(_MEASURED)):
+        assert check_claim("claim.catalyst.add", {**plain, **blank}) == plain
+    for given, stored in (("138000000000", 138e9), (" -0.12 ", -0.12), (".5", 0.5), (0, 0.0), (4.85, 4.85), (1e22, 1e22)):
+        checked = check_claim("claim.catalyst.add", {**plain, **_MEASURED, "threshold": given})
+        assert checked == {**plain, **_MEASURED, "threshold": stored}
+        assert check_claim("claim.catalyst.add", json.loads(json.dumps(checked))) == checked, "the job checks it again"
+    assert check_claim("claim.catalyst.add", {**plain, **_MEASURED, "currency": ""})["currency"] is None
+
+
+def test_what_a_companys_test_may_name_comes_from_its_registry() -> None:
+    from stock_ontology.models import Node
+    from stock_ontology.observations import CURRENCIES, is_whole_months, measurable
+    from stock_ontology.registry import load_registry
+
+    registry = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
+
+    def company(name: str, **more: Any) -> Node:
+        return Node(id="ent_c", node_type="entity", name=name, summary="s", facets={"entity_type": "company"}, **more)
+
+    general = ["Revenue", "EPS", "Gross margin"]
+    for node, names in ((company("Apple"), [*general, "Greater China revenue"]), (company("NVIDIA"), general),
+                        (company("Renamed", aliases=["Apple"]), [*general, "Greater China revenue"]),
+                        (company("Not in the registry"), general), (None, general)):
+        metrics, currencies = measurable(registry, node)
+        assert ([m.name for m in metrics], currencies) == (names, CURRENCIES)
+    # A reporting currency off the list is still allowed for its own company.
+    (apple,) = [c for c in registry.companies if c.name == "Apple"]
+    apple.reporting_currency = "PLN"
+    assert measurable(registry, company("Apple"))[1] == ("PLN", *CURRENCIES)
+    assert measurable(registry, company("NVIDIA"))[1] == CURRENCIES
+
+    for start, end in (("2027-01-01", "2027-03-31"), ("2028-02-01", "2028-02-29"), ("2026-07-01", "2027-06-30")):
+        assert is_whole_months(start, end)
+    for start, end in (("2027-01-02", "2027-03-31"), ("2027-01-01", "2027-03-30"), ("2028-02-01", "2028-02-28"),
+                       ("2027-04-01", "2027-03-31"), ("2026-09-27", "2026-12-26")):
+        assert not is_whole_months(start, end)
 
 
 class _Desk:
@@ -1373,6 +1425,7 @@ class _Desk:
     ("claim.thesis.settle", {"thesis_id": "{thesis}", "status": "accept", "reason": " "}, "reason is required"),
     ("claim.thesis.settle", {"thesis_id": "{thesis}", "status": "out", "reason": "R"}, "accept or reject"),
     ("claim.catalyst.add", {"thesis_id": "{thesis}", **_CATALYST, "settle_by": "2027-01-01"}, "before by_date"),
+    ("claim.catalyst.add", {"thesis_id": "{thesis}", **_CATALYST, **_MEASURED}, "Revenue isn't a metric"),
     ("claim.prediction.grade", {"catalyst_id": "{catalyst}", "followed": "yes", "node_ids": []}, "open"),
     ("claim.evidence.link", {"thesis_id": "{thesis}", "node_id": "evt_q3", "polarity": "support"}, "supports or contradicts"),
 ])
@@ -1394,17 +1447,20 @@ def test_a_spooled_claim_that_skipped_the_submission_checks_is_refused_by_its_jo
 def test_claim_rows_take_their_dates_from_the_worker_clock(tmp_path: Path) -> None:
     desk = _Desk(tmp_path)
     added = desk.clock().isoformat()
-    assert {row[-2:] for table in ("claim_theses", "claim_catalysts") for row in desk.rows()[table]} == {(added, added)}
+
+    def dates(table: str) -> tuple[Any, ...]:
+        with desk.read() as db:
+            return tuple(db.conn.execute(f"SELECT created_at, updated_at FROM {table}").fetchone())  # noqa: S608
+
+    assert {dates("claim_theses"), dates("claim_catalysts")} == {(added, added)}
     desk.record("evt_before", "2026-11-23")
     desk.record("evt_added", "2026-11-24")
     desk.refused("event.match", "dated from 2026-11-24 to 2027-03-31", catalyst_id=desk.catalyst, event_id="evt_before")
     desk.clock.advance(86400)
     desk.claim("event.match", catalyst_id=desk.catalyst, event_id="evt_added")
-    (row,) = desk.rows()["claim_catalysts"]
-    assert row[-2:] == (added, desk.clock().isoformat())
+    assert dates("claim_catalysts") == (added, desk.clock().isoformat())
     desk.claim("thesis.settle", thesis_id=desk.thesis, status="reject", reason="R")
-    (thesis,) = desk.rows()["claim_theses"]
-    assert thesis[-2:] == (added, desk.clock().isoformat())
+    assert dates("claim_theses") == (added, desk.clock().isoformat())
 
 
 def test_the_by_date_itself_has_not_passed(tmp_path: Path) -> None:

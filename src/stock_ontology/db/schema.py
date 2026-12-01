@@ -79,9 +79,9 @@ def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
             CREATE INDEX IF NOT EXISTS idx_note_entities_entity ON note_entities(entity_id);
 
             -- The actual, guidance and street-estimate numbers notes state for a listed metric. They sit outside
-            -- the ontology: ingestion adds them with their note, and only the company page reads them. `currency`
-            -- is NULL for a percent. A company can't be deleted while one points at it; `merge_node_into`
-            -- repoints it to the survivor first.
+            -- the ontology: ingestion adds them with their note. Only the company page reads them, and the thesis
+            -- page, which shows a prediction's measurable test its actuals. `currency` is NULL for a percent. A company
+            -- can't be deleted while one points at it; `merge_node_into` repoints it to the survivor first.
             CREATE TABLE IF NOT EXISTS observations (
                 id TEXT PRIMARY KEY,
                 company_id TEXT NOT NULL REFERENCES nodes(id),
@@ -186,7 +186,7 @@ def init_schema(conn: sqlite3.Connection, embedding_dim: int) -> None:
             -- An event to watch on one thesis, the outcome we predict from it, whether that outcome
             -- supports or detracts from the thesis, and why. It is graded twice: did the event occur
             -- (`event_id` names the ingested event exactly when it did), and did the outcome follow (only
-            -- once it occurred). Both verdicts start `open`.
+            -- once it occurred). Both verdicts start `open`. Its optional measurable test is in `_ADDED_COLUMNS`.
             CREATE TABLE IF NOT EXISTS claim_catalysts (
                 id TEXT PRIMARY KEY,
                 thesis_id TEXT NOT NULL REFERENCES claim_theses(id) ON DELETE CASCADE,
@@ -307,6 +307,15 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("ingestion_log", "disk_state", "TEXT NOT NULL DEFAULT 'current'"),
     # The one exact day the note's text gives as its own, set when it is first logged. Earlier notes have none.
     ("ingestion_log", "publish_date", "TEXT"),
+    # A prediction's measurable test, set when the catalyst is added. Its first five parts are stored together or
+    # not at all, and a currency, NULL for a percent, only with them.
+    ("claim_catalysts", "metric", "TEXT"),
+    ("claim_catalysts", "period_start", "TEXT"),
+    ("claim_catalysts", "period_end", "TEXT"),
+    ("claim_catalysts", "operator", "TEXT CHECK(operator IN ('above', 'at_least', 'below', 'at_most'))"),
+    ("claim_catalysts", "threshold", "REAL CHECK((metric IS NULL) + (period_start IS NULL) + (period_end IS NULL) "
+     "+ (operator IS NULL) + (threshold IS NULL) IN (0, 5))"),
+    ("claim_catalysts", "currency", "TEXT CHECK(currency IS NULL OR metric IS NOT NULL)"),
 )
 
 

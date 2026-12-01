@@ -75,7 +75,10 @@ job. `submit_claim(kind, params)` queues a claim graph write
 `claim.event.match|did_not_occur`, `claim.prediction.grade`,
 `claim.evidence.link|confirm|remove`). `check_claim` checks the write's shape
 and refuses (`invalid`) a missing or blank field, a value outside its closed
-set, a date that isn't `YYYY-MM-DD`, and a `settle_by` before its `by_date`.
+set, a date that isn't `YYYY-MM-DD`, and a `settle_by` before its `by_date`. A
+catalyst's optional measurable test is whole or absent, with a plain finite
+threshold and a period of whole months; the job checks its metric and currency
+against `get_applied` and the thesis's company (`observations.measurable`).
 The job calls it again, since a spooled payload can skip the submission.
 A note's processing job ID comes from its path and content revision, so
 duplicate requests share a job. `RegistryService.get_applied(db)` is the one

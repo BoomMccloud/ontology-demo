@@ -12,6 +12,42 @@
   </label>
 {% endmacro %}
 
+{% macro test_select(name, label) %}
+  <label>{{ label }}
+    <select name="{{ name }}">
+      <option value=""></option>
+      {{ caller() }}
+    </select>
+  </label>
+{% endmacro %}
+
+{% macro prediction_test(test) %}
+  <div class="u-mt-10px" data-prediction-test>
+    <div>{{ t('thesis.test') }}: {{ test.metric }} <span class="mono">{{ test.period_start }} &ndash; {{ test.period_end }}</span></div>
+    <div>{{ t('thesis.operator_' ~ test.operator) }} <span class="mono">{{ test.threshold }}</span></div>
+    {% if test.actuals %}
+      <ul class="u-m-0 u-pl-18px">
+        {% for row in test.actuals %}
+          <li data-observation-id="{{ row.id }}">
+            <span class="badge">{{ t_enum('observation_kind', row.kind) }}</span> <span class="mono">{{ row.value }}</span>
+            <div>{{ row.words }}</div>
+            {% if row.source.label %}
+              <div class="source-cite u-mt-4px">
+                {{ t('common.source') }}
+                {% if row.source.exists %}
+                  <a href="/catalog?file={{ row.source.file | urlencode }}&amp;back={{ next_path | urlencode }}">{{ row.source.label }}</a>
+                {% else %}
+                  {{ row.source.label }}
+                {% endif %}
+              </div>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+{% endmacro %}
+
 {% macro record_select(name, label, records, multiple=false) %}
   <label>{{ label }}
     <select name="{{ name }}"{% if multiple %} multiple size="4"{% endif %} required>
@@ -197,6 +233,7 @@
               {% if row.by_hand %}<div class="entry-meta">{{ t('thesis.by_hand') }}</div>{% endif %}
               {% if row.past_settle_by %}<div><span class="badge badge-warn">{{ t('thesis.past_settle_by') }}</span></div>{% endif %}
             {% endif %}
+            {% if row.test %}{{ prediction_test(row.test) }}{% endif %}
             {% if claim_actions and row.grades %}{{ grade_form(row, t('thesis.grade'), 'thesis.followed_', ('followed', 'did_not_follow'), row.grades) }}{% endif %}
             {% if claim_actions and row.grade_by_hand %}{{ grade_form(row, t('thesis.grade_by_hand'), 'thesis.by_hand_', ('followed', 'did_not_follow'), none) }}{% endif %}
             {% if claim_actions and row.grade_again %}{{ again_form(row) }}{% endif %}
@@ -233,6 +270,21 @@
     <label>{{ t('thesis.settle_by') }}<input type="date" name="settle_by" required></label>
     {{ select('polarity', t('thesis.polarity'), 'thesis.polarity_', ('support', 'detract')) }}
     <label>{{ t('thesis.catalyst_reason') }}<textarea name="reason" rows="2" required></textarea></label>
+    {% if test_choices %}
+    <div><strong>{{ t('thesis.test') }}</strong> <span class="entry-meta">{{ t('thesis.test_hint') }}</span></div>
+    {% call test_select('metric', t('thesis.test_metric')) %}
+      {% for name, unit in test_choices.metrics %}<option value="{{ name }}">{{ name }} ({{ t('thesis.unit_' ~ unit) }})</option>{% endfor %}
+    {% endcall %}
+    <label>{{ t('thesis.period_start') }}<input type="date" name="period_start"></label>
+    <label>{{ t('thesis.period_end') }}<input type="date" name="period_end"></label>
+    {% call test_select('operator', t('thesis.operator')) %}
+      {% for operator in test_choices.operators %}<option value="{{ operator }}">{{ t('thesis.operator_' ~ operator) }}</option>{% endfor %}
+    {% endcall %}
+    <label>{{ t('thesis.threshold') }}<input type="number" step="any" name="threshold"></label>
+    {% call test_select('currency', t('thesis.test_currency')) %}
+      {% for currency in test_choices.currencies %}<option value="{{ currency }}">{{ currency }}</option>{% endfor %}
+    {% endcall %}
+    {% endif %}
     <button type="submit" class="retro-btn">{{ t('thesis.add_catalyst') }}</button>
   </form>
 </section>
