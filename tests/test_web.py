@@ -86,7 +86,7 @@ def test_web_home_entity_theme_search_and_clippy_chat(tmp_path: Path) -> None:
     r_nvda = client.get("/entity/ent_nvda")
     assert r_nvda.status_code == 200
     assert "Company Profile" in r_nvda.text
-    assert "House Consensus View" in r_nvda.text
+    assert "Market consensus" in r_nvda.text
     assert "Hyperscaler capex &gt;20%" in r_nvda.text
     assert "Custom Metric" in r_nvda.text
     assert "42GW" in r_nvda.text
@@ -429,3 +429,24 @@ def test_web_clean_reader_pages_no_db_ids_plumbing_or_italic_markers(tmp_path: P
     assert "Acme Edge Launch Note" in thm_visible
     assert thm.id not in thm_visible
     assert "id%3D" not in r_thm.text
+
+
+def test_company_page_calls_the_consensus_market_consensus_and_still_lists_a_pm_view(tmp_path: Path) -> None:
+    db_path = tmp_path / "web.db"
+    seed_web_db(db_path)
+    with OntologyDB(db_path, embedding_dim=DIM) as db:
+        db.upsert_node(Node(
+            id="vw_pm", node_type="view", name="Desk Doubts NVIDIA", summary="Our PM doubts the ramp.",
+            facets={"view_type": "pm_view", "stance": "sell", "as_of": "2026-11-20"},
+        ), embedding=unit_vec(8))
+        db.upsert_edge(Edge(
+            id="ed_pm", from_id="vw_pm", to_id="ent_nvda", relation="ABOUT", facets={"basis": "extracted"},
+        ))
+    client = TestClient(create_app(Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path), llm=FakeWebLLM()))
+
+    page = client.get("/entity/ent_nvda").text
+
+    assert "Desk Doubts NVIDIA" in page
+    assert "Maintain Buy driven by hyperscaler capex." in page
+    assert re.search(r"<h2[^>]*>\s*Market consensus\s*</h2>", page)
+    assert "House Consensus View" not in page

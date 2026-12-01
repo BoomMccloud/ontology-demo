@@ -1,6 +1,6 @@
 ---
 proposal_id: "market-consensus"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "5f56717 @ worktree/market-consensus"
 ---
@@ -125,7 +125,41 @@ Candidate: `5f56717 @ worktree/market-consensus` (code and tests; branch head `0
 
 ## Proof
 
-Not started.
+Candidate: `5f56717 @ /Users/jasonbxu/Documents/GitHub/stock_ontology/.claude/worktrees/market-consensus`, branch `proposal/market-consensus`. Branch head `91731fb` adds only ledger lines. RED was observed on that product code plus the uncommitted witness edits named here.
+
+**Protected witness**
+- Primary claim, what the LLM is given — `tests/test_pipeline.py` / `test_consensus_is_written_without_pm_views_their_themes_or_the_previous_consensus`
+  - Defect and boundary: `_rebuild_company_consensus` sends PM views, their themes and the previous consensus to the model; crosses stored records, the pipeline and the real prompt builder.
+  - Assertion: the one captured request (system text plus prompt) has the ID, name and summary of the event, broker report, channel check and rumor. It has the same for the themes linked directly, through the event, through the report, and through both the report and the PM view. It has no ID, name or summary of the `pm_view`, its theme or the earlier consensus, and no earlier pillar. The event and `pm_view` share a note. A report that isn't about the company also links to the PM's theme, and the theme still stays out. After the rebuild the earlier consensus is `superseded`, a new one is active, and the `pm_view` is still stored. Proves the primary claim's input rule and the guardrail on what still reaches the LLM.
+  - Limit: one prompt builder with an offline provider. It doesn't judge model output or prompt wording. Rumor author accuracy is covered by the existing `test_consensus_input_carries_rumor_author_accuracy_and_weighting_rule`.
+- Primary claim, only a `pm_view` — `tests/test_pipeline.py` / `test_company_with_only_a_pm_view_ends_with_no_consensus_and_no_call`
+  - Defect and boundary: a company with only our view still gets a consensus; crosses stored records, the pipeline and the LLM.
+  - Assertion: no request is made, the earlier consensus becomes `superseded`, no consensus is active, and the overview still lists the `pm_view`. Proves the "has none" rule. Limit: doesn't cover when a rebuild is queued.
+- Primary claim, the page — `tests/test_web.py` / `test_company_page_calls_the_consensus_market_consensus_and_still_lists_a_pm_view`
+  - Defect and boundary: the page calls the market's view ours; crosses stored records, locale text and the rendered page.
+  - Assertion: an `h2` reads "Market consensus", "House Consensus View" is absent, and the stored consensus text and the `pm_view` both show. Limit: English only.
+  - The changed line 89 in `test_web_home_entity_theme_search_and_clippy_chat` now expects "Market consensus", as Frame's Invariants changed allows. Only that line of that function is protected.
+- Guardrail, older applied wording — `tests/test_registry_governance.py` / `test_database_with_an_older_definition_applied_still_opens_but_a_published_file_is_refused`
+  - Defect and boundary: rewording a definition stops an adopted database from opening; crosses the registry, vocabulary and storage.
+  - Assertion: a database whose applied registry has another `consensus` definition opens read-only and writable and accepts a guarded write. Its stored registry and revision don't change, and its old consensus still shows. `load_registry` still refuses a published file with that definition. Limit: temporary database, one changed definition. It doesn't prove that members, aliases and fallback still must match.
+- Protected paths: the four test functions above. In `tests/test_pipeline.py`, also the new `_seed_consensus_evidence`, `_traces`, `_VIEW` and `_THEME`, and the existing `_ConsensusWireProvider`. In `tests/test_web.py`, also line 89. Other parts of these three files stay open to Build for Frame's supporting work, such as the fakes at `test_pipeline.py:407,913`.
+- Protected revision: patch `work/market-consensus/proof/witness.patch` (blob `c7f240f31538ded42c93eb29779ea14c47f5ca68`). Whole-file blobs at RED: `tests/test_pipeline.py` `c83035d341b1355bf3472110b032ea1cf36167a4`, `tests/test_web.py` `6859096b6e0528ed257e43ee1797c71a1d7336ba`, `tests/test_registry_governance.py` `568c5f3e2a286ec74bde980dd762a741609ab8c7`. Build may change other functions, so Audit compares the protected functions, not whole files. These edits are uncommitted and not yet stored in git. The orchestrator should commit them so the blobs can be retrieved.
+
+**Red evidence**
+- `sh work/market-consensus/proof/cmd.sh` runs this, from the worktree with the main checkout's venv and this worktree's `src`: `PYTHONPATH=$PWD/src PYTHONDONTWRITEBYTECODE=1 /Users/jasonbxu/Documents/GitHub/stock_ontology/.venv/bin/python -m pytest -q -p no:cacheprovider --tb=short tests/test_pipeline.py::test_consensus_is_written_without_pm_views_their_themes_or_the_previous_consensus tests/test_pipeline.py::test_company_with_only_a_pm_view_ends_with_no_consensus_and_no_call tests/test_web.py::test_company_page_calls_the_consensus_market_consensus_and_still_lists_a_pm_view tests/test_web.py::test_web_home_entity_theme_search_and_clippy_chat tests/test_registry_governance.py::test_database_with_an_older_definition_applied_still_opens_but_a_published_file_is_refused` → 5 failed; log: `work/market-consensus/proof/red.log`.
+  - Input: the kept records passed. `vw_desk`, `thm_desk` (ID, name, summary) and `acmw_prior` (ID, summary) were found in what was sent.
+  - Only a `pm_view`: one request was made, none expected.
+  - Page: no "Market consensus" heading. The `pm_view` and consensus text assertions passed first. Line 89 failed for the same missing heading.
+  - Older wording: the published file was refused as it should be. Then the read-only open raised `ValidationError`, "definition of 'consensus' differs from code". That is the framed defect, not a setup failure.
+- `PYTHONPATH=$PWD/src PYTHONDONTWRITEBYTECODE=1 /Users/jasonbxu/Documents/GitHub/stock_ontology/.venv/bin/python -m pytest -q -p no:cacheprovider --tb=line tests` → 5 failed (the same five), 1711 passed; log: `work/market-consensus/proof/full.log`.
+- Witness check, not proof: on a throwaway scratchpad copy with a rough implementation that removed `prior_consensus`, all five passed. Twenty other tests in those three files failed there, with fakes that still require that argument where the error is shown. Build updates the fakes. On the same copy, keeping a theme by its `via` label alone failed the first witness at `thm_shared`. Keeping one for any neighbor that isn't a `pm_view` failed it at `thm_desk`. No log was kept for these runs.
+
+**Supporting test plan**
+- The applied-registry load still refuses different members, aliases or fallback → Build: `tests/test_registry_governance.py`; catches dropping the whole vocabulary check.
+- The consensus prompt, `ConsensusSynthesis` schema text and linked views label no longer say fund, house or PM views, and keep the length and accuracy rules → Build: `tests/test_staged_extraction.py`; catches the model being told to write our view.
+- `prior_consensus` is gone from the interface, providers, router, fakes and calls → Build: `tests/test_llm_router.py`, `tests/test_dashscope.py`, `tests/test_gemini.py`, `tests/test_canonical_vocabulary.py`, `tests/test_pipeline.py`; catches a dead argument or a provider mismatch.
+- All six locales carry the new labels → Build: `tests/test_i18n.py`; catches a missed or mismatched locale.
+- The registry and `vocab.py` have the agreed description, and `house_consensus` still reads as `consensus` → Build: `tests/test_vocab.py` (alias case at line 25 is already there); catches wording drift or a lost alias.
 
 ## Build
 
