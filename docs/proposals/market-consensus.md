@@ -1,6 +1,6 @@
 ---
 proposal_id: "market-consensus"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "git tree 238dc638 @ worktree/market-consensus, uncommitted on 81ce618"
 ---
@@ -221,11 +221,55 @@ Doubts:
 
 ## Audit
 
-Not started.
+Candidate: git tree `238dc6380cc61ffc91a1c85de4a4509aca950a10`, uncommitted on `0f013a6` @ /Users/jasonbxu/Documents/GitHub/stock_ontology/.claude/worktrees/market-consensus, branch `proposal/market-consensus`, with `docs/proposals` as at `e25529e`. A throwaway index gave this tree before and after the re-audit. Its only difference from the audited `3cf3da07` is three added lines in `README.md`. `ontology_registry.json` is unchanged.
+
+Independence: fresh-context. It had seen the ledger, both candidates, the repository, the proposal skills, the audit brief and its own R1 verdict. It wrote none of the proposal, proof or code. It did write the R1 packet that Build followed.
+
+Primary-claim verdict: PROVED
+- Evidence, rerun on `238dc638`: `sh work/market-consensus/proof/cmd.sh`: 5 passed. The protected functions match `f05fc68`.
+- Evidence, carried forward from `3cf3da07`, whose code and tests are identical. The five witnesses failed on a copy of HEAD without the candidate, each for the framed defect (`work/market-consensus/audit/red.log`). On a copy of the tree the view filter was removed, the theme rule was loosened and narrowed four ways, and the retire test was pointed back at the unfiltered overview. A witness failed each time (`audit/mut.log`).
+- Evidence, carried forward, separate probe (`audit/rebuild.py`, `audit/browser_probe2.log`): the one captured request held the broker view. It held neither `pm_view`, including one entered as `PM_View`, and not the old consensus. A company with only a `pm_view` made no request, and its consensus became `superseded`.
+- Evidence, carried forward, page in headless Chromium on a temporary database: the card reads Market consensus in English and the matching label in the other five languages. The `pm_view` is still listed, "house" appears nowhere in the page, and the company with only a `pm_view` has no card.
+- Limit: an offline provider. Nothing judges what a live model writes. Our own note's text inside a company, theme or event still reaches the LLM, as Frame allows.
+
+Guardrail verdicts:
+- External views, every event and the right themes still reach the LLM, with rumor author accuracy unchanged: PROVED. Evidence: the first witness, the carried-forward mutations, and the existing `test_consensus_input_carries_rumor_author_accuracy_and_weighting_rule` in the full suite. Limit: one seeded graph.
+- A database with the old applied wording still opens, keeps its revision and shows its old consensus, and a differing published file is still refused: PROVED. Evidence: the protected registry witness and the five refusal cases, rerun: 6 passed. Carried forward: the witness fails when `older_wording` is removed. The base code adopted the real old shipped wording on a temporary database. The candidate code then opened it, served it, ran a writable rebuild, and refused the old file (`audit/registry_probe.log`, `audit/browser_probe2.log`). Limit: temporary databases.
+- `pm_view` records stay stored and listed, and `house_consensus` still reads as `consensus`: PROVED. Evidence: the pipeline and page witnesses, the browser run, and the alias case in `tests/test_vocab.py`. Limit: test data only.
+
+Scope and duty verdict: scope HELD; duties HELD
+- Evidence, scope: every changed file is in Frame's scope or an approved deviation, and the new `README.md` entry is the one step 7 requires. The shipped registry differs from the base only in the one definition. `get_entity_overview`, `upsert_consensus_view`, the extraction prompts and the queueing of rebuilds are untouched. All five listed invariants changed as stated. The fixture number and three `zh.json` lines are the approved deviations. The edits to existing tests remove only the dead argument.
+- Evidence, duties: R1 is answered. The new entry says the applied registry accepts an older member definition, that members, aliases and fallback must match, and that published files are checked in full. Each part matches the code and is covered by its two named tests, which exist and pass. Its Why matches Frame's finding. The consensus input entry and its two tests also hold.
+- Limit: `README.md:31` still says only that loading fails if the vocabularies differ. That is true of published files, and the new entry states the exception.
+
+Test homes: all are permanent owners.
+- `tests/test_pipeline.py`, `tests/test_web.py`: Proof's witnesses, in the pipeline and page suites. Build changed only two fakes, in `test_pipeline.py`.
+- `tests/test_registry_governance.py`: the older wording witness and the refusal cases, with the other adoption tests.
+- `tests/test_staged_extraction.py`: prompt and schema wording, beside the existing consensus prompt test.
+- `tests/test_vocab.py`: the agreed description. `tests/test_i18n.py`: the six locales.
+- `tests/test_llm_router.py`, `test_dashscope.py`, `test_gemini.py`, `test_canonical_vocabulary.py`: the removed argument only.
+- `tests/fixtures/typed_registry_baseline_graph.json`: the approved number.
+
+Full gates: PASS. All were rerun on `238dc638` with the worktree venv and this worktree's `src`.
+- `python -m pytest -q -p no:cacheprovider tests`: 1740 passed (`work/market-consensus/audit/full2.log`).
+- `ruff check .`: passed.
+- `docs/prototypes/validate_claim_connections.py`: 0 failed.
+- Limit: offline only.
+
+Residual risks:
+- Adopting the new wording takes two steps. On a database that adopted the old wording, `registry-apply` refuses the shipped file and asks for `registry-publish`. Publish needs a higher version, and the shipped file is still version 2. Publishing the same content as version 3 and then applying it worked, with no graph rows changed. `docs/deploy.md` and the deploy notice name only `registry-apply`. Until adoption, `repair` refuses. Browser record edits should refuse too, from reading the code. These rules predate the candidate.
+- After the new wording is adopted, rolling the code back to the base stops that database from opening. This was tried on a copy. Publish and apply only once no rollback is planned.
+- An operator-kept registry file with the old wording is refused until replaced, as Frame intends.
+- Superseded consensus written with our views still shows under Prior Superseded Consensus History. Settled choice 1 leaves stored rows alone.
+- The extraction prompts still say "fund consensus", and the card still says "Thesis Pillars:". Frame excludes the first and doesn't list the second.
+- The five non-English labels haven't been checked by a native speaker.
+
+Recommendation: ACCEPT
+Packet: no rerun is needed. The human decides whether to commit and merge tree `238dc638`. Push, deploy, `registry-publish`, `registry-apply` and rebuilding consensus on a real database each need their own authorization.
 
 ## Revisions
 
 ### R1: 2026-12-01: duty violated, a missing README entry
 - Verdict: REVISE. At git tree `3cf3da07ed86cb1d4d9a5e05141d1dd6aeb4fba5` the primary claim and all guardrails were PROVED and scope HELD, but `README.md` has no constraint entry for the applied registry loading with an older member definition.
 - Changed: `README.md`, one constraint entry with its Why and Guarded by, as the packet says.
-- Re-audit: pending; candidate `238dc6380cc61ffc91a1c85de4a4509aca950a10`
+- Re-audit: ACCEPT. The entry matches the code, duties HELD; candidate `238dc6380cc61ffc91a1c85de4a4509aca950a10`
