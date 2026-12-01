@@ -124,18 +124,30 @@ def _join(first: _Number, second: _Number, text: str, *, marked: bool, closed: b
         first.end, second.start = second.end, first.start
 
 
-def _stated_numbers(text: str, words: str) -> list[_Number]:
-    """The numbers `words` states where it stands in `text`; none if it isn't there or only inside a number. Markdown
-    in either is ignored, because a model copies words without it."""
+def _lines(text: str, start: int, end: int) -> str:
+    """The whole lines of `text`, plain, that hold `start` to `end` of `_plain(text)`."""
+    held, at = [], 0
+    for line in filter(None, map(_plain, text.splitlines())):
+        if start < at + len(line) and at < end:
+            held.append(line)
+        at += len(line) + 1
+    return " ".join(held)
+
+
+def _stated_numbers(text: str, words: str) -> tuple[list[_Number], str]:
+    """The numbers `words` states where it stands in `text`, and the line it stands in; none if it isn't there or
+    only inside a number. Markdown in either is ignored, because a model copies words without it."""
+    note = text
     text, words = _plain(text), _plain(words)
     if not words:
-        return []
+        return [], ""
     numbers = _numbers(text)
     for match in re.finditer(re.escape(words), text):
         start, end = match.span()
         if not any(n.start < cut < n.end for n in numbers for cut in (start, end)):
-            return [n for n in numbers if start <= n.start and n.end <= end and n.amount is not None]
-    return []
+            stated = [n for n in numbers if start <= n.start and n.end <= end and n.amount is not None]
+            return stated, _lines(note, start, end)
+    return [], ""
 
 
 def _stated_currency(number: _Number, words: str, company: CompanySpec) -> str | None:
@@ -179,7 +191,10 @@ def period_days(period: str | None, company: CompanySpec) -> tuple[str, str] | N
 def read_observation(
     item: ExtractedObservation, *, text: str, metrics: Iterable[MetricSpec], company: CompanySpec | None, **ids: Any,
 ) -> Observation | None:
-    """The Observation `item` names in a note's `text`, or None when it breaks a rule. `ids` are the row's own."""
+    """The Observation `item` names in a note's `text`, or None when it breaks a rule. `ids` are the row's own.
+
+    It keeps the whole line the model's words stand in, because code can't tell which metric a number is for and
+    the line shows a reader when the model got it wrong."""
     metric = next((spec for spec in metrics if spec.name == item.metric), None)
     if metric is None or company is None or (metric.companies and company.name not in metric.companies):
         return None
@@ -188,7 +203,8 @@ def read_observation(
     if item.kind is None or period is None or not words or item.low is None or item.high is None:
         return None
     percent = metric.unit == "percent"
-    numbers = [n for n in _stated_numbers(text, words) if n.percent == percent]
+    stated, line = _stated_numbers(text, words)
+    numbers = [n for n in stated if n.percent == percent]
     # Both ends must be stated, in one currency that the model's doesn't contradict. A percent has none.
     low, high = (
         {"%" if percent else _stated_currency(n, words, company) for n in numbers
@@ -203,6 +219,6 @@ def read_observation(
     as_of = item.as_of if item.as_of and is_iso_day(item.as_of) and states_day(text, item.as_of) else None
     return Observation(
         **ids, metric=metric.name, kind=item.kind, period_start=period[0], period_end=period[1],
-        low=item.low, high=item.high, currency=None if percent else currencies.pop(), words=words,
+        low=item.low, high=item.high, currency=None if percent else currencies.pop(), words=line,
         as_of=date.fromisoformat(as_of).isoformat() if as_of else None,
     )

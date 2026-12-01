@@ -287,6 +287,15 @@ def test_the_prompt_states_which_passage_gives_a_notes_publish_date(prompt: str)
     assert "`source_date`" in prompt, "the free-form source date is still asked for"
 
 
+@pytest.mark.parametrize("prompt", [EXTRACTION_SYSTEM_PROMPT, STAGE_SYSTEM_PROMPTS["events"]], ids=["single", "events"])
+def test_the_prompt_names_the_numbers_a_model_files_under_the_wrong_metric(prompt: str) -> None:
+    """Only a live model can show it follows the rule (live test, 2026-11-30)."""
+    rules = prompt[prompt.index("Observations (numbers"):]
+    for stated in ("operating margin", "operating profit", "operating expenses", "cash flow", "capex", "segment",
+                   "unless that metric is listed"):
+        assert stated in rules.lower(), stated
+
+
 def test_only_the_run_that_asks_for_dates_names_the_publish_date() -> None:
     assert "published_text" not in STAGE_SYSTEM_PROMPTS["entities"] + STAGE_SYSTEM_PROMPTS["views"]
 
@@ -408,6 +417,6 @@ def test_a_refused_number_is_counted_and_does_not_repeat_the_extraction(tmp_path
     reg = load_registry(SHIPPED)
     with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=reg) as db:
         report = IngestionPipeline(db, llm, data, registry=reg).run()
-        assert [(r["low"], r["words"]) for r in db.list_observations(db.find_by_name_or_alias("Apple").id)] == [(5e9, "took $5B")]
+        assert [(r["low"], r["words"]) for r in db.list_observations(db.find_by_name_or_alias("Apple").id)] == [(5e9, "Apple took $5B.")]
     assert (report.errors, report.invalid_facets_dropped, report.extraction_retries) == ([], {"observations": 4}, {})
     assert llm.calls == list(EXTRACTION_STAGES)

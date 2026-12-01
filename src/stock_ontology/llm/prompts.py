@@ -32,6 +32,7 @@ _PUBLISH_DATE_RULES = """Publish date of the document (not of an event or view):
 _OBSERVATION_RULES = """Observations (numbers for a listed metric):
 - In `observations`, return every number the document states for a metric listed under "Metrics" at the end of the catalog. Return an empty list when there is none or no metric is listed. Other numbers, growth rates and changes aren't observations.
 - `metric`: the listed name, exactly. `company_ref`: the company's ID, as in edges. Only for a company the metric covers.
+- File a number only under the metric the document gives it. Operating margin, operating profit, operating expenses, cash flow, capex and one segment's revenue aren't total revenue or gross margin. Skip them, unless that metric is listed.
 - `kind`: `actual` is what the company reported. `guidance` is what the company itself said it expects. `street_estimate` is the market's consensus, or the average of analysts' estimates.
 - Skip the team's own numbers, one analyst's or one firm's estimate, and rumors.
 - `period`: the period the number is for. Use `FY2027 Q1` or `FY2027` for a quarter or year of the company's own fiscal year, `2026-11` for a month, and `2026-10/2026-12` for a range of months. Skip a number with no period.
