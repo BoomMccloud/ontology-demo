@@ -404,7 +404,6 @@ class FakePipelineLLM:
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis:
         self.consensus_calls.append(company.name)
         has_major_delay = any("MAJOR DELAY" in ev.summary for ev in events)
@@ -910,7 +909,6 @@ class _SentimentFakeLLM(FakePipelineLLM):
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis:
         stance = "hold" if company.name == "AMD" else "buy"
         return ConsensusSynthesis(

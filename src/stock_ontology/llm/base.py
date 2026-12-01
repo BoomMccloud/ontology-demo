@@ -216,7 +216,6 @@ class LLMClient(Protocol):
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis: ...
 
     def suggest_evidence(
@@ -304,9 +303,8 @@ class BaseLLMProvider(ABC):
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis:
-        """Synthesize a company's house consensus view from ontology nodes."""
+        """Synthesize a company's market consensus view from ontology nodes."""
         return self.generate_structured(
             system_instruction=CONSENSUS_SYSTEM_PROMPT,
             prompt=build_consensus_prompt(
@@ -314,7 +312,6 @@ class BaseLLMProvider(ABC):
                 events=events,
                 views=views,
                 themes=themes,
-                prior_consensus=prior_consensus,
             ),
             schema=ConsensusSynthesis,
         )

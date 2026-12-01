@@ -67,9 +67,9 @@ STRUCTURE_DEFINITIONS: tuple[dict[str, str], ...] = (
         "title": "View",
         "plural": "Views",
         "subtitle": "Analyst Reports, Rumors, Channel Checks, PM & Consensus Views",
-        "lifecycle": "Doc-scoped + synthesized House Consensus",
+        "lifecycle": "Doc-scoped + synthesized market consensus",
         "subtype_key": "view_type",
-        "description": "Subjective theses and ratings, plus pipeline-synthesized fund consensus views with falsifiable pillars.",
+        "description": "Subjective theses and ratings, plus pipeline-synthesized market consensus views with falsifiable pillars.",
     },
     {
         "key": "theme",

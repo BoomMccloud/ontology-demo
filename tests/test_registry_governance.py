@@ -378,3 +378,30 @@ def test_database_with_an_older_definition_applied_still_opens_but_a_published_f
                 with db.transaction():
                     db.set_metadata("witness", "written")
             assert {key: db.get_metadata(key) for key in recorded} == recorded
+
+
+@pytest.mark.parametrize("change", ["member_added", "member_missing", "alias", "fallback", "vocabulary_missing"])
+def test_database_with_an_applied_vocabulary_code_does_not_have_is_refused(tmp_path: Path, change: str) -> None:
+    """Only a member's wording may be older: what it can be must still match code."""
+    db_path, registry_path, options = _seed_workspace(tmp_path)
+    bootstrap = CliRunner().invoke(app, ["registry-apply", *options], input="y\n")
+    assert bootstrap.exit_code == 0, bootstrap.output
+    with OntologyDB(db_path) as db:
+        applied = json.loads(db.get_metadata("applied_registry") or "")
+        view = applied["facet_vocabularies"]["node"]["view"]
+        if change == "member_added":
+            view["view_type"]["members"]["hunch"] = "A guess."
+        elif change == "member_missing":
+            del view["view_type"]["members"]["consensus"]
+        elif change == "alias":
+            del view["view_type"]["aliases"]["house_consensus"]
+        elif change == "fallback":
+            view["view_type"]["fallback"] = "rumor"
+        else:
+            del view["view_type"]
+        with db.transaction():
+            db.set_metadata("applied_registry", json.dumps(applied))
+
+    for read_only in (True, False):
+        with pytest.raises(ValueError, match="differ from code"):
+            OntologyDB(db_path, read_only=read_only, registry=load_registry(registry_path))

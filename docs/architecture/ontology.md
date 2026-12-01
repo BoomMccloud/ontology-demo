@@ -144,6 +144,7 @@ promotes it once the registry allows those endpoints.
   limits, so an `OntologyDB` opened without a registry still enforces a
   schema. A registry without `facet_vocabularies`, `facet_schema` or
   `metadata_max_length` is refused; code's copy is never filled in.
+- `OntologyDB.applied_registry` accepts an older member definition. Members, aliases and fallback must match code.
 - `schema_stamp()` hashes `facet_vocabularies`, `facet_schema` and
   `metadata_max_length`. The database also records the applied version and
   its full official definition hash. See [storage.md](storage.md).

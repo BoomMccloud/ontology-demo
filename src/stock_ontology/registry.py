@@ -12,7 +12,7 @@ from pathlib import Path
 from collections.abc import Iterable
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_serializer, model_validator
 
 from stock_ontology.vocab import (
     ENTITY_TYPE,
@@ -422,8 +422,10 @@ class OntologyRegistry(BaseModel):
 
     @field_validator("facet_vocabularies")
     @classmethod
-    def _facet_vocabularies_match_code(cls, value: dict[str, Any]) -> dict[str, Any]:
-        diffs = facet_vocabulary_differences(value)
+    def _facet_vocabularies_match_code(cls, value: dict[str, Any], info: ValidationInfo) -> dict[str, Any]:
+        # Only `OntologyDB.applied_registry` sets this: a reworded definition must not stop a database opening.
+        older_wording = bool((info.context or {}).get("older_wording"))
+        diffs = facet_vocabulary_differences(value, older_wording=older_wording)
         if diffs:
             raise ValueError(  # noqa: TRY003
                 "Registry facet vocabularies differ from code (src/stock_ontology/vocab.py): " + "; ".join(diffs)

@@ -58,8 +58,6 @@ Other event facets: optional `sentiment` (`positive`, `negative`, `neutral`, `mi
 
 Every view has optional `stance` (`bullish`, `bearish`, `neutral`), `sentiment`, `conviction` (`high`, `medium`, `low`), `support_strength` (`strong`, `moderate`, `weak`), `as_of` (date), and `target_price` (`money`). Consensus views add `status` (`active`, `superseded`) and `pillars` (2–5 falsifiable assumptions; all 44 active consensus views in `ontology.db` carry them).
 
-> **Required registry & pipeline alignment:** `ontology_registry.json` currently describes `view:consensus` as *"the fund's house consensus"*, and `pipeline.py` (`upsert_consensus_view` synthesis) currently reads `pm_view` alongside external signals. Both must be updated so `view:consensus` is strictly external **Market consensus**, distinct from the team's **House view** in `claim_theses`.
-
 ### Edges
 
 Every edge stores a required `basis`: **`extracted`** (read from a source note) or **`synthesized`** (inferred by consensus synthesis).
@@ -393,7 +391,6 @@ The date beside a source note is its record's date, not a stored publish date.
 | Measurable test | Built in `claim_catalysts`, set when the catalyst is added | Locking it with its prediction |
 | Grading (C4, C5) | Columns and checks built, nothing writes them | Jobs that enforce the rules in Part 2, and a required `settle_by` column |
 | Evidence (C6) | Not in the database | `claim_evidence(thesis_id NOT NULL, catalyst_id, node_id NOT NULL, polarity, basis)` |
-| Market consensus | Synthesis reads `pm_view`, and the registry calls `consensus` "the fund's house consensus" | Filter `pm_view` out, and change the registry wording |
 | Suggestions for C4 and C6 | Not built | A similarity check. Until then people match events and link evidence by hand |
 | Reprocessing a note with a matched event | Fails on the foreign key, or aborts the run | The protections in the epic's Phase 2 section |
 

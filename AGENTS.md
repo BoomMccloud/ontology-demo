@@ -34,7 +34,7 @@ Rules that are easy to get wrong:
   like "reports quarterly earnings", isn't a catalyst.
 - Only a PM settles or reopens a thesis. The app raises questions about
   predictions, never about theses, and never answers them.
-- Market consensus leaves out `pm_view` by design. Today's synthesis still reads it.
+- Market consensus leaves out `pm_view` by design.
 - Notes are append-only. The same event in two notes is two nodes, and nothing
   turns a rumored event into an occurred one.
 - Accuracy belongs to people, not sources. Never add a source reliability flag.

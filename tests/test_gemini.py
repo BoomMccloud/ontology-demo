@@ -201,7 +201,7 @@ def test_gemini_structured_extraction_consensus_and_errors() -> None:
     mode["case"] = "fenced_text"
     nvda = Node(id="ent_nvda", node_type="entity", name="NVIDIA", summary="GPU leader")
     syn = prov.synthesize_consensus(
-        company=nvda, events=[], views=[], themes=[], prior_consensus=None
+        company=nvda, events=[], views=[], themes=[]
     )
     assert isinstance(syn, ConsensusSynthesis)
     assert syn.stance == "bullish"

@@ -136,7 +136,7 @@ VIEW_TYPE = Vocabulary(
         "analyst_report": "A sell-side or independent analyst's take.",
         "pm_view": "A portfolio manager's own view.",
         "channel_check": "A finding from suppliers, customers or other channel contacts.",
-        "consensus": "The fund's house consensus, synthesized by the pipeline only.",
+        "consensus": "The market's view of a company, synthesized by the pipeline only.",
     },
     aliases={"rumour": "rumor", "house_consensus": "consensus"},
     fallback="analyst_report",
@@ -381,7 +381,9 @@ def _compare_keys(where: str, got: Mapping[str, Any], want: Mapping[str, Any], d
     return sorted(set(want) & set(got))
 
 
-def _compare_vocabulary(where: str, got: Any, want: dict[str, Any], diffs: list[str]) -> None:
+def _compare_vocabulary(
+    where: str, got: Any, want: dict[str, Any], diffs: list[str], *, older_wording: bool
+) -> None:
     if not isinstance(got, Mapping):
         diffs.append(f"{where}: not a vocabulary object")
         return
@@ -394,15 +396,16 @@ def _compare_vocabulary(where: str, got: Any, want: dict[str, Any], diffs: list[
         for m in sorted(set(members) - set(want["members"])):
             diffs.append(f"{where}: member {m!r} not in code")
         for m in sorted(set(want["members"]) & set(members)):
-            if members[m] != want["members"][m]:
+            if not older_wording and members[m] != want["members"][m]:
                 diffs.append(f"{where}: definition of {m!r} differs from code")
     for key in ("aliases", "fallback"):
         if got.get(key, {} if key == "aliases" else None) != want[key]:
             diffs.append(f"{where}.{key}: registry has {got.get(key)!r}, code has {want[key]!r}")
 
 
-def facet_vocabulary_differences(declared: Mapping[str, Any]) -> list[str]:
-    """Each way `declared` (a registry `facet_vocabularies` section) differs from code."""
+def facet_vocabulary_differences(declared: Mapping[str, Any], *, older_wording: bool = False) -> list[str]:
+    """Each way `declared` (a registry `facet_vocabularies` section) differs from code. `older_wording`
+    lets a member's definition differ."""
     want = facet_vocabularies_spec()
     diffs: list[str] = []
     root = "facet_vocabularies"
@@ -413,7 +416,7 @@ def facet_vocabulary_differences(declared: Mapping[str, Any]) -> list[str]:
             continue
         if group == "edge":
             for key in _compare_keys(f"{root}.edge", got_group, want_group, diffs):
-                _compare_vocabulary(f"{root}.edge.{key}", got_group[key], want_group[key], diffs)
+                _compare_vocabulary(f"{root}.edge.{key}", got_group[key], want_group[key], diffs, older_wording=older_wording)
             continue
         for node_type in _compare_keys(f"{root}.node", got_group, want_group, diffs):
             got_nt = got_group[node_type]
@@ -422,7 +425,8 @@ def facet_vocabulary_differences(declared: Mapping[str, Any]) -> list[str]:
                 continue
             for key in _compare_keys(f"{root}.node.{node_type}", got_nt, want_group[node_type], diffs):
                 _compare_vocabulary(
-                    f"{root}.node.{node_type}.{key}", got_nt[key], want_group[node_type][key], diffs
+                    f"{root}.node.{node_type}.{key}", got_nt[key], want_group[node_type][key], diffs,
+                    older_wording=older_wording,
                 )
     return diffs
 

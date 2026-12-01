@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -260,6 +262,21 @@ def test_consensus_prompt_keeps_summary_inside_the_registry_limit() -> None:
 
     limit = load_registry(SHIPPED).metadata_max_length["summary"]
     assert "under 900 characters" in CONSENSUS_SYSTEM_PROMPT and 900 < limit
+
+
+def test_consensus_is_asked_for_as_the_markets_view() -> None:
+    from stock_ontology.llm.prompts import CONSENSUS_SYSTEM_PROMPT, build_consensus_prompt
+    from stock_ontology.models import ConsensusSynthesis, Node
+
+    company = Node(id="c", node_type="entity", name="Acme", summary="Robots.", facets={"entity_type": "company"})
+    prompt = build_consensus_prompt(company=company, events=[], views=[], themes=[])
+    schema = json.dumps(ConsensusSynthesis.model_json_schema())
+    for text in (CONSENSUS_SYSTEM_PROMPT, prompt, schema):
+        assert not re.search(r"\b(fund|house|prior|PM)\b", text, re.IGNORECASE), text
+    assert "market's current consensus" in CONSENSUS_SYSTEM_PROMPT and "outside views" in CONSENSUS_SYSTEM_PROMPT
+    assert "Linked Views (analyst reports, channel checks, rumors):" in prompt
+    assert "market consensus" in schema and "Market stance" in schema
+    assert "gives our `accuracy` rating" in CONSENSUS_SYSTEM_PROMPT
 
 
 def test_staged_extraction_cannot_set_a_person_accuracy(tmp_path: Path) -> None:

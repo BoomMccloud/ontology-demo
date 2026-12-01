@@ -296,7 +296,7 @@ class EntityHeader:
 
 @dataclass(frozen=True)
 class ConsensusSummary:
-    """The active house consensus card."""
+    """The active market consensus card."""
 
     name: str
     summary: str

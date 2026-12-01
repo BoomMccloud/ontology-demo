@@ -304,6 +304,29 @@ def test_every_vocab_member_has_an_enum_key_in_every_locale() -> None:
     assert missing == []
 
 
+def test_every_locale_calls_the_consensus_the_markets() -> None:
+    market = {
+        "en": "Market consensus", "zh": "市场共识", "ko": "시장 컨센서스", "ja": "市場コンセンサス",
+        "es": "Consenso del mercado", "fr": "Consensus du marché",
+    }
+    ours = {
+        "en": ("house consensus", "fund consensus", "our consensus"), "zh": ("团队共识", "基金团队", "我们的共识"),
+        "ko": ("하우스 컨센서스", "펀드 컨센서스", "우리의 컨센서스"),
+        "ja": ("ハウスコンセンサス", "ハウス・コンセンサス", "ファンドコンセンサス", "当社のコンセンサス"),
+        "es": ("consenso interno", "consensos de fondo", "nuestra visión de consenso"),
+        "fr": ("consensus interne", "consensus du fonds", "notre consensus"),
+    }
+    catalogs = load_catalogs()
+    for code, words in market.items():
+        catalog = catalogs[code]
+        assert catalog["consensus.heading"] == catalog["cli.house_consensus_label"] == words
+        for key in ("ontology.struct_view_lifecycle", "ontology.struct_view_description",
+                    "clippy.chip_meeting_prompt"):
+            assert words.casefold() in catalog[key].casefold(), (code, key)
+        left = [(key, word) for key, value in catalog.items() for word in ours[code] if word in value.casefold()]
+        assert left == [], code
+
+
 # The contract's fixed words (data model, Part 2), as English shows them.
 _FIXED_WORDS = {
     "thesis.status_open": "Undecided", "thesis.sentiment_positive": "Positive",
