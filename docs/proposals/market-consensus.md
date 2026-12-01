@@ -1,8 +1,8 @@
 ---
 proposal_id: "market-consensus"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "dee5802 @ worktree/market-consensus"
+candidate: "git tree c8131a77 @ worktree/market-consensus, uncommitted on adcdbc4"
 ---
 
 # Proposal: Market Consensus Without Our Own Views
@@ -163,7 +163,56 @@ Candidate: `5f56717 @ /Users/jasonbxu/Documents/GitHub/stock_ontology/.claude/wo
 
 ## Build
 
-Not started.
+Candidate: git tree `c8131a775b775ec10518f636d21d8d0764906686`, uncommitted on top of `adcdbc4` (code base `dee5802`) @ /Users/jasonbxu/Documents/GitHub/stock_ontology/.claude/worktrees/market-consensus, branch `proposal/market-consensus`. Made with a throwaway index, `docs/proposals` as at HEAD. It isn't Audit-ready: one existing test fails, see Deviations.
+
+### Files changed
+
+- `src/stock_ontology/pipeline.py`: `_rebuild_company_consensus` leaves out `pm_view` by stored type. It keeps a theme that is linked directly, or whose own edges reach a kept event or view. The previous consensus is read only to retire it.
+- `src/stock_ontology/llm/base.py`, `llm/router.py`, `llm/prompts.py`: `prior_consensus` and its prompt block are gone. The system prompt and linked views label ask for the market's view. The 900 character and accuracy rules are unchanged.
+- `src/stock_ontology/models.py`: `ConsensusSynthesis` text says market, not fund.
+- `src/stock_ontology/vocab.py`, `ontology_registry.json`: the agreed description of `consensus`.
+- `src/stock_ontology/vocab.py`, `registry.py`, `db/storage.py`: `OntologyDB.applied_registry` alone loads with `older_wording`, which skips only the definition comparison. Files are still checked in full.
+- `src/stock_ontology/agent.py`, `web/ontology/views.py`, `web/research/views.py` (docstring): market wording.
+- Six files in `src/stock_ontology/locales/`: the five labels Frame names, in plain words. `zh.json` also drops "team consensus" on line 278. It drops it on 231, 682 and 712 too, which have the same words but weren't listed. No template changed.
+- `AGENTS.md`, `docs/prototypes/demo-data-model.md`: the three stale notes Frame lists are removed.
+- `docs/architecture/pipeline.md`, `docs/architecture/ontology.md`: one sentence and one line, as Frame allows.
+- `README.md`: line 28 says market. One constraint entry is added on what consensus synthesis may be given, guarded by the two pipeline witnesses.
+- `tests/test_pipeline.py` (two fakes), `test_canonical_vocabulary.py`, `test_dashscope.py`, `test_gemini.py`, `test_llm_router.py`: the removed argument only. No assertion changed.
+- `tests/test_staged_extraction.py`, `test_vocab.py`, `test_i18n.py`, `test_registry_governance.py`: new unit tests, plus two imports in `test_staged_extraction.py`.
+
+### Unit evidence
+
+- `sh work/market-consensus/build/focused.sh` (nine test files, worktree venv, this worktree's `src`), before the product code changed. RED: 34 failed, 261 passed; log: `work/market-consensus/build/red.log`.
+  - The new prompt, description and locale tests failed for the missing wording. Three protected witnesses in these files failed too. The rest failed because the fakes and calls no longer had `prior_consensus`.
+  - The refusal test was already green, because the old code refused every difference. Its evidence is the next line.
+- Mutation in a scratchpad copy, with `applied_registry` skipping the whole vocabulary check: all five cases of `test_database_with_an_applied_vocabulary_code_does_not_have_is_refused` failed; log: `work/market-consensus/build/mutation.log`.
+- `sh work/market-consensus/build/focused.sh`, after. GREEN: 295 passed; log: `work/market-consensus/build/green.log`.
+
+### Green evidence
+
+- Decisive witness: `sh work/market-consensus/proof/cmd.sh`: 5 passed; log: `work/market-consensus/build/witness.log`.
+- Protected functions: `.venv/bin/python work/market-consensus/build/protected.py` compares each protected function, constant and class with `f05fc68`. All are the same. `tests/test_web.py` is identical as a whole file, so line 89 is unchanged. Log: `work/market-consensus/build/protected.log`.
+- Full suite: `PYTHONPATH=$PWD/src PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests`: **1 failed**, 1739 passed; log: `work/market-consensus/build/full.log`. The failure is the deviation below.
+- `.venv/bin/ruff check .`: passed; log: `work/market-consensus/build/ruff.log`.
+- `PYTHONPATH=src .venv/bin/python docs/prototypes/validate_claim_connections.py`: 0 failed; log: `work/market-consensus/build/validate.log`.
+
+### Intervention record
+
+- None. No measured user outcome was set.
+
+### Deviations
+
+- **Scope expansion requested: `tests/fixtures/typed_registry_baseline_graph.json`, line 167, `synthesized_from_count` from 2 to 1, under `view:Consensus: Bullish TSMC`.** `tests/test_official_facets.py::test_shipped_fixture_ingest_matches_baseline_graph` compares an ingest of the sample notes with this file. `FakePipelineLLM` stores how many events and views it was given. The sample notes give TSMC one event and one `pm_view`, "Internal Desk: Bullish TSMC", so the count must now be 1.
+  - The file isn't under Frame's Invariants changed and I didn't edit it. Frame and Proof missed it.
+  - It's the only difference in 19 nodes and 28 edges; log: `work/market-consensus/build/baseline_diff.log`.
+  - In a scratchpad copy with that one number changed, all 33 tests in `test_official_facets.py` pass; log: `work/market-consensus/build/fixture_copy.log`.
+
+Doubts:
+- Extraction prompts still say "fund consensus is synthesized separately" (`prompts.py:62,151`). Frame excludes them.
+- "Thesis Pillars:" on the company card is unchanged, because Frame doesn't list it. `cli.house_consensus_label` keeps its key name.
+- The shipped registry's revision changes with the new wording. A `registry-publish` then `registry-apply` run from an older applied wording wasn't tried. Only opening and a guarded write are proven.
+- The page was checked by rendered test only, not in a browser.
+- The Spanish, French, Japanese, Korean and Chinese wording hasn't been checked by a native speaker.
 
 ## Audit
 
