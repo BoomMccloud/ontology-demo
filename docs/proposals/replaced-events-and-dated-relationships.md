@@ -1,8 +1,8 @@
 ---
 proposal_id: "replaced-events-and-dated-relationships"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "51aa76a @ worktree/replaced-events"
+candidate: "git tree 6eecc593 @ worktree/replaced-events, uncommitted on 90f3a4c"
 ---
 
 # Proposal: Replaced Events
@@ -180,7 +180,68 @@ All four tests are in `tests/test_replaced_events.py`. They run offline on tempo
 
 ## Build
 
-Not started.
+Candidate: git tree `6eecc593ffdab2354468a6ceba66f2b280a325e4`. It was made with a throwaway index from head `90f3a4c` plus the working tree. `docs/proposals` is as at HEAD. Nothing is committed. Protected witness `tests/test_replaced_events.py` is unchanged at blob `b603c0bbb36628320b853cd83a584c8cd8842649`, on disk and in the tree.
+
+### Files changed
+
+35 files. The contract amendment was applied first.
+
+- `docs/prototypes/demo-data-model.md`: the approved amendment. Edges, O2, structural limits 1 and 2, Part 5.
+- `docs/architecture/pipeline.md`, `docs/architecture/ontology.md`: the two lines under `Invariants changed`.
+- `README.md`: one durable entry. A pair only a PM may make goes in `correction_types`, never in the from and to types.
+- `ontology_registry.json`, `src/stock_ontology/registry.py`: new `RelationSpec.correction_types`, left out when empty. `SUPERSEDES` has `["event"]`, in the shipped and minimal registries. `check_endpoints` and `check_note_edge` accept the pair. `canonicalize_edge` is untouched, so extraction, its catalog and promotion are too.
+- `src/stock_ontology/audit.py`: `classify_edge_against_registry` accepts the pair.
+- `src/stock_ontology/db/storage.py`: one reader, `event_replacements`.
+- `src/stock_ontology/services/corrections.py`: own-note and loop checks, for add and change. The loop walk ignores the mark being changed, so a mark can be swapped.
+- `src/stock_ontology/pipeline.py`: a correction made only of event replacements affects no company.
+- `src/stock_ontology/web/shared.py`: `event_marks`, event labels with date and source note, and `same` in the form model.
+- `src/stock_ontology/web/static/editor.js`: offers event to event, and no mixed pair.
+- `src/stock_ontology/web/research/views.py`, `web/search/views.py`: view models carry the marks.
+- `web/templates/partials/section_events.html` (holds the one macro), `partials/section_theses.html`, `theme.html`, `thesis.html`, `search.html`: show the marks. No control moved.
+- `web/ontology/views.py`, `web/templates/partials/ontology_schema.html`: the schema tab shows Event → Event.
+- `src/stock_ontology/locales/*.json` (six): two labels and two errors.
+- `tests/test_db.py`, `test_i18n.py`, `test_ontology_mutations.py`, `test_registry_audit.py`, `test_registry_governance.py`, `test_web_notes.py`, `test_web_ontology.py`, `test_web_research.py`: the supporting tests Proof names. They only add. No existing assertion changed.
+
+### Unit evidence
+
+`K` is `"correction_only or event_replacement or event-replacement or replacement or tells_two or schema_tab_shows or test_replaced_events"`. `FILES` is the eight test files above.
+
+- `.venv/bin/python -m pytest -q FILES tests/test_replaced_events.py -k K`. RED: 16 failed, 12 new unit tests and the 4 witness tests. This is the final test text against HEAD's source in a throwaway export. They fail on the missing field, reader, labels, schema line or the refused event pair. Log: `work/replaced-events/build/red.log`.
+- `.venv/bin/python -m pytest -q FILES`. GREEN: 300 passed. Log: `work/replaced-events/build/unit.log`.
+
+The tests were written before the code. Three had wrong expectations in the test itself: an audit field name, the case of the schema text, and a fake LLM with no consensus. They were fixed afterward, so RED was rerun on the final text.
+
+### Green evidence
+
+- Decisive witness: `.venv/bin/python -m pytest -q tests/test_replaced_events.py`. 4 passed. Log: `work/replaced-events/build/witness.log`.
+- Full suite: `.venv/bin/python -m pytest -q`. 1716 passed in 94 s. Log: `work/replaced-events/build/full.log`.
+- Ruff: `.venv/bin/ruff check .`. All checks passed. Log: `work/replaced-events/build/ruff.log`.
+- Contract: `PYTHONPATH=src .venv/bin/python docs/prototypes/validate_claim_connections.py`. 0 failed. Log: `work/replaced-events/build/validate.log`.
+- `git diff --stat -- src/stock_ontology/llm` is empty, so `prompts.py` is unchanged.
+- Form in headless Chrome: `.venv/bin/python work/replaced-events/build/browser.py`, on a temporary database with the witness's fake LLM. Pass. Log: `work/replaced-events/build/browser.log`. Pictures: `form.png`, `note_marked.png`, `company_marked.png` in that folder.
+  - The picker shows "Rubin launch set for November (event, 2025-03-20, june.md)". From an event, `SUPERSEDES` found no view. From a view it found no event.
+  - Saving stored one mark. The company page showed "Replaces" and "Replaced by" on both event rows, and "Replaced by" on the catalyst's matched event. Delete removed the row and the marks. The corrections made no model call.
+  - The server and Chrome were stopped. Both ports are free.
+- Rendered company page with a marked pair, stylesheet inlined: `work/replaced-events/build/company.html`.
+
+### Intervention record
+
+- None. The repository has no intervention ledger.
+
+### Deviations
+
+- None. Every path is in Frame's scope, except the README entry that Build rule 8 allows.
+
+Doubts for Audit:
+
+- The README entry is the only text outside Frame's docs list. Drop it if it isn't wanted.
+- The contract's new Edges row says DB count 0. No database was opened to count. Until now the registry refused that pair.
+- Deleting a held (pending) event `SUPERSEDES` from a note no longer refreshes consensus. That follows Frame's wording. Pending edges never reach consensus.
+- The registry version stays 2, as in the last registry changes. The shipped revision changes, so marks are refused on a database until a person publishes and applies it.
+- The relation's description still says only "newer consensus view". Frame doesn't ask to change it.
+- The macro sits in `section_events.html` so no new template was needed. It takes `t` as an argument, because an imported macro sees no page context.
+- The form offers any event as the newer one. Picking another note's event is refused on save, with "Mark a replacement in the newer event's note."
+- In the browser check the delete confirm dialog was answered by script. Only the English labels were seen in a browser. The other five languages are checked by test and were written without a native reader.
 
 ## Audit
 
