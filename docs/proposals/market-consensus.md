@@ -2,12 +2,12 @@
 proposal_id: "market-consensus"
 state: PROPOSAL
 witness: builder
-candidate: "unassigned"
+candidate: "5f56717 @ worktree/market-consensus"
 ---
 
 # Proposal: Market Consensus Without Our Own Views
 
-Status: draft for the requester's approval, 2026-12-01. This is step 1.5 of the epic. `demo-data-model.md` already requires it (Part 1's alignment note, Part 5 and decision 9).
+Status: approved, 2026-12-01. Asked "Approve it, with the LLM no longer shown the previous consensus?", the requester answered: "1. approve, it's okay, we don't have production data, so we don't have to worry about it". That is recorded as approval of this proposal, its contract amendment and the recommendations below. Frame sets `witness`. This is step 1.5 of the epic. `demo-data-model.md` already requires it (Part 1's alignment note, Part 5 and decision 9).
 
 ## What it's for
 
@@ -52,7 +52,7 @@ The contract requires it and the company page shows the mixed one today. The com
 
 ### Open choices
 
-1. **Does the LLM still see the previous consensus when it writes a new one?** Recommended: no. An older consensus was written with PM views, so showing it can carry our opinion into the new one. The cost is that the wording may change more from one version to the next. Earlier versions stay in history either way.
+None open. Settled by the requester on 2026-12-01: the LLM isn't shown the previous consensus. Stored consensus needs no care, since there is no production data.
 
 Taken as recommended, unless the requester overrules them:
 
