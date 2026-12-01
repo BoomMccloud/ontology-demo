@@ -95,7 +95,7 @@ def build_router(shell: WebShell) -> APIRouter:
         lang = shell.lang(request)
         with shell.open_db(lang) as db:
             try:
-                ctx = build_thesis_context(db, thesis_id, lang=lang)
+                ctx = build_thesis_context(db, thesis_id, data_dir=settings.data_dir, lang=lang)
             except KeyError as exc:
                 raise HTTPException(
                     status_code=404,

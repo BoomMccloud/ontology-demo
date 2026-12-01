@@ -15,6 +15,7 @@ Interface these witnesses fix:
       `claim.thesis.remove`  {thesis_id}
       `claim.catalyst.add`   {thesis_id, event, by_date, polarity ("support" | "detract"), outcome,
                               settle_by, reason}                     result {"catalyst_id"}
+          Optionally a measurable test: metric, period_start, period_end, operator, threshold and currency.
       `claim.catalyst.remove`    {catalyst_id}, while Waiting
       `claim.event.match`        {catalyst_id, event_id}
       `claim.event.did_not_occur` {catalyst_id}
@@ -30,7 +31,7 @@ Interface these witnesses fix:
     A refused write raises `ServiceError` at submission or fails its job, as `invalid` or `not_found`,
     and leaves every claim row as it was. Days are the worker clock's: a catalyst's `created_at` is its
     time, and a date has passed on the day after it.
-  - Tables `claim_theses` (main's columns plus `sentiment`), `claim_catalysts` (main's plus `settle_by`) and
+  - Tables `claim_theses` (main's columns plus `sentiment`), `claim_catalysts` (main's plus `settle_by` and the test) and
     `claim_evidence(thesis_id, catalyst_id, node_id, polarity, basis)`, and no other `claim_*` table.
   - LLM: `suggest_evidence(*, theses, records, **context) -> EvidenceSuggestions`, in place of
     `suggest_catalyst_links`. `theses` lists every Open thesis of the companies the note's records are
@@ -883,7 +884,8 @@ def test_theses_and_catalysts_are_stored_as_the_contract_says(tmp_path: Path) ->
         "claim_theses": {"id", "theme_id", "company_id", "statement", "sentiment", "status", "reason", "created_at",
                          "updated_at"},
         "claim_catalysts": {"id", "thesis_id", "event", "by_date", "polarity", "reason", "outcome", "occurred",
-                            "event_id", "followed", "settle_by", "created_at", "updated_at"},
+                            "event_id", "followed", "settle_by", "created_at", "updated_at", "metric", "period_start",
+                            "period_end", "operator", "threshold", "currency"},
         "claim_evidence": {"thesis_id", "catalyst_id", "node_id", "polarity", "basis"},
     }
     bull, other = desk.thesis(), desk.thesis(statement=BEAR)

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import tempfile
@@ -24,6 +25,7 @@ from typing import Any
 
 from stock_ontology.config import Settings, note_revision
 from stock_ontology.db import Job, read_jobs
+from stock_ontology.observations import is_whole_months
 from stock_ontology.search import resolve_safe_note_path
 from stock_ontology.services.errors import ServiceError
 
@@ -125,6 +127,10 @@ SETTLED = ("accept", "reject")
 # What a thesis means for its company. The PM sets it when adding the thesis; nothing else does.
 SENTIMENTS = ("positive", "negative")
 CATALYST_FIELDS = ("event", "by_date", "polarity", "outcome", "settle_by", "reason")
+# A prediction's optional measurable test. All of it is given or none, with a currency only for money.
+TEST_FIELDS = ("metric", "period_start", "period_end", "operator", "threshold", "currency")
+OPERATORS = ("above", "at_least", "below", "at_most")
+_NUMBER = re.compile(r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)")
 GRADES = ("followed", "did_not_follow", "open")
 # The evidence polarity that agrees with a grade.
 AGREES = {"followed": "supports", "did_not_follow": "contradicts"}
@@ -162,6 +168,34 @@ def _claim_date(params: dict[str, Any], key: str) -> str:
         return date.fromisoformat(value).isoformat()
     except ValueError as exc:
         raise _invalid(f"{key} must be a real date.") from exc
+
+
+def _claim_number(params: dict[str, Any], key: str) -> float:
+    """One plain finite number, typed or already a number, or an `invalid` error."""
+    value = params.get(key)
+    plain = _NUMBER.fullmatch(value.strip()) if isinstance(value, str) else type(value) in (int, float)
+    try:
+        number = float(value) if plain else math.nan
+    except OverflowError:
+        number = math.inf
+    if not math.isfinite(number):
+        raise _invalid(f"{key} must be one plain number, such as 138000000000 or 4.85.")
+    return number
+
+
+def _claim_test(params: dict[str, Any]) -> dict[str, Any]:
+    """A catalyst's measurable test, or {} when every field is blank. The job checks its metric and currency."""
+    if all(value is None or (isinstance(value, str) and not value.strip()) for value in map(params.get, TEST_FIELDS)):
+        return {}
+    test = {
+        "metric": _claim_text(params, "metric", required=True),
+        "period_start": _claim_date(params, "period_start"), "period_end": _claim_date(params, "period_end"),
+        "operator": _claim_choice(params, "operator", OPERATORS), "threshold": _claim_number(params, "threshold"),
+        "currency": _claim_text(params, "currency") or None,
+    }
+    if not is_whole_months(test["period_start"], test["period_end"]):
+        raise _invalid("The period must be whole months, from the first day of one to the last day of one.")
+    return test
 
 
 def _claim_ids(params: dict[str, Any], key: str) -> list[str]:
@@ -205,7 +239,7 @@ def check_claim(kind: str, params: dict[str, Any]) -> dict[str, Any]:
         }
         if fields["settle_by"] < fields["by_date"]:
             raise _invalid("settle_by can't be before by_date.")
-        return fields
+        return {**fields, **_claim_test(params)}
     if kind in ("claim.catalyst.remove", "claim.event.did_not_occur"):
         return ids("catalyst_id")
     if kind == "claim.event.match":

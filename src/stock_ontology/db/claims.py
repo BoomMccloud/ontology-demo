@@ -202,15 +202,19 @@ class ClaimStore:
         return cur.rowcount > 0
 
     def add_catalyst(
-        self, thesis_id: str, *, event: str, by_date: str, polarity: str, outcome: str, settle_by: str, reason: str, now: str
+        self, thesis_id: str, *, event: str, by_date: str, polarity: str, outcome: str, settle_by: str, reason: str, now: str,
+        metric: str | None = None, period_start: str | None = None, period_end: str | None = None,
+        operator: str | None = None, threshold: float | None = None, currency: str | None = None,
     ) -> str:
-        """Add a catalyst whose event and prediction are Waiting."""
+        """Add a catalyst whose event and prediction are Waiting, with its measurable test if it has one."""
         catalyst_id = _new_id("cat")
         with self._transaction():
             self._conn.execute(
                 "INSERT INTO claim_catalysts (id, thesis_id, event, by_date, polarity, outcome, settle_by, reason, "
-                "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (catalyst_id, thesis_id, event, by_date, polarity, outcome, settle_by, reason, now, now),
+                "created_at, updated_at, metric, period_start, period_end, operator, threshold, currency) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (catalyst_id, thesis_id, event, by_date, polarity, outcome, settle_by, reason, now, now,
+                 metric, period_start, period_end, operator, threshold, currency),
             )
         return catalyst_id
 

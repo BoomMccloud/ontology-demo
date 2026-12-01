@@ -15,22 +15,25 @@ from decimal import Decimal
 from typing import Any
 
 from stock_ontology.dates import is_iso_day, states_day
-from stock_ontology.models import ExtractedObservation, Observation
-from stock_ontology.registry import CompanySpec, MetricSpec
+from stock_ontology.models import ExtractedObservation, Node, Observation
+from stock_ontology.registry import CompanySpec, MetricSpec, OntologyRegistry
 
 _SCALES = {
     "k": 10**3, "thousand": 10**3, "m": 10**6, "mn": 10**6, "mm": 10**6, "million": 10**6, "b": 10**9, "bn": 10**9,
     "billion": 10**9, "t": 10**12, "tn": 10**12, "trn": 10**12, "trillion": 10**12,
 }
-_CODES = "USD TWD EUR GBP JPY CNY KRW HKD SGD AUD NZD CAD CHF INR BRL MXN SEK NOK DKK ILS THB MYR IDR VND PHP ZAR"
+# The currencies an Observation's words, or a prediction's measurable test, may name.
+CURRENCIES = tuple(
+    "USD TWD EUR GBP JPY CNY KRW HKD SGD AUD NZD CAD CHF INR BRL MXN SEK NOK DKK ILS THB MYR IDR VND PHP ZAR".split()
+)
 # The currency each mark means. A plain `$` or "dollars" states none, and a mark not here is one nobody can read.
 _PLAIN = "$"
-_CURRENCIES = {code: code for code in _CODES.split()} | {
+_CURRENCIES = {code: code for code in CURRENCIES} | {
     "$": _PLAIN, "US$": "USD", "NT$": "TWD", "NTD": "TWD", "HK$": "HKD", "€": "EUR", "£": "GBP", "₩": "KRW", "RMB": "CNY",
 }
 _MARK = (
     r"(?:(?:(?<![A-Za-z])(?:U\.S\.\s?|[A-Z]{2}\s|[A-Z]{1,3}))?[$¢-¥₠-⃏]"
-    rf"|(?<![A-Za-z])(?:{_CODES.replace(' ', '|')}|NTD|RMB)(?![A-Za-z])(?:\s?\$)?)"
+    rf"|(?<![A-Za-z])(?:{'|'.join(CURRENCIES)}|NTD|RMB)(?![A-Za-z])(?:\s?\$)?)"
 )
 _WORD = (
     r"\b(?i:dollars?|euros?|pounds?|sterling|francs?|rupees?|rupiah|pesos?|yen|yuan|renminbi|won|cents?|kron\w+|reais|rand"
@@ -186,6 +189,24 @@ def period_days(period: str | None, company: CompanySpec) -> tuple[str, str] | N
         date(first // 12, first % 12 + 1, 1).isoformat(),
         date(end_year, end_month, monthrange(end_year, end_month)[1]).isoformat(),
     )
+
+
+def is_whole_months(start: str, end: str) -> bool:
+    """Whether these real days (YYYY-MM-DD) are the first and last of a run of whole months, as every stored period's are."""
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    return first.day == 1 and last.day == monthrange(last.year, last.month)[1] and first <= last
+
+
+def measurable(registry: OntologyRegistry, company: Node | None) -> tuple[list[MetricSpec], tuple[str, ...]]:
+    """The metrics a measurable test on this company may name, and the currencies one for money may be in."""
+    spec = None
+    if company is not None:
+        ticker = company.facets.get("ticker")
+        match = registry.resolve_company(company.name, ticker=str(ticker) if ticker else None, aliases=company.aliases)
+        spec = match.spec if match is not None else None
+    metrics = [m for m in registry.metrics if not m.companies or (spec is not None and spec.name in m.companies)]
+    reporting = spec.reporting_currency if spec is not None else None
+    return metrics, CURRENCIES if reporting is None or reporting in CURRENCIES else (reporting, *CURRENCIES)
 
 
 def read_observation(

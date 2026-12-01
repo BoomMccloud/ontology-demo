@@ -765,6 +765,44 @@ def test_every_claim_form_sends_what_its_job_takes_and_readers_get_none(tmp_path
     assert client.get(url).status_code == 404
 
 
+def test_the_thesis_page_offers_and_shows_a_measurable_test_in_every_language(tmp_path: Path) -> None:
+    from stock_ontology.i18n import SUPPORTED_LANGUAGE_CODES, translate
+
+    db_path = tmp_path / "test.db"
+    seed_web_db(db_path)
+    settings = Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path,
+                        registry_path=Path(__file__).resolve().parents[1] / "ontology_registry.json")
+    with OntologyDB(db_path, embedding_dim=DIM) as db:
+        (thesis,) = db.claims.add_theses("thm_power", ["ent_nvda"], "S", "negative", "2027-01-01")
+        for operator in ("above", "at_least", "below", "at_most"):
+            db.claims.add_catalyst(
+                thesis, event="E", by_date="2027-01-31", polarity="support", outcome="O", settle_by="2027-01-31",
+                reason="R", now="2027-01-01", metric="Gross margin", period_start="2027-01-01", period_end="2027-03-31",
+                operator=operator, threshold=46.0)
+        db.insert_observation(Observation(
+            id="obs_one", company_id="ent_nvda", source_doc_id="doc_gone", metric="Gross margin", kind="actual",
+            period_start="2027-01-01", period_end="2027-03-31", low=45, high=46, currency=None, as_of=None,
+            words="45% to <46%>"))
+    llm = FakeWebLLM()
+    client = TestClient(create_app(settings, llm=llm, agent_model=llm.model, note_actions=True))
+    for lang in SUPPORTED_LANGUAGE_CODES:
+        page = client.get(f"/thesis/{thesis}", params={"lang": lang}).text
+        assert page.count('data-observation-id="obs_one"') == 4 and "45% to &lt;46%&gt;" in page
+        page = html.unescape(page)
+
+        def said(key: str, lang: str = lang) -> str:
+            return translate(f"thesis.{key}", lang=lang)
+
+        for key in ("test", "test_hint", "metric", "period_start", "period_end", "operator", "threshold", "currency"):
+            assert said(f"test_{key}" if key in ("metric", "currency") else key) in page, (lang, key)
+        for operator in ("above", "at_least", "below", "at_most"):
+            assert f"{said(f'operator_{operator}')} <span" in page, (lang, operator)
+        for metric, unit in (("Revenue", "money"), ("EPS", "money_per_share"), ("Gross margin", "percent")):
+            assert f">{metric} ({said(f'unit_{unit}')})</option>" in page, (lang, metric)
+    readers = TestClient(create_app(settings, llm=llm, agent_model=llm.model)).get(f"/thesis/{thesis}").text
+    assert readers.count("data-prediction-test") == 4 and "<select" not in readers.split("sec-thesis-catalysts")[1]
+
+
 def test_the_numbers_section_shows_every_stored_value_as_stored(tmp_path: Path) -> None:
     """Grouped by metric and period, in the order they are listed, with nothing calculated from them."""
     from stock_ontology.web.research.views import build_entity_context

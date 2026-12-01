@@ -1691,7 +1691,7 @@ _CATALYST = {"event": "Qualification", "by_date": "2027-03-31", "polarity": "sup
              "settle_by": "2027-06-30", "reason": "Gated."}
 
 
-def _catalyst(db: OntologyDB, thesis_id: str, **changes: str) -> str:
+def _catalyst(db: OntologyDB, thesis_id: str, **changes: Any) -> str:
     return db.claims.add_catalyst(thesis_id, **{**_CATALYST, **changes}, now=NOW)
 
 
@@ -1795,6 +1795,34 @@ def test_a_catalyst_row_is_refused_outside_its_closed_sets_or_settled_before_its
                 "VALUES ('c', ?, 'E', '2027-03-31', 'support', 'O', 'now', 'now')", (thesis,))
         db.conn.rollback()
         assert _catalyst(db, thesis, settle_by="2027-03-31"), "settle by may be the by date itself"
+
+
+_MEASURED = {"metric": "Revenue", "period_start": "2027-01-01", "period_end": "2027-03-31", "operator": "at_least",
+             "threshold": 138e9, "currency": "USD"}
+
+
+@pytest.mark.parametrize("upgraded", [False, True])
+def test_a_catalysts_test_is_stored_whole_or_not_at_all(tmp_path: Path, upgraded: bool) -> None:
+    path = tmp_path / "claims.db"
+    with _claim_db(path) as db:
+        kept = _catalyst(db, _thesis(db))
+        if upgraded:
+            for column in reversed(_MEASURED):  # the shape before the test
+                db.conn.execute(f"ALTER TABLE claim_catalysts DROP COLUMN {column}")
+            db.conn.commit()
+            assert not set(_MEASURED) & set(db.claims.get_catalyst(kept))
+    with OntologyDB(path, embedding_dim=8) as db:
+        assert {key: db.claims.get_catalyst(kept)[key] for key in _MEASURED} == dict.fromkeys(_MEASURED)
+        thesis = db.claims.get_catalyst(kept)["thesis_id"]
+        for test in (_MEASURED, {**_MEASURED, "currency": None}):
+            stored = db.claims.get_catalyst(_catalyst(db, thesis, **test))
+            assert {key: stored[key] for key in test} == test
+        before = db.claims.get_thesis(thesis)
+        for bad in (*({**_MEASURED, part: None} for part in _MEASURED if part != "currency"),
+                    *({part: value} for part, value in _MEASURED.items()), {**_MEASURED, "operator": "equal"}):
+            with pytest.raises(sqlite3.IntegrityError):
+                _catalyst(db, thesis, **bad)
+        assert db.claims.get_thesis(thesis) == before
 
 
 @pytest.mark.parametrize("values", [
