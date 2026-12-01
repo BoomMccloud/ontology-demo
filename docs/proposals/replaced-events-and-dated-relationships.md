@@ -2,7 +2,7 @@
 proposal_id: "replaced-events-and-dated-relationships"
 state: PROPOSAL
 witness: builder
-candidate: "unassigned"
+candidate: "e89c80f @ worktree/replaced-events"
 ---
 
 # Proposal: Replaced Events
@@ -27,7 +27,7 @@ Let newer information replace older information without rewriting what the earli
 
 ### Tentative primary claim
 
-A PM can mark a later event as replacing an earlier one, and a reader of either event sees it, while both events stay as their notes stated them.
+A PM can mark a newer event as replacing an older one, and a reader of either event sees it, while both events stay as their notes stated them.
 
 ### Why now
 
@@ -37,10 +37,11 @@ The requester put the ontology before the front end, and this is the next ontolo
 
 From the approved plan:
 
-- One event can supersede another. The edge goes from the later event to the earlier one and changes neither.
+- One event can supersede another. The edge goes from the newer event to the older one and changes neither.
 - An event replaces only an event. A market consensus replaces a market consensus as it does now.
-- A catalyst keeps the event a PM matched to it, even if a later event replaces that event. Nothing asks about it again.
+- A catalyst keeps the event a PM matched to it, even if another event replaces that event. Nothing asks about it again.
 - The contract is updated before this is built.
+- Keep it simple.
 
 ### Non-goals
 
@@ -57,7 +58,7 @@ None open. Settled by the requester on 2026-12-01: a PM marks a replacement by h
 
 Taken as recommended, unless the requester overrules them:
 
-1. The later event must have the later date, when both have one.
+1. The PM decides which event is newer. Event dates aren't compared, since a launch can move earlier. On 2026-12-01 the requester dropped a date-order rule: "yes, drop it, kiss". An event can't replace itself, and replacements can't form a loop.
 2. A replaced event stays in every list, marked "Replaced by", with a link. Nothing is hidden.
 3. A PM can remove the mark.
 
@@ -65,7 +66,7 @@ Taken as recommended, unless the requester overrules them:
 
 Wording for `demo-data-model.md`, approved with this proposal and applied just before building:
 
-- **Edges:** `SUPERSEDES` also goes from a later event to an earlier event. A pair is view to view or event to event, never mixed.
+- **Edges:** `SUPERSEDES` also goes from a newer event to an older event. A pair is view to view or event to event, never mixed.
 - **Structural limits 1 and 2:** still true. Add that an event marked as replaced keeps its status, date and text, and that marking isn't merging.
 - **Relationship correction (O2):** a PM can add and remove the event `SUPERSEDES` mark.
 - **Part 5, "nothing is added to the ontology":** add this.
