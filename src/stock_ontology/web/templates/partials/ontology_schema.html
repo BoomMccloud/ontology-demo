@@ -24,6 +24,7 @@
   {{ relation.from_types | join(', ') or t('ontology.schema_any_type') }}
   {% if relation.symmetric %}&harr;{% else %}&rarr;{% endif %}
   {{ relation.to_types | join(', ') or t('ontology.schema_any_type') }}
+  {% for type in relation.correction_types %}<br>{{ type }} &rarr; {{ type }}{% endfor %}
 {% endmacro %}
 
 <section id="structure-explorer" class="section-block ontology-browse">

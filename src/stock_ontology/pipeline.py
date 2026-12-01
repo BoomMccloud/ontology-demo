@@ -1056,7 +1056,16 @@ class IngestionPipeline:
         ID (keeping `created_at`), so a form opened before the correction no longer matches; a
         facet-only edit keeps the ID, and an empty `after` deletes the edge. It queues
         consensus for the affected companies but does not refresh them, so a caller can run it
-        inside its own transaction and refresh after that commits."""
+        inside its own transaction and refresh after that commits. A correction of event replacements
+        alone affects none: consensus reads no `SUPERSEDES` between events."""
+        def is_event_replacement(values: dict[str, Any]) -> bool:
+            ends = self.db.get_nodes([values["from_id"], values["to_id"]])
+            return values["relation"] == "SUPERSEDES" and all(node.node_type == "event" for node in ends)
+
+        only_replacements = reviewed["person"] is None and all(
+            is_event_replacement(values) for update in reviewed["edges"] for values in update.values() if values
+        )
+
         def edit(doc_id: str) -> set[str]:
             affected = self.db.get_doc_affected_company_ids(doc_id)
             if person := reviewed["person"]:
@@ -1084,6 +1093,8 @@ class IngestionPipeline:
                 self.db.add_note_entities(doc_id, tuple(
                     node.id for node in self.db.get_nodes(sorted(added)) if node.node_type == "entity"
                 ))
+            if only_replacements:
+                return set()
             return affected | self.db.get_doc_affected_company_ids(doc_id)
 
         self._correct_note(path, reviewed["expected_hash"], edit, doc_id=reviewed["doc_id"], refresh=False)

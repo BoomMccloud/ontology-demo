@@ -22,6 +22,8 @@ from stock_ontology.vocab import (
 )
 from stock_ontology.web.search.views import build_search_filter_options
 from stock_ontology.web.shared import (
+    EventMark,
+    event_marks,
     format_facet_pairs,
     format_source_citation,
 )
@@ -241,6 +243,7 @@ class EventRow:
     impact_note: str | None
     overall_sentiment: str | None
     source: SourceCitation
+    marks: tuple[EventMark, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -375,6 +378,7 @@ class ThemeEvidenceItem:
     date: str | None
     # Set only from the company's own ABOUT edge, never inherited from the event or view.
     sentiment: str | None
+    marks: tuple[EventMark, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -403,6 +407,7 @@ class EvidenceRow:
     polarity: str
     basis: str
     confirmable: bool = False
+    marks: tuple[EventMark, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -443,7 +448,7 @@ class CatalystRow:
 
     The rest is what the thesis page offers in the catalyst's state: `matches` (events to match),
     `did_not_occur`, `grades` (records to grade it with), `grade_by_hand`, `grade_again` (a New event is
-    against the grade), `links` (records to link) and `removable`. It also shows its `test`."""
+    against the grade), `links` (records to link) and `removable`. It also shows its `test` and its matched event's `marks`."""
 
     id: str
     event: str
@@ -461,6 +466,7 @@ class CatalystRow:
     past_settle_by: bool
     by_hand: bool
     evidence: tuple[EvidenceRow, ...]
+    marks: tuple[EventMark, ...] = ()
     matches: tuple[RecordOption, ...] = ()
     did_not_occur: bool = False
     grades: tuple[RecordOption, ...] = ()
@@ -553,6 +559,11 @@ def _sentiment_display(item: dict[str, Any]) -> tuple[str | None, str | None, st
     if node_sent and node_sent != shown:
         return _text(shown), "overall", _text(node_sent)
     return _text(shown), "entity", None
+
+
+def _event_rows(db: GraphStore, items: list[dict[str, Any]], data_dir: Path | None) -> list[EventRow]:
+    marks = event_marks(db, [str(item["id"]) for item in items])
+    return [replace(_event_row(item, data_dir), marks=marks.get(str(item["id"]), ())) for item in items]
 
 
 def _event_row(item: dict[str, Any], data_dir: Path | None) -> EventRow:
@@ -749,6 +760,7 @@ def _theme_evidence(
     db: GraphStore,
     row: dict[str, Any],
     edges_by_node: dict[str, list[dict[str, Any]]],
+    marks: dict[str, tuple[EventMark, ...]],
 ) -> tuple[ThemeEvidenceItem, ...]:
     """Return each event or view linking this company to the theme, newest first."""
     company_id = row["company"]["id"]
@@ -774,6 +786,7 @@ def _theme_evidence(
             name=str(link.get("via", "")).partition(": ")[2],
             date=_text(facets.get("event_date") or facets.get("as_of")),
             sentiment=sentiment,
+            marks=marks.get(node_id, ()),
         )
     return tuple(sorted(items.values(), key=lambda item: (item.date or "", item.name), reverse=True))
 
@@ -789,6 +802,7 @@ def _theme_company_rows(
     covered = db.claims.covered_company_ids(theme_id)
     file_by_doc = {entry["doc_id"]: path for path, entry in db.get_ingestion_log().items()}
     edges_by_node: dict[str, list[dict[str, Any]]] = {}
+    marks = event_marks(db, {link["via_node_id"] for row in rows for link in row.get("links", ()) if link.get("via_node_id")})
     out: list[ThemeCompanyRow] = []
     for row in rows:
         exposure_link = next(
@@ -809,7 +823,7 @@ def _theme_company_rows(
                     if exposure_link
                     else ()
                 ),
-                evidence=_theme_evidence(db, row, edges_by_node),
+                evidence=_theme_evidence(db, row, edges_by_node, marks),
                 suggested=row["company"]["id"] not in covered,
             )
         )
@@ -829,20 +843,24 @@ def _claim_nodes(db: GraphStore, theses: list[dict[str, Any]]) -> dict[str, Any]
     return {node.id: node for node in db.get_nodes(sorted(ids))}
 
 
-def _evidence_rows(row: dict[str, Any], nodes: dict[str, Any]) -> tuple[EvidenceRow, ...]:
+def _evidence_rows(
+    row: dict[str, Any], nodes: dict[str, Any], marks: dict[str, tuple[EventMark, ...]]
+) -> tuple[EvidenceRow, ...]:
     """The evidence on one thesis, or on one catalyst of it."""
     agrees = AGREES.get(row.get("followed", ""))
     return tuple(
         EvidenceRow(
             node_id=e["node_id"], name=nodes[e["node_id"]].name if e["node_id"] in nodes else e["node_id"],
             date=_record_date(nodes.get(e["node_id"])), polarity=e["polarity"], basis=e["basis"],
-            confirmable=e["basis"] == "suggested" and e["polarity"] == agrees,
+            confirmable=e["basis"] == "suggested" and e["polarity"] == agrees, marks=marks.get(e["node_id"], ()),
         )
         for e in row["evidence"]
     )
 
 
-def _catalyst_rows(thesis: dict[str, Any], nodes: dict[str, Any]) -> list[CatalystRow]:
+def _catalyst_rows(
+    thesis: dict[str, Any], nodes: dict[str, Any], marks: dict[str, tuple[EventMark, ...]]
+) -> list[CatalystRow]:
     today = datetime.now(UTC).date().isoformat()
     rows = []
     for c in thesis["catalysts"]:
@@ -853,7 +871,7 @@ def _catalyst_rows(thesis: dict[str, Any], nodes: dict[str, Any]) -> list[Cataly
             past_due=c["occurred"] == "open" and c["by_date"] < today,
             past_settle_by=c["occurred"] == "occurred" and c["followed"] == "open" and c["settle_by"] < today,
             by_hand=c["followed"] != "open" and all(e["polarity"] != AGREES[c["followed"]] for e in c["evidence"]),
-            evidence=_evidence_rows(c, nodes),
+            evidence=_evidence_rows(c, nodes, marks), marks=marks.get(c["event_id"], ()),
         ))
     return rows
 
@@ -893,13 +911,14 @@ def _company_options(db: GraphStore) -> list[CompanyOption]:
 def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
     theses = db.claims.list_theses(theme_id)
     nodes = _claim_nodes(db, theses)
+    marks = event_marks(db, nodes)
     companies = _company_headers(db, [str(t["company_id"]) for t in theses])
     return [
         ThesisLinkRow(
             id=str(t["id"]), statement=str(t["statement"]), company_id=str(t["company_id"]),
             company=companies[str(t["company_id"])], sentiment=str(t["sentiment"]), status=str(t["status"]),
             reason=str(t["reason"]),
-            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes)),
+            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes, marks)),
         )
         for t in theses
     ]
@@ -908,6 +927,7 @@ def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
 def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisRow]:
     theses = db.claims.company_theses(company_id)
     nodes = _claim_nodes(db, theses)
+    marks = event_marks(db, nodes)
     theme_names = {node.id: node.name for node in db.get_nodes([str(t["theme_id"]) for t in theses])}
     return [
         CompanyThesisRow(
@@ -918,7 +938,7 @@ def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisR
             reason=str(t["reason"]),
             theme_id=str(t["theme_id"]),
             theme_name=theme_names.get(str(t["theme_id"]), str(t["theme_id"])),
-            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes)),
+            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes, marks)),
         )
         for t in theses
     ]
@@ -971,7 +991,8 @@ def build_thesis_context(
     company_id = str(thesis["company_id"])
     company = _company_headers(db, [company_id])[company_id]
     nodes = _claim_nodes(db, [thesis])
-    evidence = _evidence_rows(thesis, nodes)
+    marks = event_marks(db, nodes)
+    evidence = _evidence_rows(thesis, nodes, marks)
     observations = db.list_observations(company_id)
     metrics, currencies = measurable(db.registry, db.get_node(company_id))
     return {
@@ -985,7 +1006,7 @@ def build_thesis_context(
         "catalysts": [
             replace(_with_actions(db, thesis, row, catalyst, nodes),
                     test=_prediction_test(catalyst, observations, data_dir))
-            for row, catalyst in zip(_catalyst_rows(thesis, nodes), thesis["catalysts"], strict=True)
+            for row, catalyst in zip(_catalyst_rows(thesis, nodes, marks), thesis["catalysts"], strict=True)
         ],
         "evidence": evidence,
         "test_choices": TestChoices(
@@ -1046,7 +1067,7 @@ def build_entity_context(
         "consensus": consensus,
         "prior_consensuses": [_prior_consensus_row(c) for c in overview["prior_consensuses"]],
         "numbers": _observation_groups(db.list_observations(entity_id), data_dir),
-        "events": [_event_row(ev, data_dir) for ev in events],
+        "events": _event_rows(db, events, data_dir),
         "views": [_view_row(vw, data_dir) for vw in views],
         "themes": [_theme_link_row(thm) for thm in overview["themes"]],
         "related_entities": [_related_entity_row(rel) for rel in overview["related_entities"]],
@@ -1106,7 +1127,7 @@ def build_theme_context(
             if nid not in views_by_id or rank > views_by_id[nid][0]:
                 views_by_id[nid] = (rank, entry)
 
-    events = [_event_row(pair[1], data_dir) for pair in events_by_id.values()]
+    events = _event_rows(db, [pair[1] for pair in events_by_id.values()], data_dir)
     views = [_view_row(pair[1], data_dir) for pair in views_by_id.values()]
     company_rows = _theme_company_rows(db, theme_id, theme_data["companies"], data_dir)
     options = _company_options(db)

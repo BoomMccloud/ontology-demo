@@ -840,3 +840,28 @@ def test_the_numbers_section_shows_every_stored_value_as_stored(tmp_path: Path) 
     assert "Gone" in guide and "href" not in guide, "a note whose file is gone is named and not linked"
     assert 'href="/catalog?file=a.md' in section.split('data-observation-id="street"', 1)[1].split("</tr>", 1)[0]
     assert "sec-numbers" not in client.get("/entity/ent_asml").text
+
+
+def test_every_replacement_is_shown_and_an_event_with_no_page_is_a_plain_name(tmp_path: Path) -> None:
+    db_path = tmp_path / "marks.db"
+    _seed_presentation_db(db_path)
+    with OntologyDB(db_path, embedding_dim=DIM) as db:
+        for node_id, name in (("evt_new", "Second Raise"), ("evt_alone", "Raise & Pause")):
+            db.upsert_node(Node(id=node_id, node_type="event", name=name, summary="", facets={"event_type": "news"}))
+        db.upsert_edge(Edge(id="about_new", from_id="evt_new", to_id="ent_tsmc", relation="ABOUT", facets={"basis": "extracted"}))
+        for newer in ("evt_new", "evt_alone"):
+            db.upsert_edge(Edge(id=f"sup_{newer}", from_id=newer, to_id="evt_capex", relation="SUPERSEDES",
+                                facets={"basis": "extracted"}))
+    client = TestClient(create_app(Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path), llm=FakeWebLLM()))
+
+    def row(url: str, event_id: str) -> str:
+        return client.get(url).text.split(f'id="node-{event_id}"', 1)[1].split("</tr>", 1)[0]
+
+    for url in ("/entity/ent_tsmc", "/theme/thm_ai"):
+        older = row(url, "evt_capex")
+        assert older.count("Replaced by") == 2 and "Replaces" not in older
+        assert '<a href="/entity/ent_tsmc#node-evt_new">Second Raise</a>' in older
+        assert "Replaced by Raise &amp; Pause</div>" in older and 'href="/"' not in older
+    newer = row("/entity/ent_tsmc", "evt_new")
+    assert 'Replaces <a href="/entity/ent_tsmc#node-evt_capex">Capex Raise</a>' in newer and "Replaced by" not in newer
+    assert "Replace" not in row("/entity/ent_tsmc", "evt_old")

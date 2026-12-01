@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% from "partials/section_events.html" import event_marks %}
+
 {% block title %}{% if query %}{{ t('search.page_title_query', query=query) }}{% else %}{{ t('search.page_title') }}{% endif %}{% endblock %}
 
 {% macro result_item(item, best=False) %}
@@ -13,6 +15,7 @@
       {% if item.stance %}<span class="badge badge-{{ item.stance }}">{{ t_enum('stance', item.stance) }}</span>{% endif %}
       {% if item.date %}<span class="source-cite">{{ item.date }}</span>{% endif %}
     </div>
+    {{ event_marks(item.marks, t) }}
     {% if item.aliases %}
       <div class="source-cite">{{ t('search.aliases_label') }} {{ item.aliases | join(', ') }}</div>
     {% endif %}

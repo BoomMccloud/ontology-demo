@@ -116,7 +116,10 @@ way `entity:<type>` layers on `entity`. `EXPOSED_TO` requires `sentiment`;
 relation and cannot redeclare `basis`. Consensus flags stay free-form.
 
 `OntologyDB.upsert_edge` and `update_edge` refuse endpoints outside the
-relation's `from_types` and `to_types`. Ingest holds such an edge in
+relation's `from_types` and `to_types`, unless both ends are one of its
+`correction_types`. Only a relationship correction writes that second kind of
+pair: `SUPERSEDES` joins two events only when a PM marks one as replaced.
+Ingest reads only `from_types` and `to_types`, and holds any other edge in
 `pending_edges`; `audit` reports it in `pending_endpoint_issues`, and `repair`
 promotes it once the registry allows those endpoints.
 

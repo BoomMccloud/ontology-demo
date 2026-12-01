@@ -519,3 +519,9 @@ def test_the_numbers_section_renders_in_every_language(tmp_path: Path) -> None:
         assert f"<h2>{heading}</h2>" in section and all(f">{label}<" in section for label in labels), lang
         assert len(set(labels)) == 3 and not {heading, *labels} & {"section.numbers_heading", *kinds}, lang
         assert lang == DEFAULT_LANGUAGE or labels[2] != "Street estimate", lang
+
+
+def test_event_replacement_labels_and_errors_are_written_in_every_language() -> None:
+    for key in ("event.replaced_by", "event.replaces", "service_error.replacement_loop", "service_error.replacement_note"):
+        texts = [load_catalogs()[lang][key] for lang in SUPPORTED_LANGUAGE_CODES]
+        assert len(set(texts)) == len(texts), key

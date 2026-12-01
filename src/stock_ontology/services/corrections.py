@@ -8,6 +8,7 @@ from typing import Any
 
 from stock_ontology.config import note_revision
 from stock_ontology.db import OntologyDB
+from stock_ontology.models import Node
 from stock_ontology.registry import EdgeRuleError, FacetSchemaError, normalize_name_key
 from stock_ontology.services.errors import ServiceError
 from stock_ontology.services.registry import (
@@ -76,14 +77,14 @@ def _organization(db: OntologyDB, name: str) -> str | None:
 
 
 def _review_edge(
-    db: OntologyDB, before: dict[str, Any], changes: dict[str, Any], *, all_edges: list[dict[str, Any]],
+    db: OntologyDB, before: dict[str, Any], changes: dict[str, Any], *, all_edges: list[dict[str, Any]], doc_id: str,
 ) -> dict[str, Any]:
     after = {key: before.get(key) for key in ("from_id", "to_id", "relation", "facets")}
     for key in ("from_id", "to_id", "relation"):
         if key in changes:
             after[key] = edit_text(changes[key], key)
     try:
-        return db.registry.check_note_edge(
+        after = db.registry.check_note_edge(
             after["relation"] or "", from_node=db.get_node(after["from_id"] or ""),
             to_node=db.get_node(after["to_id"] or ""), base_facets=after["facets"],
             facet_updates=changes.get("facets"),
@@ -94,6 +95,26 @@ def _review_edge(
         raise ServiceError(exc.code, exc.message, key=exc.key) from exc
     except FacetSchemaError as exc:
         raise ServiceError("invalid", str(exc)) from exc
+    newer = db.get_node(after["from_id"])
+    if after["relation"] == "SUPERSEDES" and newer is not None and newer.node_type == "event":
+        _check_replacement(db, before, newer, after["to_id"], doc_id)
+    return after
+
+
+def _check_replacement(db: OntologyDB, before: dict[str, Any], newer: Node, older_id: str, doc_id: str) -> None:
+    """An event is marked as replacing another in its own note, and replacements never form a loop."""
+    if newer.source_doc_id != doc_id:
+        raise ServiceError("invalid", "Mark a replacement in the newer event's note.", key="service_error.replacement_note")
+    changed = None if before.get("pending") else (before.get("from_id"), before.get("to_id"))
+    replaced: set[str] = set()
+    step = {older_id}
+    while step:
+        replaced |= step
+        step = {
+            old for new, old in db.event_replacements(step) if new in step and (new, old) != changed
+        } - replaced
+    if newer.id in replaced:
+        raise ServiceError("invalid", "Event replacements can't form a loop.", key="service_error.replacement_loop")
 
 
 def _note_edges(db: OntologyDB, doc_id: str) -> list[dict[str, Any]]:
@@ -182,7 +203,7 @@ def review_note_correction(
                 ):
                     edge_changes["facets"] = {"role": after["role"]}
                 if edge_changes:
-                    replacement = _review_edge(db, row, edge_changes, all_edges=all_edges)
+                    replacement = _review_edge(db, row, edge_changes, all_edges=all_edges, doc_id=doc_id)
                     edges.append({"before": row, "after": replacement})
                     diff.extend({**change, "relationship": row["edge_id"]} for change in changed_fields(row, replacement))
     elif kind in {"relationship", "relationship_add"}:
@@ -202,7 +223,7 @@ def review_note_correction(
                     raise ServiceError("conflict", "Choose a processed source note connected to the current record.", key="service_error.choose_source_note")
             before = {}
         assert before is not None
-        after = _review_edge(db, before, changes, all_edges=all_edges)
+        after = _review_edge(db, before, changes, all_edges=all_edges, doc_id=doc_id)
         edges.append({"before": before, "after": after})
         diff = changed_fields(before, after)
     elif kind == "relationship_delete":

@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% from "partials/section_events.html" import event_marks %}
+
 {% block title %}{{ t('thesis.page_title', statement=thesis.statement) }}{% endblock %}
 
 {% macro select(name, label, prefix, values) %}
@@ -73,6 +75,7 @@
           <span class="badge badge-{{ evidence_badge[item.polarity] }}">{{ t('thesis.evidence_' ~ item.polarity) }}</span>
           <span class="badge badge-neutral">{{ t('thesis.basis_' ~ item.basis) }}</span>
           {{ item.name }}{% if item.date %} ({{ item.date }}){% endif %}
+          {{ event_marks(item.marks, t) }}
           {% if claim_actions and item.confirmable %}
             <form class="note-form" data-claim-kind="claim.evidence.confirm">
               {{ evidence_ids(catalyst_id, item.node_id) }}
@@ -201,6 +204,7 @@
             <div>{{ t('thesis.dated_summary', text=row.event, date=row.by_date) }}</div>
             {% if row.reason %}<div class="entry-meta">{{ t('thesis.why_label') }} {{ row.reason }}</div>{% endif %}
             <div><span class="badge badge-neutral">{{ t('thesis.occurred_' ~ row.occurred) }}</span>{% if row.event_name %} {{ row.event_name }}{% if row.event_date %} ({{ row.event_date }}){% endif %}{% endif %}</div>
+            {{ event_marks(row.marks, t) }}
             {% if row.past_due %}<div><span class="badge badge-warn">{{ t('thesis.past_due') }}</span></div>{% endif %}
             {% if claim_actions and row.matches %}
               <details class="u-mt-10px">

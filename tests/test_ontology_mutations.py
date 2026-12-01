@@ -504,6 +504,38 @@ def _reviewed_correction(*, edit_note_after_review: bool) -> Callable[[Workspace
     return submit
 
 
+def _mark(*names: str, then: tuple[str, str] | None = None) -> Callable[[Workspace], str]:
+    """Mark each named event in `note.md` as replacing the next one. `then` adds one more mark, queued first
+    and refused only when the worker runs it, after the other review."""
+
+    def submit(ws: Workspace) -> str:
+        _seed_events(ws)
+
+        def review(newer: str, older: str) -> dict[str, Any]:
+            with ws.read() as db:
+                return review_note_correction(
+                    db, (ws.settings.data_dir / "note.md").resolve(), ws.settings.data_dir, kind="relationship_add",
+                    changes={"from_id": ws.node_id(newer), "relation": "SUPERSEDES", "to_id": ws.node_id(older)},
+                )
+
+        last = review(*then) if then else None
+        for newer, older in zip(names, names[1:], strict=False):
+            job_id = ws.jobs.submit_correction("note.ontology.correction", "note.md", review(newer, older)).job_id
+            if then:
+                ws.run_ok(job_id)
+        return ws.jobs.submit_correction("note.ontology.correction", "note.md", last).job_id if last else job_id
+
+    return submit
+
+
+def _seed_events(ws: Workspace) -> None:
+    with ws.write() as db:
+        doc_id = db.get_ingestion_log()["note.md"]["doc_id"]
+        for name in ("Launch in June", "Launch in July", "Launch in August"):
+            db.upsert_node(Node(id=name, node_type="event", name=name, summary="", source_doc_id=doc_id,
+                                facets={"event_type": "news"}), embedding=_vec(0))
+
+
 BUY = ("NVIDIA", "BUY", "TSMC", "note.md")
 PENDING = ("NVIDIA", "PARTNERS_WITH", "TSMC", "note.md")
 
@@ -839,6 +871,12 @@ GOOD_CASES: list[Case] = [
         _reviewed_correction(edit_note_after_review=False),
         added={"edges": {("NVIDIA", "OWNS", "TSMC", "note.md")}},
     ),
+    Case(
+        "note.ontology.correction",
+        "event-replacement-add",
+        _mark("Launch in July", "Launch in June"),
+        added={"edges": {("Launch in July", "SUPERSEDES", "Launch in June", "note.md")}},
+    ),
     Case("reembed", "all-nodes", _reembed(_FakeLLM(embed_index=3)), check=_all_vectors_are(3)),
     Case(
         "repair",
@@ -1010,6 +1048,20 @@ BAD_CASES: list[Case] = [
         _reviewed_correction(edit_note_after_review=True),
         fails_with="conflict",
         because="latest processed version",
+    ),
+    Case(
+        "note.ontology.correction",
+        "event-replacement-loop-of-two",
+        _mark("Launch in July", "Launch in June", then=("Launch in June", "Launch in July")),
+        fails_with="invalid",
+        because="loop",
+    ),
+    Case(
+        "note.ontology.correction",
+        "event-replacement-loop-of-three",
+        _mark("Launch in August", "Launch in July", "Launch in June", then=("Launch in June", "Launch in August")),
+        fails_with="invalid",
+        because="loop",
     ),
     Case(
         "reembed",

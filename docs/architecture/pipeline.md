@@ -17,7 +17,9 @@ The reader's Process action queues a `process` job, and the worker calls
 `process_note` for that source. It reuses the batch extraction transaction and
 records entity membership with the note's edges and content hash. Reader
 corrections are jobs too: they validate and update that note's membership or
-edges through ingestion, then refresh affected consensus.
+edges through ingestion, then refresh affected consensus. A correction that only
+adds, changes or removes an event replacement (an event to event `SUPERSEDES`)
+affects none.
 
 An ingested note is final. Its log entry is written in the transaction that
 writes its rows, so an entry means a completed extraction, and an unfinished

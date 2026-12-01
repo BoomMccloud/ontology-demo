@@ -30,7 +30,7 @@ from web_support import (
 from stock_ontology.config import Settings, note_revision
 from stock_ontology.db import OntologyDB
 from stock_ontology.i18n import translate
-from stock_ontology.models import Edge, ExtractionResult, Node
+from stock_ontology.models import ConsensusSynthesis, Edge, ExtractionResult, Node
 from stock_ontology.pipeline import IngestionPipeline
 from stock_ontology.registry import create_minimal_registry, save_registry
 from stock_ontology.web import create_app
@@ -1490,3 +1490,99 @@ def test_an_older_note_without_a_recorded_list_is_shown_as_extracted_and_final(t
     conn.commit()
     conn.close()
     assert 'data-note-status="extracted"' in client.get("/catalog", params={"file": "NVDA/kept.md"}).text
+
+
+# ---------------------------------------------------------------------------
+# Replaced events (proposal replaced-events-and-dated-relationships)
+# ---------------------------------------------------------------------------
+
+
+def _replacement_workspace(root: Path) -> tuple[Settings, TestClient, Any]:
+    """The correction workspace, with two events and one company event relationship in `note.md`."""
+    settings, client, llm = _correction_workspace(root)
+    with OntologyDB(settings.db_path, embedding_dim=DIM) as db:
+        for node_id, facets in (
+            ("new", {"event_date": "2026-06-10", "source": {"file_path": "note.md"}}),
+            ("old", {"source": {"file_path": "older.md"}}), ("bare", {"event_date": "2026-03-01"}), ("plain", {}),
+        ):
+            db.upsert_node(Node(id=node_id, name=f"Launch {node_id}", summary="", node_type="event", source_doc_id="note",
+                                facets={"event_type": "news", **facets}))
+        db.upsert_edge(Edge(id="about", from_id="new", to_id="a", relation="ABOUT", source_doc_id="note",
+                            facets={"basis": "extracted"}))
+    return settings, client, llm
+
+
+class _ConsensusLLM(FakeWebLLM):
+    def synthesize_consensus(self, **kwargs: Any) -> ConsensusSynthesis:
+        return ConsensusSynthesis(stance="buy", support_strength="strong", conviction="high", summary="Up.", pillars=["Demand"])
+
+
+def _note_edge_id(settings: Settings, relation: str) -> str:
+    with OntologyDB(settings.db_path, embedding_dim=DIM, read_only=True) as db:
+        (edge_id,) = [row["edge_id"] for row in db.list_note_edges("note") if row["relation"] == relation]
+    return str(edge_id)
+
+
+def test_only_a_correction_that_is_all_event_replacement_skips_the_consensus_refresh(tmp_path: Path) -> None:
+    settings, client, _ = _replacement_workspace(tmp_path / "graph")
+    llm = _ConsensusLLM()
+
+    def queued() -> dict[str, int]:
+        with OntologyDB(settings.db_path, embedding_dim=DIM, read_only=True) as db:
+            return {company: state["target_revision"] for company in "abcd" if (state := db.jobs.consensus_state(company))}
+
+    def refreshed(url: str, **payload: Any) -> list[str]:
+        """The companies whose consensus the correction queued."""
+        before = queued()
+        outcome = _note_action(client, settings, llm, url, {"file": "note.md", **payload})
+        assert outcome.status_code == 200, outcome.text
+        return [company for company, revision in queued().items() if revision != before.get(company)]
+
+    mark = {"from_id": "new", "relation": "SUPERSEDES", "to_id": "old"}
+    assert refreshed(_ADD_URL, changes=mark) == []
+    assert refreshed(_EDIT_URL, edge_id=_note_edge_id(settings, "SUPERSEDES"), changes={"to_id": "bare"}) == []
+    # Both ends swapped: the mark it replaces isn't a step of a loop.
+    assert refreshed(_EDIT_URL, edge_id=_note_edge_id(settings, "SUPERSEDES"),
+                     changes={"from_id": "bare", "to_id": "new"}) == []
+    assert refreshed(_DELETE_URL, edge_id=_note_edge_id(settings, "SUPERSEDES")) == []
+
+    # A mark made from another relationship, or turned into one, still refreshes.
+    assert refreshed(_EDIT_URL, edge_id=_note_edge_id(settings, "ABOUT"),
+                     changes={"relation": "SUPERSEDES", "to_id": "old"}) == ["a", "b"]
+    assert refreshed(_EDIT_URL, edge_id=_note_edge_id(settings, "SUPERSEDES"),
+                     changes={"relation": "ABOUT", "to_id": "a"}) == ["a", "b"]
+
+
+def test_a_replacement_outside_the_newer_events_note_or_in_a_loop_says_why(tmp_path: Path) -> None:
+    settings, client, llm = _replacement_workspace(tmp_path / "graph")
+
+    def refused(start: str, end: str) -> str:
+        outcome = _note_action(client, settings, llm, _ADD_URL, {
+            "file": "note.md", "changes": {"from_id": start, "relation": "SUPERSEDES", "to_id": end}})
+        assert outcome.status_code == 422, outcome.text
+        return outcome.text
+
+    assert translate("service_error.replacement_note", lang="en") in refused("fact", "old")
+    assert _note_action(client, settings, llm, _ADD_URL, {
+        "file": "note.md", "changes": {"from_id": "new", "relation": "SUPERSEDES", "to_id": "old"}}).status_code == 200
+    assert translate("service_error.replacement_loop", lang="en") in refused("old", "new")
+
+
+def test_the_relationship_form_offers_an_event_pair_and_tells_two_reports_apart(tmp_path: Path) -> None:
+    import json
+
+    settings, client, _ = _replacement_workspace(tmp_path / "graph")
+    page = client.get("/catalog", params={"file": "note.md", "lang": "en"}).text
+    embedded = re.search(r'<script type="application/json" id="relationship-editor-model">(.*?)</script>', page, re.S)
+    assert embedded is not None
+    relations = {item["name"]: item for item in json.loads(embedded[1])["relations"]}
+    supersedes = relations["SUPERSEDES"]
+    # Each entry of `same` joins two nodes of that one type, so no mixed pair is offered.
+    assert (supersedes["from"], supersedes["to"], supersedes["same"]) == (["view"], ["view"], ["event"])
+    assert [name for name, item in relations.items() if item["same"]] == ["SUPERSEDES"]
+
+    found = client.get("/api/nodes/search", params={"q": "Launch", "type": "event", "lang": "en"}).json()["nodes"]
+    assert {node["id"]: node["label"] for node in found} == {
+        "new": "Launch new (event, 2026-06-10, note.md)", "old": "Launch old (event, older.md)",
+        "bare": "Launch bare (event, 2026-03-01)", "plain": "Launch plain (event)",
+    }

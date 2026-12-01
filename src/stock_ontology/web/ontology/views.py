@@ -444,6 +444,7 @@ def build_schema_context(
             "description": item.description,
             "from_types": tuple(_schema_type_label(key, lang) for key in item.from_types),
             "to_types": tuple(_schema_type_label(key, lang) for key in item.to_types),
+            "correction_types": tuple(_schema_type_label(key, lang) for key in item.correction_types),
             "symmetric": item.symmetric,
             "aliases": item.aliases,
             "inverse_aliases": item.inverse_aliases,

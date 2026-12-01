@@ -116,6 +116,7 @@ window.StockEditor = (() => {
       const sides = [
         ...(matches(start, item.from) ? [item.to] : []),
         ...(item.symmetric && matches(start, item.to) ? [item.from] : []),
+        ...item.same.filter((type) => matches(start, [type])).map((type) => [type]),
       ];
       if (!sides.length) return null;
       return sides.some((types) => !types.length) ? [] : [...new Set(sides.flat())];
@@ -125,7 +126,7 @@ window.StockEditor = (() => {
       return types !== null && matches(end, types);
     };
     const sourceTypes = model.relations.some((item) => !item.from.length || item.symmetric && !item.to.length)
-      ? [] : [...new Set(model.relations.flatMap((item) => item.symmetric ? [...item.from, ...item.to] : item.from))];
+      ? [] : [...new Set(model.relations.flatMap((item) => [...item.from, ...(item.symmetric ? item.to : []), ...item.same]))];
     const known = new Map(model.nodes.map((node) => [node.id, node]));
     const pickerText = { placeholder: model.placeholders.node, label: model.placeholders.search, known };
     const fromPicker = nodePicker(from, { ...pickerText, filter: () => ({ types: sourceTypes }) });

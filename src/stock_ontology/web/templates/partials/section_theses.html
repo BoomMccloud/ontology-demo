@@ -1,3 +1,4 @@
+{% from "partials/section_events.html" import event_marks %}
 {% if theses %}
 {% set status_badge = {'accept': 'official', 'open': 'warn', 'reject': 'danger'} %}
 {% set polarity_badge = {'support': 'positive', 'detract': 'negative'} %}
@@ -30,6 +31,7 @@
                   <li>
                     {{ t('thesis.dated_summary', text=catalyst.event, date=catalyst.by_date) }}
                     <div class="entry-meta">{{ t('thesis.occurred_' ~ catalyst.occurred) }}{% if catalyst.event_name %} &middot; {{ catalyst.event_name }}{% if catalyst.event_date %} ({{ catalyst.event_date }}){% endif %}{% endif %}{% if catalyst.past_due %} &middot; {{ t('thesis.past_due') }}{% endif %}</div>
+                    {{ event_marks(catalyst.marks, t) }}
                     <div><span class="badge badge-{{ polarity_badge[catalyst.polarity] }}">{{ t('thesis.polarity_' ~ catalyst.polarity) }}</span> {{ t('thesis.settle_summary', text=catalyst.outcome, date=catalyst.settle_by) }}</div>
                     {% if catalyst.occurred == 'occurred' %}
                       <div class="entry-meta">{{ t('thesis.followed_' ~ catalyst.followed) }}{% if catalyst.by_hand %} &middot; {{ t('thesis.by_hand') }}{% endif %}{% if catalyst.past_settle_by %} &middot; {{ t('thesis.past_settle_by') }}{% endif %}</div>

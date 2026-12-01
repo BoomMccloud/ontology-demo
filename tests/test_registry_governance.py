@@ -15,6 +15,7 @@ from stock_ontology.db import OntologyDB
 from stock_ontology.models import Edge, Node
 from stock_ontology.registry import (
     CompanySpec,
+    EdgeRuleError,
     FiscalYearEntry,
     FacetSchemaError,
     OntologyRegistry,
@@ -338,3 +339,48 @@ def test_shipped_registry_gives_every_company_a_fiscal_year() -> None:
     shipped = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
     assert fiscal_year_problems(shipped) == []
     assert fiscal_year_problems(create_minimal_registry()) == []
+
+
+def test_the_event_pair_of_supersedes_is_open_to_a_correction_only_and_old_registries_keep_their_revision() -> None:
+    for registry in (load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json"), create_minimal_registry()):
+        specs = {spec.name: spec for spec in registry.relations}
+        assert {name: spec.correction_types for name, spec in specs.items() if spec.correction_types} == {"SUPERSEDES": ["event"]}
+        assert (specs["SUPERSEDES"].from_types, specs["SUPERSEDES"].to_types) == (["view"], ["view"])
+
+        # An empty list is left out, so a registry stored before the field keeps its revision.
+        legacy = registry.official_definitions()
+        dumped = {relation["name"]: relation for relation in legacy["relations"]}
+        assert [name for name, relation in dumped.items() if "correction_types" in relation] == ["SUPERSEDES"]
+        dumped["SUPERSEDES"].pop("correction_types")
+        before = "sha256:" + hashlib.sha256(
+            json.dumps(legacy, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        stored = OntologyRegistry.model_validate(legacy)
+        assert stored.revision() == before != registry.revision()
+        assert stored.official_definitions() == legacy
+
+        event, other, view = (Node(id=node_id, node_type=kind, name=node_id, summary="", facets={})
+                              for node_id, kind in (("e1", "event"), ("e2", "event"), ("v1", "view")))
+
+        def stored_ok(start: Node, end: Node, registry: OntologyRegistry = registry) -> bool:
+            try:
+                registry.check_endpoints("SUPERSEDES", from_type=start.node_type, from_entity_type=None,
+                                         to_type=end.node_type, to_entity_type=None)
+            except FacetSchemaError:
+                return False
+            return True
+
+        def corrected(start: Node, end: Node, registry: OntologyRegistry = registry) -> bool:
+            try:
+                after = registry.check_note_edge("SUPERSEDES", from_node=start, to_node=end, base_facets=None)
+            except EdgeRuleError as exc:
+                assert exc.key == "service_error.relationship_not_allowed"
+                return False
+            assert (after["from_id"], after["to_id"]) == (start.id, end.id)
+            return True
+
+        for check in (stored_ok, corrected):
+            assert [check(*pair) for pair in ((event, other), (event, view), (view, event))] == [True, False, False]
+        assert registry.canonicalize_edge("SUPERSEDES", from_id="e1", from_type="event", to_id="e2", to_type="event").endpoints_ok is False
+        before_field = [check(event, other, stored) for check in (stored_ok, corrected)]
+        assert before_field == [False, False]

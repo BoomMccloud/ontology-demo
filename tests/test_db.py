@@ -2127,3 +2127,19 @@ def test_ingest_force_help_says_ingested_notes_are_final() -> None:
     assert "Also re-read notes not yet fully ingested" in text
     assert "never re-extracted" in text
     assert "Re-ingest all files" not in text
+
+
+def test_event_replacements_lists_each_pair_once_and_every_replacement(tmp_path: Path) -> None:
+    with OntologyDB(tmp_path / "graph.db", embedding_dim=8) as db:
+        for node_id in ("old", "new1", "new2", "newest", "apart"):
+            db.upsert_node(Node(id=node_id, node_type="event", name=node_id, summary="", facets={"event_type": "news"}))
+        for node_id in ("v1", "v2"):
+            db.upsert_node(Node(id=node_id, node_type="view", name=node_id, summary="", facets={"view_type": "rumor"}))
+        for i, (start, end, doc) in enumerate((
+            ("new1", "old", "d1"), ("new1", "old", "d2"), ("new2", "old", "d3"), ("newest", "new2", "d4"), ("v1", "v2", "d5"),
+        )):
+            db.upsert_edge(Edge(id=f"e{i}", from_id=start, to_id=end, relation="SUPERSEDES", source_doc_id=doc,
+                                facets={"basis": "extracted"}))
+        assert db.event_replacements(["old"]) == [("new1", "old"), ("new2", "old")]
+        assert db.event_replacements({"new2", "newest"}) == [("new2", "old"), ("newest", "new2")]
+        assert db.event_replacements(["apart", "v1", "v2"]) == db.event_replacements([]) == []
