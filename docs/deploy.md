@@ -38,6 +38,11 @@ last 10 pre-deploy database backups in `/var/backups/stock-ontology`.
   [worker.md](worker.md).
 - It never writes to the database or notes. A rollback restores code only.
 - It does not adopt registry changes. When it prints a registry notice, review the
-  change and run `registry-apply` on the server.
+  change. On a database that has applied no registry, run `registry-apply` on the
+  server. On one that has applied an older registry, `registry-apply` refuses changed
+  content with the same version: first raise the version in a copy of the new file,
+  run `registry-publish` on that copy, then run `registry-apply`.
+- Once a database has adopted a registry that rewords a facet definition, older code
+  can't open it. Apply such a change only when no rollback is planned.
 - It does not run ingest or `repair`.
 - Its backups stay on the server, so they do not protect against losing the server.

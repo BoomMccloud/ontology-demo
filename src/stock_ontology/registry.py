@@ -1209,7 +1209,7 @@ def create_minimal_registry() -> OntologyRegistry:
             ),
             RelationSpec(
                 name="SUPERSEDES",
-                description="Marks a newer consensus view replacing a prior consensus view.",
+                description="Marks a newer consensus view replacing a prior consensus view, or a newer event replacing an older event.",
                 from_types=["view"],
                 to_types=["view"],
                 correction_types=["event"],
