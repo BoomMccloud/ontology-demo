@@ -7,7 +7,7 @@ candidate: "git tree c8131a77 @ worktree/market-consensus, uncommitted on adcdbc
 
 # Proposal: Market Consensus Without Our Own Views
 
-Status: approved, 2026-12-01. Asked "Approve it, with the LLM no longer shown the previous consensus?", the requester answered: "1. approve, it's okay, we don't have production data, so we don't have to worry about it". That is recorded as approval of this proposal, its contract amendment and the recommendations below. Frame sets `witness`. This is step 1.5 of the epic. `demo-data-model.md` already requires it (Part 1's alignment note, Part 5 and decision 9).
+Status: approved, 2026-12-01. Asked "Approve it, with the LLM no longer shown the previous consensus?", the requester answered: "1. approve, it's okay, we don't have production data, so we don't have to worry about it". That is recorded as approval of this proposal, its contract amendment and the recommendations below. On 2026-12-01 the requester also approved Build's deviations ("Yes, approve"): `synthesized_from_count` from 2 to 1 in `tests/fixtures/typed_registry_baseline_graph.json` under `view:Consensus: Bullish TSMC`, and the same wording change on `zh.json` lines 231, 682 and 712. Frame sets `witness`. This is step 1.5 of the epic. `demo-data-model.md` already requires it (Part 1's alignment note, Part 5 and decision 9).
 
 ## What it's for
 
