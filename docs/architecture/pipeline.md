@@ -80,7 +80,8 @@ plain run.
    embeddings inside one transaction per document. The same transaction adds
    the note's Observations: each extracted number that
    `observations.read_observation` finds in the note's words, for a registry
-   company, a listed metric and a period. A refused number is counted in
+   company, a listed metric and a period. It stores the whole line those words
+   stand in. A refused number is counted in
    `invalid_facets_dropped` as `observations` and repeats nothing. Correcting a
    note's company moves or removes that note's Observations for it.
 6. Rebuild the `consensus` view for every company the note touched, through

@@ -47,7 +47,9 @@ def _read(text: str, words: str, low: Any, high: Any = None, *, metric: str = "R
 def test_a_printed_number_is_read_exactly(words: str, low: float, high: float | None) -> None:
     found = _read(f"Apple said {words} (+9%).", words, low, high)
     assert found is not None
-    assert (found.low, found.high, found.currency, found.words) == (low, low if high is None else high, "USD", words)
+    assert (found.low, found.high, found.currency, found.words) == (
+        low, low if high is None else high, "USD", re.sub(r"[*\\]", "", f"Apple said {words} (+9%)."),
+    )
 
 
 @pytest.mark.parametrize(("text", "words", "low", "high", "fields"), [
@@ -65,7 +67,38 @@ def test_words_match_whatever_markdown_either_has(
 ) -> None:
     """A model copies words without the note's emphasis and escapes (live test, 2026-11-30)."""
     found = _read(text, words, low, high, **fields)
-    assert found is not None and (found.low, found.high, found.words) == (low, high or low, words)
+    assert found is not None and (found.low, found.high, found.words) == (
+        low, high or low, " ".join(re.sub(r"[*\\]", "", text).split()),
+    )
+
+
+@pytest.mark.parametrize(("text", "words", "low", "metric", "line"), [
+    # Wrong answers that pass every check (live test, 2026-11-30): only the line says what the number is.
+    ("| Metric | Q3 |\n|---|---|\n| **Adjusted Operating Margin** | **25.2%** | +290 bps |\n| **EPS** | **$2.21** |", "25.2%", 25.2,
+     "Gross margin", "| Adjusted Operating Margin | 25.2% | +290 bps |"),
+    ("* **Adjusted Operating Profit / Margin:** ~$1.1B / **25.8%** (+260 bps).", "25.8%", 25.8,
+     "Gross margin", "Adjusted Operating Profit / Margin: ~$1.1B / 25.8% (+260 bps)."),
+    ("- Revenue: $130B\n- **Operating Expenses:** ~\\$10.7B Non-GAAP | ~\\$11.0B GAAP.", "~$11.0B GAAP", 11e9,
+     "Revenue", "- Operating Expenses: ~$10.7B Non-GAAP | ~$11.0B GAAP."),
+    # Words across lines keep each line they touch, and no other.
+    ("Before.\n\nThe consensus for\n  revenue was\n\n$5B in all.\nAfter.", "revenue was $5B", 5e9,
+     "Revenue", "revenue was $5B in all."),
+    ("Up **9%** to $5B.\r\n\r\nAfter $6B.\r\n", "$6B", 6e9, "Revenue", "After $6B."),
+    # The line is where the number stands whole, not where the words cut a longer one.
+    ("Cost $15 billion\nSales were 5 billion today", "5 billion", 5e9, "Revenue", "Sales were 5 billion today"),
+    ("It took $5B.", "It took $5B.", 5e9, "Revenue", "It took $5B."),
+])
+def test_the_words_stored_are_the_whole_line_they_stand_in(
+    text: str, words: str, low: float, metric: str, line: str,
+) -> None:
+    found = _read(text, words, low, metric=metric)
+    assert found is not None and (found.low, found.words) == (low, line)
+
+
+def test_a_number_elsewhere_in_the_line_is_not_one_the_words_state() -> None:
+    """The line is only kept to be read. The number still has to be in the model's own words."""
+    text = "Diluted EPS: GAAP $2.70 | Non-GAAP $2.68"
+    assert _read(text, "GAAP $2.70", 2.68, metric="EPS") is None
 
 
 @pytest.mark.parametrize(("text", "words", "low"), [
@@ -147,7 +180,7 @@ def test_a_company_without_a_reporting_currency_keeps_only_a_stated_one() -> Non
 
 def test_words_are_stored_with_their_whitespace_collapsed() -> None:
     found = _read("EPS was\n  $1.99\tagain", "EPS was $1.99", 1.99, metric="EPS")
-    assert found is not None and found.words == "EPS was $1.99"
+    assert found is not None and found.words == "EPS was $1.99 again"
 
 
 @pytest.mark.parametrize(("as_of", "stored"), [

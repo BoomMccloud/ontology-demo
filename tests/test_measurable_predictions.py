@@ -295,12 +295,14 @@ class _Desk:
 
         files = {row["doc_id"]: row["file_path"] for row in self.query("SELECT doc_id, file_path FROM ingestion_log")}
         rows = {row["id"]: row for row in self.query("SELECT * FROM observations")}
+        for row in rows.values():  # each keeps its whole line: "- " and "." around the words (`numbers`, above)
+            row["said"] = row["words"].removeprefix("- ").removesuffix(".")
         want = sorted((file, item.words) for file, item, _ in expected)
-        assert sorted((files[rows[i]["source_doc_id"]], rows[i]["words"]) for i in found[::2]) == want
+        assert sorted((files[rows[i]["source_doc_id"]], rows[i]["said"]) for i in found[::2]) == want
         printed = {(file, item.words): value for file, item, value in expected}
         for row_id, markup in zip(found[::2], found[1::2], strict=True):
-            file, words = files[rows[row_id]["source_doc_id"]], rows[row_id]["words"]
-            assert words in _text("<" + markup) and printed[file, words] in _text("<" + markup)
+            file, row = files[rows[row_id]["source_doc_id"]], rows[row_id]
+            assert row["words"] in _text("<" + markup) and printed[file, row["said"]] in _text("<" + markup)
             assert f'href="/catalog?file={file}' in markup
         if not expected:
             assert not re.search(r"(?i)\b(actuals?|source|none)\b", _text(shown)), "an empty part is left out"

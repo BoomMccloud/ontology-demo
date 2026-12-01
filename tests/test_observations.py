@@ -178,11 +178,22 @@ def _text(html: str) -> str:
     return _flat(unescape(re.sub(r"<[^>]*>", " ", html)))
 
 
+def _line(texts: list[str], words: str) -> str:
+    """The whole lines of the first of `texts` that hold `words`, as a reader sees them: what a row keeps."""
+    for text in texts:
+        lines = [line for line in map(_flat, text.splitlines()) if line]
+        runs = (" ".join(lines[i:i + size]) for size in range(1, len(lines) + 1) for i in range(len(lines) - size + 1))
+        if found := next((run for run in runs if _flat(words) in run), None):
+            return found
+    raise AssertionError(words)
+
+
 class _Desk:
     """One workspace: notes, a worker on a fixed clock, stored Observations and the company page."""
 
     def __init__(self, tmp_path: Path, *, staged: bool = True, registry: Path = SHIPPED) -> None:
         self.llm = _LLM(staged=staged)
+        self.texts: dict[str, list[str]] = {}  # every text each note was given
         self.extraction = "EventStageResult" if staged else "ExtractionResult"
         self.clock = _Clock()
         data_dir = tmp_path / "data"
@@ -193,6 +204,7 @@ class _Desk:
     def note(self, name: str, text: str, *observations: dict[str, Any]) -> None:
         self.settings.data_dir.joinpath(name).write_text(text, encoding="utf-8")
         self.llm.said[name] = list(observations)
+        self.texts.setdefault(name, []).append(text)
 
     def work(self, *, scan: bool = False) -> None:
         self.clock.now += timedelta(minutes=10)  # past any retry's wait
@@ -240,7 +252,7 @@ class _Desk:
         def value(row: dict[str, Any], column: str) -> Any:
             if column in ("low", "high"):
                 return Decimal(str(row[column]))
-            return " ".join(row[column].split()) if column == "words" else row[column]
+            return row[column]
 
         return sorted(
             ((files[row["source_doc_id"]], names[row["company_id"]], *(value(row, column) for column in COLUMNS))
@@ -276,7 +288,7 @@ class _Desk:
             row = {**item, "period_start": Q1[0], "period_end": Q1[1], **stored}
             if item["metric"] != "Gross margin" and "currency" not in stored:
                 row["currency"] = item["currency"] or "USD"
-            row.update(low=Decimal(str(row["low"])), high=Decimal(str(row["high"])), words=" ".join(row["words"].split()))
+            row.update(low=Decimal(str(row["low"])), high=Decimal(str(row["high"])), words=_line(self.texts[file], row["words"]))
             want.append((file, item["company_ref"], *(row[column] for column in COLUMNS)))
         for _ in range(2):
             got = self.rows()
@@ -334,6 +346,19 @@ def test_actual_guidance_and_street_estimate_show_together(tmp_path: Path, path:
     for kind, prompt, system in desk.llm.calls:
         if kind == desk.extraction:
             assert all(metric in system + prompt for metric in METRICS), "the model is told the listed metrics"
+
+
+@STAGED
+def test_a_number_filed_under_the_wrong_metric_shows_the_line_that_says_what_it_is(tmp_path: Path, staged: bool) -> None:
+    """The model's words are often only the number, so the page shows the note's whole line (live test, 2026-11-30)."""
+    desk = _Desk(tmp_path, staged=staged)
+    desk.note("a.md", "| **Adjusted Operating Margin** | **25.2%** | +290 bps YoY |\n- Q1 Operating Expenses: ~\\$10.7B Non-GAAP.\n",
+              said("Gross margin", "actual", "25.2%", 25.2), said("Revenue", "guidance", "~$10.7B Non-GAAP", 10_700_000_000))
+    desk.ingest("process", "a.md")
+    desk.check_page("Apple", desk.rows())
+    shown = {heading.split()[0]: _text(html) for heading, ((_, html),) in desk.groups("Apple")}
+    assert "Adjusted Operating Margin" in shown["Gross"]
+    assert "Operating Expenses" in shown["Revenue"]
 
 
 @STAGED
@@ -561,7 +586,7 @@ def _stored(tmp_path: Path) -> _Desk:
               said("Revenue", "actual", "Microsoft took $92.3B", 92_300_000_000, company="Microsoft", period="FY2027 Q1"))
     desk.note("b.md", GUIDE, GUIDE_SAID)
     desk.ingest("scan")  # so a later Process is a new job and reaches the note
-    assert [row[:2] for row in desk.rows()] == [("a.md", "Apple"), ("a.md", "Microsoft"), ("b.md", "Apple")]
+    assert [row[:2] for row in desk.rows()] == [("a.md", "Microsoft"), ("a.md", "Apple"), ("b.md", "Apple")]
     return desk
 
 
@@ -622,7 +647,7 @@ def test_relinking_a_notes_company_moves_only_that_notes_numbers_for_it(tmp_path
     before = {row["id"]: row for row in desk.raw()}
     desk.done(desk.jobs.submit_correction("note.relink", "a.md", {
         "entity_id": desk.entity("Apple").id, "replacement_id": desk.entity("NVIDIA").id}))
-    assert [row[:2] for row in desk.rows()] == [("a.md", "NVIDIA"), ("a.md", "Microsoft"), ("b.md", "Apple")]
+    assert [row[:2] for row in desk.rows()] == [("a.md", "Microsoft"), ("a.md", "NVIDIA"), ("b.md", "Apple")]
     for row in desk.raw():
         assert {**row, "company_id": ""} == {**before[row["id"]], "company_id": ""}, "only the company moves"
     for company in ("Apple", "NVIDIA", "Microsoft"):
@@ -851,6 +876,6 @@ def test_numbers_reach_nothing_but_their_section(tmp_path: Path) -> None:
     with closing(sqlite3.connect(desk.settings.db_path)) as conn:
         tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE '%VIRTUAL%'")]
         holding = {table for table in tables for row in conn.execute(f"SELECT * FROM {table}")  # noqa: S608
-                   if any(ACTUAL_WORDS in value for value in row if isinstance(value, str))}
+                   if any(_flat(ACTUAL_WORDS) in value for value in row if isinstance(value, str))}
     assert holding == {"observations"}
     desk.check_page("Apple", desk.rows())
