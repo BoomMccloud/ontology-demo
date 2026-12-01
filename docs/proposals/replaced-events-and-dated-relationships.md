@@ -1,6 +1,6 @@
 ---
 proposal_id: "replaced-events-and-dated-relationships"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "36cfb5f @ worktree/replaced-events"
 ---
@@ -138,7 +138,45 @@ Candidate: `e89c80f @ worktree/replaced-events` (inspected at branch head `c6d71
 
 ## Proof
 
-Not started.
+Candidate: `36cfb5f @ worktree/replaced-events`. RED was observed at branch head `2af4d9f`, which differs only in this ledger. Product code was untouched. The new witness file is the only change in the tree.
+
+**Protected witness**
+
+All four tests are in `tests/test_replaced_events.py`. They run offline on temporary databases, with the note reader's routes, the real worker, a fake LLM and rendered pages.
+
+- Primary claim: `test_a_pm_marks_a_replaced_event_and_removes_the_mark_and_both_events_stay_as_stated`
+  - Defect and boundary: a PM can't mark a replaced event, and no page shows one; crosses route, worker, database and page.
+  - Assertion: the mark is one `SUPERSEDES` row, newer to older, with the newer note's doc ID. "Replaced by" and "Replaces" show with working links in company, theme and thesis rows, and in search results. This holds after a second scan and a fresh writable open. Removal clears the row and both marks. Both node rows and every page's listing order never change. Proves the primary claim. Limit: one pair, English, no browser. It doesn't test several replacements of one event, or an event with no page to link to.
+- Guardrail, refusals: `test_a_mark_that_isnt_a_plain_replacement_is_refused_and_nothing_is_written`
+  - Defect and boundary: mixed pairs, loops, copies or marks from the wrong note get stored; crosses route, review, worker and database.
+  - Assertion: a newer event with an earlier date, or no date, is accepted. Self, loops of two, three and four, both mixed pairs, wrong notes and copies are refused, for add and for change. The graph tables stay the same each time. Of two opposite marks reviewed before either ran, one is written. View to view works both ways from any note and still refreshes consensus. Proves the first guardrail. Limit: it doesn't fix the error wording or status, only that the refusal is a 4xx or a typed job failure.
+- Guardrail, PM only: `test_only_a_pms_correction_makes_a_mark_and_repair_and_registry_apply_keep_it`
+  - Defect and boundary: the model writes a mark, or repair or rollout promotes or drops one; crosses extraction, registry and rollout jobs.
+  - Assertion: the model's event `SUPERSEDES` edges stay in `pending_edges` after extraction, `repair`, `registry.publish` and `registry.apply`. The PM's mark survives all of them. Audit reports no direction or unmapped issue. The extraction catalog's event and `SUPERSEDES` lines are exactly today's. Proves the second guardrail. Limit: it reads the catalog given to the model, not the fixed prompt text. Audit checks `prompts.py` is unchanged.
+- Guardrail, nothing else moves: `test_a_mark_changes_no_consensus_suggestion_question_choice_grade_or_search_hit`
+  - Defect and boundary: a mark rebuilds consensus, calls the model or changes claims; crosses correction, consensus, claims and search.
+  - Assertion: adding, removing and adding a mark makes no model call. Nodes, other edges and claim rows don't change. A marked copy and an unmarked copy offer the same choices, questions, matches, grades and unfiltered search hits. After one more note and a full consensus rebuild, both copies give the model the same inputs. Proves the third guardrail. Limit: one company, one thesis, two catalysts, none graded. Chat tools aren't tested.
+- Page contract, for Build: each link's text holds the other event's name. Its address ends in `#node-<event ID>` and leads to a page with that row. The matched event in a company page's thesis list is included, since Frame says "wherever either is listed". Frame's file list names the theme and thesis pages but not `partials/section_theses.html`, so Build must mark that list too.
+- Protected paths: `tests/test_replaced_events.py`.
+- Protected revision: git blob `b603c0bbb36628320b853cd83a584c8cd8842649`. The file isn't committed yet, so committing it unchanged makes the blob retrievable.
+
+**Red evidence**
+
+- `uv run --offline pytest -q tests/test_replaced_events.py` → 4 failed, 0 errors. Each stops at its first event mark (lines 397, 426, 488 and 545). The route answers 422, "The applied registry does not allow that relationship between these nodes." Everything before it passes, including the view to view assertions and the unmarked pages. Log: `work/replaced-events/proof/red.log`.
+- Assertions past line 397, 426, 488 and 545 weren't reached on the candidate. They were checked on scratch copies by running `zsh mutants.sh <worktree root>` from `work/replaced-events/proof`. A throwaway implementation passes all 4. Each of seven one-line breaks fails at least one test: no own-note check, no loop check, consensus refreshed, view refresh skipped, no search mark, no matched-event mark, one direction only. The rejected cheaper alternative fails all 4. It shows no mark, accepts a loop of two, stores the model's marks and refreshes consensus. Log: `work/replaced-events/proof/mutants.log`. The throwaway code isn't a design for Build to copy.
+- The full suite wasn't run in this stage. `uv run --offline ruff check tests/test_replaced_events.py` passes.
+
+**Supporting test plan**
+
+- The registry omits the new field when empty, so a stored registry keeps its revision. `check_endpoints` and `check_note_edge` accept the event pair, and `canonicalize_edge` doesn't → Build: `tests/test_registry_governance.py`; catches a changed revision or a pair open to the model.
+- Audit still reports a mixed `SUPERSEDES` pair as wrong → Build: `tests/test_registry_audit.py`; catches an audit rule that's too loose.
+- Review finds two-step and three-step loops → Build: `tests/test_ontology_mutations.py`; catches a check that looks one step back.
+- Changing another relation into a mark, or a mark into another relation, still refreshes consensus → Build: `tests/test_web_notes.py`; catches a skip that is too wide.
+- The mark's good and bad `note.ontology.correction` cases → Build: `tests/test_ontology_mutations.py`; catches an unsound graph after a mark.
+- The form model offers event to event for `SUPERSEDES` and no mixed pair. Event labels carry the date and source note, empty parts left out → Build: `tests/test_web_notes.py`; catches a form that can't make a mark or can't tell two reports apart.
+- The storage reader returns each pair once and all of several replacements. An event with no page shows a plain name → Build: `tests/test_db.py` for the reader and `tests/test_web_research.py` for the page; catches repeats, a dropped replacement and a link to `/`.
+- New labels and errors are in all six locales → Build: `tests/test_i18n.py`. The schema tab shows the event pair → Build: `tests/test_web_ontology.py`.
+- Build adds a mark in a real browser on a throwaway database.
 
 ## Build
 
