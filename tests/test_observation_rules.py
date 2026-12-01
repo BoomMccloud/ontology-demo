@@ -50,6 +50,35 @@ def test_a_printed_number_is_read_exactly(words: str, low: float, high: float | 
     assert (found.low, found.high, found.currency, found.words) == (low, low if high is None else high, "USD", words)
 
 
+@pytest.mark.parametrize(("text", "words", "low", "high", "fields"), [
+    ("Diluted EPS: GAAP **$2.70** | Non-GAAP **$2.68**", "GAAP $2.70", 2.70, None, {"metric": "EPS"}),
+    ("Diluted EPS: GAAP **$2.70** | Non-GAAP **$2.68**", "Non-GAAP $2.68", 2.68, None, {"metric": "EPS"}),
+    ("- **Gross Margin:** **66.4%** (-1.3 points)", "Gross Margin: 66.4%", 66.4, None, {"metric": "Gross margin"}),
+    (r"**Total Revenue:** \$96.0B–\$97.1B.", "$96.0B–$97.1B", 96e9, 97.1e9, {}),
+    ("* **Net Sales:** **~$14.65B**", "* Net Sales: ~$14.65B", 14.65e9, None, {}),
+    ("Revenue $143.8B", "Revenue **$143.8B**", 143.8e9, None, {}),
+    ("**Net Revenue:** **US$46.72B** (NT$1,494.24B)", "Net Revenue: US$46.72B (NT$1,494.24B)", 46.72e9, None,
+     {"company": TSMC, "currency": "USD"}),
+])
+def test_words_match_whatever_markdown_either_has(
+    text: str, words: str, low: float, high: float | None, fields: dict[str, Any],
+) -> None:
+    """A model copies words without the note's emphasis and escapes (live test, 2026-11-30)."""
+    found = _read(text, words, low, high, **fields)
+    assert found is not None and (found.low, found.high, found.words) == (low, high or low, words)
+
+
+@pytest.mark.parametrize(("text", "words", "low"), [
+    ("took $143.8 **billion** now", "$143.8", 143.8),
+    ("took **$1**43.8B now", "$1", 1),
+    ("took **$143.8B** now", "**", 143.8e9),
+    ("took **$143.8B** now", "\\", 143.8e9),
+    ("took **$143.8B** now", "took about $143.8B", 143.8e9),
+])
+def test_words_without_markdown_still_cant_cut_a_number_or_be_made_up(text: str, words: str, low: float) -> None:
+    assert _read(text, words, low) is None
+
+
 @pytest.mark.parametrize(("words", "low", "high"), [
     ("47.9%", 47.9, None), ("**47.9**%", 47.9, None), ("48 percent", 48, None), ("48 per cent", 48, None),
     ("45%–46%", 45, 46), ("45–46%", 45, 46), ("45 to 46 percent", 45, 46), ("~48%", 48, None), ("-3%", -3, None),
