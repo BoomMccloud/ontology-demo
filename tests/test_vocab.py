@@ -52,6 +52,17 @@ def test_coercers_map_case_and_aliases_and_reject_unknowns(coerce, raw, expected
     assert coerce(raw) == expected
 
 
+def test_consensus_is_described_as_the_markets_view() -> None:
+    from pathlib import Path
+
+    from stock_ontology.registry import load_registry
+
+    wording = "The market's view of a company, synthesized by the pipeline only."
+    shipped = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
+    assert vocab.VIEW_TYPE.definitions["consensus"] == wording
+    assert shipped.facet_vocabularies["node"]["view"]["view_type"]["members"]["consensus"] == wording
+
+
 @pytest.mark.parametrize("raw", [None, "", "   ", 3, ["buy"]])
 def test_coercers_return_none_for_missing_or_non_string(raw) -> None:
     for v in vocab.ALL_VOCABS:

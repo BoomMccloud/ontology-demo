@@ -384,3 +384,70 @@ def test_the_event_pair_of_supersedes_is_open_to_a_correction_only_and_old_regis
         assert registry.canonicalize_edge("SUPERSEDES", from_id="e1", from_type="event", to_id="e2", to_type="event").endpoints_ok is False
         before_field = [check(event, other, stored) for check in (stored_ok, corrected)]
         assert before_field == [False, False]
+
+
+def test_database_with_an_older_definition_applied_still_opens_but_a_published_file_is_refused(tmp_path: Path) -> None:
+    db_path, registry_path, options = _seed_workspace(tmp_path)
+    bootstrap = CliRunner().invoke(app, ["registry-apply", *options], input="y\n")
+    assert bootstrap.exit_code == 0, bootstrap.output
+    with OntologyDB(db_path) as db:
+        db.upsert_consensus_view("AAPL", Node(
+            id="old-consensus", node_type="view", name="Old consensus", summary="Written before the rewording.",
+            facets={"view_type": "consensus", "stance": "buy"},
+        ), [0.1] * db.embedding_dim, [], [])
+        # The applied registry as code with another wording recorded it.
+        older = json.loads(db.get_metadata("applied_registry") or "")
+        older["facet_vocabularies"]["node"]["view"]["view_type"]["members"]["consensus"] = "An older wording."
+        # As `OntologyRegistry.revision`.
+        payload = json.dumps(older, sort_keys=True, ensure_ascii=False)
+        revision = "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        recorded = {"applied_registry": json.dumps(older, ensure_ascii=False), "applied_registry_revision": revision}
+        with db.transaction():
+            for key, value in recorded.items():
+                db.set_metadata(key, value)
+
+    published = json.loads(registry_path.read_text(encoding="utf-8"))
+    published["facet_vocabularies"]["node"]["view"]["view_type"]["members"]["consensus"] = "An older wording."
+    other_path = tmp_path / "older_registry.json"
+    other_path.write_text(json.dumps(published), encoding="utf-8")
+    with pytest.raises(ValueError, match="differ from code"):
+        load_registry(other_path)
+
+    for read_only in (True, False):
+        with OntologyDB(db_path, read_only=read_only, registry=load_registry(registry_path)) as db:
+            consensus = db.get_entity_consensus("AAPL")
+            assert consensus is not None and consensus.id == "old-consensus"
+            applied = db.applied_registry()
+            assert applied is not None and applied.revision() == revision
+            if not read_only:
+                # A write is checked against the applied revision, so it must still match.
+                with db.transaction():
+                    db.set_metadata("witness", "written")
+            assert {key: db.get_metadata(key) for key in recorded} == recorded
+
+
+@pytest.mark.parametrize("change", ["member_added", "member_missing", "alias", "fallback", "vocabulary_missing"])
+def test_database_with_an_applied_vocabulary_code_does_not_have_is_refused(tmp_path: Path, change: str) -> None:
+    """Only a member's wording may be older: what it can be must still match code."""
+    db_path, registry_path, options = _seed_workspace(tmp_path)
+    bootstrap = CliRunner().invoke(app, ["registry-apply", *options], input="y\n")
+    assert bootstrap.exit_code == 0, bootstrap.output
+    with OntologyDB(db_path) as db:
+        applied = json.loads(db.get_metadata("applied_registry") or "")
+        view = applied["facet_vocabularies"]["node"]["view"]
+        if change == "member_added":
+            view["view_type"]["members"]["hunch"] = "A guess."
+        elif change == "member_missing":
+            del view["view_type"]["members"]["consensus"]
+        elif change == "alias":
+            del view["view_type"]["aliases"]["house_consensus"]
+        elif change == "fallback":
+            view["view_type"]["fallback"] = "rumor"
+        else:
+            del view["view_type"]
+        with db.transaction():
+            db.set_metadata("applied_registry", json.dumps(applied))
+
+    for read_only in (True, False):
+        with pytest.raises(ValueError, match="differ from code"):
+            OntologyDB(db_path, read_only=read_only, registry=load_registry(registry_path))

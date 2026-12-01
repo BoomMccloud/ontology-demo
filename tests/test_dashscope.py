@@ -223,7 +223,7 @@ def test_dashscope_embeddings_structured_and_agent_tools(tmp_path: Path, monkeyp
         facets={"entity_type": "company", "ticker": "NVDA"},
     )
     syn = client.synthesize_consensus(
-        company=nvda, events=[], views=[], themes=[], prior_consensus=None
+        company=nvda, events=[], views=[], themes=[]
     )
     assert syn.stance == "bullish"
 

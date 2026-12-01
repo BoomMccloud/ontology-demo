@@ -167,8 +167,8 @@ STAGE_SYSTEM_PROMPTS: dict[str, str] = {
     "views": VIEW_STAGE_PROMPT,
 }
 
-CONSENSUS_SYSTEM_PROMPT = """You are the head of research synthesis for an equity fund.
-Given a company and all extracted events (facts, earnings, news, catalysts), external/PM views, and linked themes in the ontology, synthesize the fund's current house consensus view.
+CONSENSUS_SYSTEM_PROMPT = """You are a research analyst summarizing what the market thinks of a company.
+Given the company, its events (facts, earnings, news, catalysts), outside views (analyst reports, channel checks, rumors), and linked themes in the ontology, synthesize the market's current consensus view of the company.
 
 Guidelines:
 - Weigh verified facts/earnings and high-credibility primary channel checks above uncorroborated or weak rumors.
@@ -229,7 +229,6 @@ def build_consensus_prompt(
     events: list[Node],
     views: list[Node],
     themes: list[Node],
-    prior_consensus: Node | None,
 ) -> str:
     """Build the user prompt for company consensus synthesis."""
 
@@ -250,24 +249,10 @@ def build_consensus_prompt(
             indent=2,
         )
 
-    prior_block = (
-        json.dumps(
-            {
-                "id": prior_consensus.id,
-                "summary": prior_consensus.summary,
-                "facets": prior_consensus.facets,
-            },
-            indent=2,
-        )
-        if prior_consensus is not None
-        else "(none)"
-    )
-
     return (
         f"Target Company:\n{json.dumps({'id': company.id, 'name': company.name, 'summary': company.summary, 'facets': company.facets}, indent=2)}\n\n"
-        f"Prior House Consensus:\n{prior_block}\n\n"
         f"Linked Events (facts, earnings, news, catalysts):\n{_fmt(events)}\n\n"
-        f"Linked Views (analyst reports, channel checks, rumors, PM views):\n{_fmt(views)}\n\n"
+        f"Linked Views (analyst reports, channel checks, rumors):\n{_fmt(views)}\n\n"
         f"Linked Themes:\n{_fmt(themes)}"
     )
 

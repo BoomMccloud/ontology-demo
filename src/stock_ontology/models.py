@@ -477,16 +477,16 @@ class ViewStageResult(BaseModel):
 
 
 class ConsensusSynthesis(BaseModel):
-    """Pipeline-synthesized fund consensus view for a single company entity."""
+    """Pipeline-synthesized market consensus view for a single company entity."""
 
-    stance: CoercedStance = Field(description=f"Fund stance: {_choices(STANCE.members)}.")
+    stance: CoercedStance = Field(description=f"Market stance: {_choices(STANCE.members)}.")
     support_strength: CoercedSupportStrength = Field(
         description=f"Overall evidence strength: {_choices(SUPPORT_STRENGTH.members)}."
     )
     conviction: CoercedConviction = Field(
         description=f"Overall conviction: {_choices(CONVICTION.members)}."
     )
-    summary: str = Field(description="Concise synthesis of the current fund consensus and key tension points.")
+    summary: str = Field(description="Concise synthesis of the current market consensus and key tension points.")
     pillars: list[str] = Field(
         default_factory=list,
         description="Key falsifiable assumptions underpinning the consensus.",

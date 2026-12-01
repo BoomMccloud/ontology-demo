@@ -87,7 +87,8 @@ plain run.
    `invalid_facets_dropped` as `observations` and repeats nothing. Correcting a
    note's company moves or removes that note's Observations for it.
 6. Rebuild the `consensus` view for every company the note touched, through
-   `LLMClient.synthesize_consensus`. Synthesis and its embedding run outside
+   `LLMClient.synthesize_consensus`. It gets no `pm_view`, no theme reached only
+   through one, and no earlier consensus. Synthesis and its embedding run outside
    any write transaction. The result publishes only if the company's refresh
    revision is unchanged (otherwise `StaleConsensusError`), and the published
    revision is recorded with it. A failed refresh keeps the previous consensus

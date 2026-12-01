@@ -218,7 +218,7 @@ class OntologyDB:
 
     def applied_registry(self) -> OntologyRegistry | None:
         payload = self.get_metadata(APPLIED_REGISTRY_KEY)
-        return OntologyRegistry.model_validate_json(payload) if payload else None
+        return OntologyRegistry.model_validate_json(payload, context={"older_wording": True}) if payload else None
 
     def record_registry_adoption(self, registry: OntologyRegistry, from_revision: str | None, plan: str) -> None:
         """Store the full applied version alongside the legacy facet schema stamp."""

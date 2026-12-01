@@ -245,13 +245,13 @@ def test_router_fallback_across_error_types_and_operations() -> None:
     assert ext_res == extraction
 
     syn_res = router.synthesize_consensus(
-        company=nvda, events=[], views=[], themes=[], prior_consensus=None
+        company=nvda, events=[], views=[], themes=[]
     )
     assert syn_res.stance == "bullish"
 
     # The 503 and the network timeout fall back as well.
     syn1 = router.synthesize_consensus(
-        company=nvda, events=[], views=[], themes=[], prior_consensus=None
+        company=nvda, events=[], views=[], themes=[]
     )
     assert syn1.summary == "Fallback reply 1"
     assert router.last_chat_provider == "gemini"
@@ -261,7 +261,7 @@ def test_router_fallback_across_error_types_and_operations() -> None:
     ]
 
     syn2 = router.synthesize_consensus(
-        company=nvda, events=[], views=[], themes=[], prior_consensus=None
+        company=nvda, events=[], views=[], themes=[]
     )
     assert syn2.summary == "Fallback reply 2"
     assert [(a.provider, a.error_kind) for a in router.last_attempts] == [
@@ -512,7 +512,7 @@ def test_router_cooldown_and_disabled_fallback_and_all_failed() -> None:
         )
 
     def _synthesize(router: LLMRouter) -> ConsensusSynthesis:
-        return router.synthesize_consensus(company=nvda, events=[], views=[], themes=[], prior_consensus=None)
+        return router.synthesize_consensus(company=nvda, events=[], views=[], themes=[])
 
     clock = _FakeClock(start=1000.0)
     p1 = _StubProvider(
@@ -686,7 +686,6 @@ def test_openai_anthropic_and_compat_http_adapters() -> None:
         events=[],
         views=[],
         themes=[],
-        prior_consensus=None,
     )
     assert syn.stance == "bullish"
     assert ant.supports_embeddings is False

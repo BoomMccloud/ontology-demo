@@ -404,7 +404,6 @@ class FakePipelineLLM:
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis:
         self.consensus_calls.append(company.name)
         has_major_delay = any("MAJOR DELAY" in ev.summary for ev in events)
@@ -910,7 +909,6 @@ class _SentimentFakeLLM(FakePipelineLLM):
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis:
         stance = "hold" if company.name == "AMD" else "buy"
         return ConsensusSynthesis(
@@ -2726,3 +2724,132 @@ def test_a_notes_rows_and_the_logged_hook_commit_or_roll_back_together(tmp_path:
         assert sorted(calls) == sorted(
             (rel, log[rel]["doc_id"], note_revision(text))
             for rel, text in (("a.md", "Alpha."), ("b.md", "Beta."), ("empty.md", " ")))
+
+
+def _seed_consensus_evidence(
+    db: OntologyDB,
+    company_id: str,
+    nodes: list[tuple[str, str, dict[str, Any]]],
+    links: list[tuple[str, str, str]],
+) -> None:
+    """A company with an earlier active consensus, then `nodes` as (id, type, facets) and `links`."""
+    from stock_ontology.models import Edge
+
+    def node(node_id: str, node_type: str, facets: dict[str, Any], doc: str | None = None) -> Node:
+        # Name, summary and ID are each distinct, so a leak of any one of them shows.
+        return Node(id=node_id, node_type=node_type, name=f"Name of {node_id[::-1]}",
+                    summary=f"Summary of {node_id.upper()}", facets=facets, source_doc_id=doc)
+
+    db.upsert_node(node(company_id, "entity", {"entity_type": "company", "ticker": company_id.upper(),
+                                               "sector": "Industrials"}),
+                   _deterministic_embed(company_id))
+    prior_id = f"{company_id}_prior"
+    db.upsert_consensus_view(
+        company_id,
+        node(prior_id, "view", {"view_type": "consensus", "stance": "sell", "as_of": "2026-11-01",
+                                "pillars": [f"Pillar of {prior_id}"]}),
+        _deterministic_embed(prior_id), [], [],
+    )
+    for node_id, node_type, facets in nodes:
+        # One note holds the event and the PM's view: only the view is ours.
+        doc = "doc_ours" if facets.get("view_type") == "pm_view" or node_type == "event" else None
+        db.upsert_node(node(node_id, node_type, facets, doc), _deterministic_embed(node_id))
+    for minute, (from_id, relation, to_id) in enumerate(links):
+        db.upsert_edge(Edge(
+            id=f"{from_id}-{to_id}", from_id=from_id, to_id=to_id, relation=relation,
+            facets={"basis": "extracted", "sentiment": "positive"},
+            created_at=datetime(2026, 11, 20, 12, minute, tzinfo=UTC),
+        ))
+
+
+def _traces(text: str, node_id: str) -> set[str]:
+    shown = {"id": node_id, "name": f"Name of {node_id[::-1]}", "summary": f"Summary of {node_id.upper()}"}
+    return {part for part, value in shown.items() if value in text}
+
+
+_VIEW = {"as_of": "2026-11-20", "stance": "buy", "support_strength": "moderate", "conviction": "medium"}
+_THEME = {"stage": "emerging", "horizon": "0-6m"}
+
+
+def test_consensus_is_written_without_pm_views_their_themes_or_the_previous_consensus(tmp_path: Path) -> None:
+    from stock_ontology.registry import load_registry
+
+    registry = load_registry(SHIPPED_REGISTRY)
+    (tmp_path / "data").mkdir()
+    llm = _ConsensusWireProvider(_extraction([], []))
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM, registry=registry) as db:
+        _seed_consensus_evidence(
+            db, "acmw",
+            [
+                ("evt_order", "event", {"event_type": "news", "status": "occurred", "event_date": "2026-11-19"}),
+                ("vw_broker", "view", {"view_type": "analyst_report", **_VIEW}),
+                ("vw_check", "view", {"view_type": "channel_check", **_VIEW}),
+                ("vw_rumor", "view", {"view_type": "rumor", **_VIEW}),
+                ("vw_desk", "view", {"view_type": "pm_view", **_VIEW}),
+                ("vw_elsewhere", "view", {"view_type": "analyst_report", **_VIEW}),
+                ("thm_direct", "theme", _THEME),
+                ("thm_event", "theme", _THEME),
+                ("thm_broker", "theme", _THEME),
+                ("thm_shared", "theme", _THEME),
+                ("thm_desk", "theme", _THEME),
+            ],
+            [
+                ("evt_order", "ABOUT", "acmw"),
+                ("vw_broker", "ABOUT", "acmw"),
+                ("vw_check", "ABOUT", "acmw"),
+                ("vw_rumor", "ABOUT", "acmw"),
+                ("acmw", "EXPOSED_TO", "thm_direct"),
+                ("evt_order", "SUPPORTS", "thm_event"),
+                ("vw_broker", "RELATES_TO", "thm_broker"),
+                ("vw_broker", "RELATES_TO", "thm_shared"),
+                ("vw_desk", "RELATES_TO", "thm_direct"),
+                ("vw_desk", "RELATES_TO", "thm_shared"),
+                ("vw_desk", "RELATES_TO", "thm_desk"),
+                # A report that isn't about this company doesn't make the PM's theme the market's.
+                ("vw_elsewhere", "RELATES_TO", "thm_desk"),
+                ("vw_desk", "ABOUT", "acmw"),
+            ],
+        )
+        via = {t["id"]: t["via"] for t in db.get_entity_overview("acmw")["themes"]}
+        assert via["thm_shared"] == via["thm_desk"] == f"view: Name of {'vw_desk'[::-1]}", (
+            "setup: the overview credits the shared theme to the PM's view"
+        )
+
+        report = IngestionPipeline(db, llm, tmp_path / "data", registry=registry).run(rebuild_consensus=True)
+
+        assert report.errors == [] and len(llm.consensus_requests) == 1
+        sent = llm.consensus_requests[0]["system"] + llm.consensus_requests[0]["prompt"]
+        kept = ["evt_order", "vw_broker", "vw_check", "vw_rumor",
+                "thm_direct", "thm_event", "thm_broker", "thm_shared"]
+        assert {n: _traces(sent, n) for n in kept} == {n: {"id", "name", "summary"} for n in kept}
+        left_out = ["vw_desk", "thm_desk", "acmw_prior", "vw_elsewhere"]
+        assert {n: _traces(sent, n) for n in left_out} == {n: set() for n in left_out}
+        assert "Pillar of" not in sent, "the previous consensus's pillars were sent"
+
+        prior, desk, current = db.get_node("acmw_prior"), db.get_node("vw_desk"), db.get_entity_consensus("acmw")
+        assert prior is not None and prior.facets["status"] == "superseded"
+        assert current is not None and current.summary == "Offline synthesis."
+        assert desk is not None and desk.facets["view_type"] == "pm_view"
+
+
+def test_company_with_only_a_pm_view_ends_with_no_consensus_and_no_call(tmp_path: Path) -> None:
+    from stock_ontology.registry import load_registry
+
+    registry = load_registry(SHIPPED_REGISTRY)
+    (tmp_path / "data").mkdir()
+    llm = _ConsensusWireProvider(_extraction([], []))
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM, registry=registry) as db:
+        _seed_consensus_evidence(
+            db, "solo",
+            [("vw_desk", "view", {"view_type": "pm_view", **_VIEW}), ("thm_desk", "theme", _THEME)],
+            [("vw_desk", "ABOUT", "solo"), ("vw_desk", "RELATES_TO", "thm_desk")],
+        )
+
+        report = IngestionPipeline(db, llm, tmp_path / "data", registry=registry).run(rebuild_consensus=True)
+
+        assert report.errors == []
+        assert llm.consensus_requests == []
+        prior = db.get_node("solo_prior")
+        assert prior is not None and prior.facets["status"] == "superseded"
+        assert db.get_entity_consensus("solo") is None
+        assert [v["id"] for v in db.get_entity_overview("solo")["views"]] == ["vw_desk"]

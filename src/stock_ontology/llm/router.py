@@ -221,7 +221,6 @@ class LLMRouter:
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis:
         result, _, _ = self._execute(
             self.chat_providers,
@@ -231,7 +230,6 @@ class LLMRouter:
                 events=events,
                 views=views,
                 themes=themes,
-                prior_consensus=prior_consensus,
             ),
         )
         return result

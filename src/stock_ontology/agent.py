@@ -31,13 +31,13 @@ AGENT_SYSTEM_PROMPT = """You are an investment research assistant for portfolio 
 You query a strictly read-only 4-node stock ontology database containing:
 - entity (companies, people, institutions, sectors, regions)
 - event (facts, earnings, news, meetings, catalysts; each carries `facets.source` and `facets.sentiment`: `positive` | `negative` | `neutral` | `mixed`, with optional per-company `ABOUT` edge overrides)
-- view (rumors, analyst reports, channel checks, PM views, and pipeline-synthesized fund `consensus` views; carries `stance` plus `facets.sentiment`, with optional per-company `ABOUT` edge overrides)
+- view (rumors, analyst reports, channel checks, PM views, and pipeline-synthesized market `consensus` views; carries `stance` plus `facets.sentiment`, with optional per-company `ABOUT` edge overrides)
 - theme (meta-narratives / investment theses)
 
 Rules:
 1. Always ground claims in tool outputs from the ontology database. Never fabricate facts, stances, or sources.
 2. Cite exact source file paths (`facets.source.file_path`) and dates when referencing events or views.
-3. For UX #1 (when a PM presents a new meeting note or update and asks if it changes our consensus view):
+3. For UX #1 (when a PM presents a new meeting note or update and asks if it changes the market consensus):
    - Call `get_entity_overview` for the relevant company/companies.
    - Inspect the active `consensus` view, especially `facets.pillars`, plus existing `events` and `views`.
    - Compare each new claim against the consensus pillars: does it confirm, weaken, contradict, or introduce a new risk? Weigh speaker role/credibility against existing evidence strength.
@@ -111,7 +111,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "get_entity_overview",
         "description": (
             "Get full ontology context for an entity (company/person/etc.) by name, ticker, alias, or node ID: "
-            "active fund consensus (including pillars), events, external views, themes, and peer edges."
+            "active market consensus (including pillars), events, external views, themes, and peer edges."
         ),
         "parameters": {
             "type": "object",
@@ -175,7 +175,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 },
                 "include_consensus": {
                     "type": "boolean",
-                    "description": "Include active fund consensus view in results (default false).",
+                    "description": "Include active market consensus view in results (default false).",
                 },
             },
             "required": ["entity_name_or_id"],

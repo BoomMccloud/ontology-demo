@@ -63,7 +63,6 @@ class _VocabFakeLLM:
         events: list[Node],
         views: list[Node],
         themes: list[Node],
-        prior_consensus: Node | None,
     ) -> ConsensusSynthesis:
         return ConsensusSynthesis(
             stance="buy",

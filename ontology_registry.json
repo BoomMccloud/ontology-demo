@@ -432,7 +432,7 @@
             "analyst_report": "A sell-side or independent analyst's take.",
             "pm_view": "A portfolio manager's own view.",
             "channel_check": "A finding from suppliers, customers or other channel contacts.",
-            "consensus": "The fund's house consensus, synthesized by the pipeline only."
+            "consensus": "The market's view of a company, synthesized by the pipeline only."
           },
           "aliases": {
             "rumour": "rumor",

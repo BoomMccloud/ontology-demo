@@ -847,11 +847,24 @@ class IngestionPipeline:
 
         overview = self.db.get_entity_overview(company_id)
         event_nodes = self.db.get_nodes([item["id"] for item in overview["events"]])
-        view_nodes = [self._with_rumor_authors(v) for v in self.db.get_nodes([item["id"] for item in overview["views"]])]
-        theme_nodes = self.db.get_nodes([item["id"] for item in overview["themes"]])
-        prior = self.db.get_entity_consensus(company_id)
+        # Market consensus is the market's view: no `pm_view`, and no theme reached only through one.
+        view_nodes = [
+            self._with_rumor_authors(v)
+            for v in self.db.get_nodes([item["id"] for item in overview["views"]])
+            if v.facets.get("view_type") != "pm_view"
+        ]
+        kept_ids = {n.id for n in (*event_nodes, *view_nodes)}
+        # `via` names one path to a theme, so an indirect theme's own edges decide.
+        theme_nodes = self.db.get_nodes([
+            item["id"]
+            for item in overview["themes"]
+            if item["via"] == "direct"
+            or any(edge["neighbor"]["id"] in kept_ids for edge in self.db.get_incident_edges(item["id"]))
+        ])
 
         if not event_nodes and not view_nodes:
+            prior = self.db.get_entity_consensus(company_id)
+
             def retire() -> bool:
                 if prior is None:
                     return False
@@ -867,7 +880,6 @@ class IngestionPipeline:
             events=event_nodes,
             views=view_nodes,
             themes=theme_nodes,
-            prior_consensus=prior,
         )
         now = datetime.now(UTC)
         facets = facets_list_to_dict(syn.facets)
