@@ -2,7 +2,7 @@
 proposal_id: "market-consensus"
 state: PROVED
 witness: independent
-candidate: "5f56717 @ worktree/market-consensus"
+candidate: "dee5802 @ worktree/market-consensus"
 ---
 
 # Proposal: Market Consensus Without Our Own Views
