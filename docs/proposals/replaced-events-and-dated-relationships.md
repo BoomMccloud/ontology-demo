@@ -2,7 +2,7 @@
 proposal_id: "replaced-events-and-dated-relationships"
 state: PROVED
 witness: independent
-candidate: "36cfb5f @ worktree/replaced-events"
+candidate: "51aa76a @ worktree/replaced-events"
 ---
 
 # Proposal: Replaced Events
