@@ -1,6 +1,6 @@
 ---
 proposal_id: "replaced-events-and-dated-relationships"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "git tree 6eecc593 @ worktree/replaced-events, uncommitted on 90f3a4c"
 ---
@@ -245,7 +245,66 @@ Doubts for Audit:
 
 ## Audit
 
-Not started.
+Candidate: git tree `6eecc593ffdab2354468a6ceba66f2b280a325e4`, the uncommitted working tree in `.claude/worktrees/replaced-events`, HEAD `95366c8`, with `docs/proposals` as at `90f3a4c`. Recomputed with a throwaway index before and after the audit. Both match.
+
+Independence: fresh-context. The auditing context wrote none of the proposal, proof or code. It saw the ledger, the repository and the proof and build logs.
+
+Primary-claim verdict: PROVED. Evidence:
+- The decisive witness in `tests/test_replaced_events.py` is blob `b603c0bb`, the protected revision. It's the same on disk, at `90f3a4c` and at HEAD. Only `51aa76a`, the Proof commit, touches it.
+- RED was re-run on a copy of `36cfb5f` plus the witness: 4 failed, each at the 422 "does not allow that relationship". On the candidate: 4 passed.
+- Removing the mark from any one of seven places fails it: event rows, search, theme company evidence, theme catalyst, company catalyst, thesis evidence and thesis catalyst. Swapping the names in the marks also fails it (`work/replaced-events/audit/mutants.log`).
+- `browser.py`, re-run in headless Chrome on a throwaway database, adds and removes a mark through the real form. `SUPERSEDES` finds no view from an event and no event from a view. The corrections made no model call (`work/replaced-events/audit/browser.log`).
+- `work/replaced-events/audit/probe.py` shows five replacements of one event and an event that both replaces and is replaced. It also covers same-named events, an event with an author, an event with only a theme and one with no page. Every link leads to a page with that row. The event with no page is a plain, escaped name.
+
+Limit: English in the browser. The other five languages were seen only in rendered text.
+
+Guardrail verdicts:
+- Refusals, nothing written, view to view as today: PROVED. Evidence: the second witness test passes. It fails with no own-note check, no loop check, a loop check of one or two steps, a one-sided pair check, or a consensus skip that covers view to view. The worker repeats the review, so of two opposite marks one is written. Limit: loops to length four.
+- Only a PM's correction makes a mark, and repair and registry-apply keep it: PROVED. Evidence: the third witness test passes, and fails when `canonicalize_edge` or audit is changed. `canonicalize_edge` and `src/stock_ontology/llm` have no diff. On a database set up with the registry from `36cfb5f`, the old revision is the same under old and new code. The mark is refused first. Publishing and applying the new registry promotes neither held edge, and then the mark is accepted. Limit: fake LLM and temporary databases.
+- Nothing else moves: PROVED. Evidence: the fourth witness test passes, and fails when consensus is refreshed. `event_replacements` is read only by the loop check and the page marks. Claims, suggestions, prompts, search ranking and chat code have no diff. Limit: one company and one thesis, no graded catalyst. Those claim code paths are unchanged.
+
+Scope and duty verdict: scope HELD; duties HELD. Evidence:
+- All 35 files are in Frame's Include list or in Proof's supporting test plan. `partials/section_theses.html` is named in Proof's page contract.
+- It reuses the note reader's form, the correction job, `review_note_correction`, `resolve_result_href` and the `edges` table. There's no new table, column, job kind, route, form or page.
+- All seven entries under `Invariants changed` are made, and match the approved contract amendment.
+- Existing tests only gain lines, apart from one widened import in `tests/test_web_notes.py`. No assertion changed.
+- The new `README.md` entry records a durable rule with its why. Both guards it names exist and pass.
+- Every supporting obligation has a test or a checked output.
+
+Limit: the contract's new row says DB count 0, and no real database was opened to check it.
+
+Test homes:
+- `tests/test_replaced_events.py`: permanent owner of the witness, as Frame names.
+- `tests/test_registry_governance.py`: registry field, revision and pair rules.
+- `tests/test_registry_audit.py`: audit of a mixed pair.
+- `tests/test_ontology_mutations.py`: good and bad correction cases, with loops of two and three.
+- `tests/test_db.py`: the storage reader.
+- `tests/test_web_notes.py`: consensus skip, refusal text, form model and labels.
+- `tests/test_web_research.py`: several replacements and an event with no page.
+- `tests/test_web_ontology.py`: schema tab.
+- `tests/test_i18n.py`: six languages.
+- Each already owns that behavior.
+
+Full gates: PASS
+- `.venv/bin/python -m pytest -q -p no:cacheprovider`: 1716 passed in 92 s (`work/replaced-events/audit/full.log`).
+- `.venv/bin/ruff check .`: all checks passed.
+- `PYTHONPATH=src .venv/bin/python docs/prototypes/validate_claim_connections.py`: 0 failed.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_replaced_events.py`: 4 passed.
+- Limit: offline fakes and no real, `.demo` or server database.
+
+Residual risks:
+- Marks are refused on every existing database until a person publishes and applies the registry. The registry version stays 2.
+- A mark shows the other event's name only. Two events with the same name read alike, and the link tells them apart.
+- `resolve_result_href` takes the newest linked entity first. A link can open the author's page instead of the company's. The row is there.
+- A mark on a changed or missing note can't be added or removed. Frame accepts this.
+- If the model already held the same event pair for that note, adding or removing the mark leaves the held row as it was. Deleting a held event pair also skips the consensus refresh. Pending edges never reach consensus.
+- The form offers any event as the newer one. Another note's event is refused on save, with a plain reason.
+- The relation's description still says only "newer consensus view", and it shows on the schema tab. Frame didn't ask to change it.
+- Chat tools can return the mark and follow it. Frame leaves that as is.
+- No native reader checked the five translations.
+
+Recommendation: ACCEPT
+Packet: Record this Audit and set `state: ACCEPTED`. A human then decides on commit, merge, push, deploy, `registry-publish` and `registry-apply`. If any source or test changes first, re-run the four witness tests, the full suite and ruff on the new tree.
 
 ## Revisions
 
