@@ -95,6 +95,39 @@ def test_the_words_stored_are_the_whole_line_they_stand_in(
     assert found is not None and (found.low, found.words) == (low, line)
 
 
+@pytest.mark.parametrize(("text", "words", "low"), [
+    # Removing a `*` or `\\` between digits would make another number.
+    ("sales of $5*10 billion", "$5*10 billion", 510e9),
+    ("sales of $5*10 billion", "$510 billion", 510e9),
+    ("sales of $5*10 billion", "$5", 5),
+    ("sales of $5*10 billion", "10 billion", 10e9),
+    (r"sales of $5\\*10 billion", "$5*10 billion", 510e9),
+    ("sales of $5**10 billion", "$510 billion", 510e9),
+    # The next list item, table row, heading or paragraph isn't part of a number.
+    ("- sales $5\n* million users", "sales $5 million users", 5e6),
+    ("- sales $5\n- million users", "sales $5 - million", 5e6),
+    ("sales $5\r\n\r\nmillion users", "sales $5 million", 5e6),
+    ("1. sales $5\n2) million users", "sales $5 2) million", 5e6),
+    ("sales $5\n# Million-user club", "sales $5 # Million", 5e6),
+    ("| sales | 5\n| billion | users", "sales | 5 | billion", 5e9),
+])
+def test_a_number_is_not_joined_to_what_is_beside_it(text: str, words: str, low: float) -> None:
+    assert _read(text, words, low) is None
+
+
+@pytest.mark.parametrize(("text", "words", "low", "high", "line"), [
+    ("- sales $5\n* million users", "$5", 5, None, "- sales $5"),
+    ("- sales $5B\n- US dollars rose", "$5B", 5e9, None, "- sales $5B"),
+    ("sales of $5\nbillion this year", "$5 billion", 5e9, None, "sales of $5 billion this year"),
+    ("guided to $140B\n  to $145B", "$140B to $145B", 140e9, 145e9, "guided to $140B to $145B"),
+])
+def test_a_number_ends_with_its_paragraph_and_not_with_its_line(
+    text: str, words: str, low: float, high: float | None, line: str,
+) -> None:
+    found = _read(text, words, low, high)
+    assert found is not None and (found.low, found.high, found.words) == (low, high or low, line)
+
+
 def test_a_number_elsewhere_in_the_line_is_not_one_the_words_state() -> None:
     """The line is only kept to be read. The number still has to be in the model's own words."""
     text = "Diluted EPS: GAAP $2.70 | Non-GAAP $2.68"

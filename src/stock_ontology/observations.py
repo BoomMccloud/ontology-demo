@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from calendar import monthrange
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -43,15 +43,17 @@ _WORDED = rf"(?:\b[A-Za-z.]{{1,12}}[\s-]){{0,2}}(?<!per\s){_WORD}"
 # One number as printed. A digit beside a letter ("Q3", "5x", "FY27") or cut from a longer number isn't one.
 # `unread` is a scale after it that isn't attached to it.
 _NUMBER = re.compile(
-    r"(?<![A-Za-z0-9_$¢-¥₠-⃏])"
+    r"(?<![A-Za-z0-9_*$¢-¥₠-⃏])"
     rf"(?P<sign>[-−–]|\+)?(?P<before>(?:{_MARK}|{_WORD}\s)\s?)?(?P<minus>[-−])?"
     r"(?<![0-9][.,])(?P<digits>(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+)"
     r"(?:(?:[\s-]?(?P<word>(?i:thousand|million|billion|trillion))s?|\s?(?P<letter>(?i:bn|mn|mm|tn|trn|[kmbt])))(?![\w&]))?"
     r"(?P<percent>\s?(?:%|(?i:percent|per\scent|pct)(?![A-Za-z])))?"
     r"(?P<unread>[\s(‑-]{0,2}(?:US\s)?(?i:hundred|thousand|lakh|crore|(?:mil|mln|mrd|bil|bln|tril|trn)\w*|mn|bn|tn|[kmbt])\b)?"
     rf"(?:[\s(-]{{0,2}}(?:in\s)?(?P<after>{_MARK}|{_WORDED})(?!\s?[0-9]))?"
-    r"(?!\w)(?![.,][0-9])"
+    r"(?![\w*])(?![.,][0-9])"
 )
+# The line that starts another list item, table row, quote or heading.
+_BLOCK = re.compile(r"\s*(?:[*+-]\s|[0-9]+[.)]\s|[|#>]|$)")
 _RANGE = re.compile(r"\s?[-–—]\s?|\s(?:to|and)\s")
 
 
@@ -66,8 +68,20 @@ class _Number:
 
 
 def _plain(text: str) -> str:
-    """`text` on one line, without markdown emphasis and escapes."""
-    return " ".join(re.sub(r"[*\\]", "", text).split())
+    """`text` on one line, without markdown emphasis and escapes. What stands between digits is kept as one `*`, which
+    no number touches: without it "$5*10 billion" would be $510 billion."""
+    text = re.sub(r"(?<=[0-9])[*\\]+(?=[0-9])", "\0", text)
+    return " ".join(re.sub(r"[*\\]", "", text).replace("\0", "*").split())
+
+
+def _blocks(text: str) -> list[str]:
+    """Each paragraph, list item and table row of `text`, plain. Joined by spaces they are `_plain(text)`."""
+    blocks: list[list[str]] = [[]]
+    for line in text.splitlines():
+        if _BLOCK.match(line):
+            blocks.append([])
+        blocks[-1].append(line)
+    return [plain for block in blocks if (plain := _plain("\n".join(block)))]
 
 
 def _currency(mark: str) -> str:
@@ -82,6 +96,7 @@ def _currency(mark: str) -> str:
 
 
 def _numbers(text: str) -> list[_Number]:
+    """The numbers of one block."""
     found: list[_Number] = []
     for match in _NUMBER.finditer(text):
         start, before, signed = match.start(), text[max(match.start() - 2, 0) : match.start()], match["sign"]
@@ -140,11 +155,15 @@ def _lines(text: str, start: int, end: int) -> str:
 def _stated_numbers(text: str, words: str) -> tuple[list[_Number], str]:
     """The numbers `words` states where it stands in `text`, and the line it stands in; none if it isn't there or
     only inside a number. Markdown in either is ignored, because a model copies words without it."""
-    note = text
-    text, words = _plain(text), _plain(words)
+    note, words = text, _plain(words)
     if not words:
         return [], ""
-    numbers = _numbers(text)
+    numbers: list[_Number] = []
+    text = ""
+    for block in _blocks(note):  # a number never runs into the next one
+        text += " " if text else ""
+        numbers += [replace(n, start=n.start + len(text), end=n.end + len(text)) for n in _numbers(block)]
+        text += block
     for match in re.finditer(re.escape(words), text):
         start, end = match.span()
         if not any(n.start < cut < n.end for n in numbers for cut in (start, end)):
