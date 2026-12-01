@@ -1030,3 +1030,16 @@ def test_search_route_is_bounded_and_add_buttons_need_an_addable_node(tmp_path: 
     # One node in the graph: no relationship can be added.
     single = library([("a", "Alpha")], ("a",))
     assert "data-note-entity-add" not in reader(single) and "data-note-add" not in reader(single)
+
+
+def test_schema_tab_shows_the_event_pair_of_supersedes(tmp_path: Path) -> None:
+    settings = Settings(db_path=tmp_path / "graph.db", registry_path=tmp_path / "registry.json",
+                        data_dir=tmp_path, embedding_dim=DIM)
+    save_registry(create_minimal_registry(), settings.registry_path)
+    seed_web_db(settings.db_path)
+    client = TestClient(create_app(settings, llm=FakeWebLLM()))
+    for params in ({}, {"relation": "SUPERSEDES"}):
+        page = client.get("/ontology", params={"tab": "schema", "lang": "en", **params}).text
+        shown = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
+        assert "View → View Event → Event" in shown, params
+    assert "Event &rarr; Event" not in client.get("/ontology", params={"tab": "schema", "relation": "ABOUT"}).text

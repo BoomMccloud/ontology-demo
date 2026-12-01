@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -11,18 +13,22 @@ from stock_ontology.audit import node_type_label
 from stock_ontology.i18n import DEFAULT_LANGUAGE, translate, translate_enum, translate_facet_label
 from stock_ontology.models import Node
 from stock_ontology.registry import OntologyRegistry
-from stock_ontology.search import resolve_safe_note_path
+from stock_ontology.search import node_source_file, resolve_safe_note_path
 from stock_ontology.services import GraphStore
 
 GENERAL_FOLDERS = {"_general", "(root)"}
 
 
 def editor_node(node: Node, lang: str) -> dict[str, str]:
-    """A node as `static/editor.js` shows it: id, "name (type)" label, and registry endpoint type."""
+    """A node as `static/editor.js` shows it: id, "name (type)" label, and registry endpoint type.
+    An event's label adds its date and source note, so two reports of one event can be told apart."""
     entity_type = node.facets.get("entity_type") if node.node_type == "entity" else None
     kind = (translate_enum("entity_type", entity_type, lang=lang) if entity_type
             else translate_enum("node_type", node.node_type, lang=lang))
-    return {"id": node.id, "label": f"{node.name} ({kind})", "type": node_type_label(node.node_type, entity_type)}
+    details = [kind]
+    if node.node_type == "event":
+        details += filter(None, (str(node.facets.get("event_date") or ""), node_source_file(node)))
+    return {"id": node.id, "label": f"{node.name} ({', '.join(details)})", "type": node_type_label(node.node_type, entity_type)}
 
 
 def relationship_editor_model(registry: OntologyRegistry, nodes: list[Node], lang: str) -> dict[str, Any]:
@@ -44,6 +50,7 @@ def relationship_editor_model(registry: OntologyRegistry, nodes: list[Node], lan
             {
                 "name": relation.name, "label": translate_enum("relation", relation.name, lang=lang),
                 "from": relation.from_types, "to": relation.to_types, "symmetric": relation.symmetric,
+                "same": relation.correction_types,
                 "fields": [
                     {"name": field.name, "label": translate_facet_label(field.name, lang=lang),
                      "kind": field.kind, "required": field.required,
@@ -122,6 +129,28 @@ def resolve_result_href(db: GraphStore, node: Node) -> str:
         if nb["node_type"] == "theme":
             return f"/theme/{nb['id']}#node-{node.id}"
     return "/"
+
+
+@dataclass(frozen=True)
+class EventMark:
+    """Another event that replaces this one (`replaced_by`) or that this one `replaces`. `href` is its row,
+    or None when no page has one."""
+
+    kind: str
+    name: str
+    href: str | None
+
+
+def event_marks(db: GraphStore, node_ids: Iterable[str]) -> dict[str, tuple[EventMark, ...]]:
+    """The marks of each event in `node_ids` that replaces another or is replaced, by event ID."""
+    pairs = db.event_replacements(node_ids)
+    nodes = db.get_nodes([node_id for pair in pairs for node_id in pair])
+    links = {node.id: (node.name, href if (href := resolve_result_href(db, node)) != "/" else None) for node in nodes}
+    marks: dict[str, tuple[EventMark, ...]] = {}
+    for newer, older in pairs:
+        marks[older] = (*marks.get(older, ()), EventMark("replaced_by", *links[newer]))
+        marks[newer] = (*marks.get(newer, ()), EventMark("replaces", *links[older]))
+    return marks
 
 
 def strip_markdown_markers(line: str) -> str:

@@ -92,11 +92,30 @@ class RelationSpec(BaseModel):
     description: str = ""
     from_types: list[str] = Field(default_factory=list)
     to_types: list[str] = Field(default_factory=list)
+    # Types only a correction may join, both ends the same type. Extraction and promotion read `from_types`
+    # and `to_types` alone.
+    correction_types: list[str] = Field(default_factory=list)
     aliases: list[str] = Field(default_factory=list)
     inverse_aliases: list[str] = Field(default_factory=list)
     alias_facets: dict[str, dict[str, Any]] = Field(default_factory=dict)
     symmetric: bool = False
     traversal_group: str = "other"
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_correction_types(self, handler: Any) -> dict[str, Any]:
+        # As `CompanySpec`: an empty field keeps a stored registry's revision.
+        data = handler(self)
+        if not self.correction_types:
+            data.pop("correction_types", None)
+        return data
+
+    def joins_by_correction(
+        self, from_type: str, from_entity_type: str | None, to_type: str, to_entity_type: str | None
+    ) -> bool:
+        return any(
+            matches_type_spec(from_type, from_entity_type, [key]) and matches_type_spec(to_type, to_entity_type, [key])
+            for key in self.correction_types
+        )
 
 
 class FiscalYearEntry(BaseModel):
@@ -545,7 +564,8 @@ class OntologyRegistry(BaseModel):
         to_type: str,
         to_entity_type: str | None,
     ) -> None:
-        """Raise `FacetSchemaError` when the endpoints break the relation's from and to types."""
+        """Raise `FacetSchemaError` when the endpoints break the relation's from and to types, and aren't a
+        pair it lets a correction join."""
         match = self.resolve_relation(relation)
         if match is None:
             raise FacetSchemaError(f"edge relation {relation!r} is not mapped by the registry")  # noqa: TRY003
@@ -560,7 +580,7 @@ class OntologyRegistry(BaseModel):
                 matches_type_spec(second[0], second[1], match.spec.from_types)
                 and matches_type_spec(first[0], first[1], match.spec.to_types)
             )
-        if not allowed:
+        if not allowed and not match.spec.joins_by_correction(*first, *second):
             raise FacetSchemaError(  # noqa: TRY003
                 f"edge {match.canonical} does not allow {first[1] or first[0]} -> {second[1] or second[0]}"
             )
@@ -838,7 +858,9 @@ class OntologyRegistry(BaseModel):
             from_entity_type=from_node.facets.get("entity_type"), to_id=to_node.id, to_type=to_node.node_type,
             to_entity_type=to_node.facets.get("entity_type"), facets=facets,
         )
-        if not canonical.endpoints_ok:
+        if not canonical.endpoints_ok and not match.spec.joins_by_correction(
+            canonical.from_type, canonical.from_entity_type, canonical.to_type, canonical.to_entity_type
+        ):
             raise EdgeRuleError("invalid", "The applied registry does not allow that relationship between these nodes.",
                                 "service_error.relationship_not_allowed")
         after = {
@@ -1188,6 +1210,7 @@ def create_minimal_registry() -> OntologyRegistry:
                 description="Marks a newer consensus view replacing a prior consensus view.",
                 from_types=["view"],
                 to_types=["view"],
+                correction_types=["event"],
                 traversal_group="consensus",
             ),
             RelationSpec(

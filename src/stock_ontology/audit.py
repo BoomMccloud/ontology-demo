@@ -281,7 +281,7 @@ def classify_edge_against_registry(
         eff_from[0], eff_from[1], match.spec.from_types
     ) and matches_type_spec(eff_to[0], eff_to[1], match.spec.to_types)
 
-    if forward_ok:
+    if forward_ok or match.spec.joins_by_correction(*eff_from, *eff_to):
         status: EdgeRegistryStatus = (
             "official" if match.match_kind == "exact" else match.match_kind
         )

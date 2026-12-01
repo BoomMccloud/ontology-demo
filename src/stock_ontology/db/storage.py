@@ -469,6 +469,22 @@ class OntologyDB:
             cur = self.conn.execute(f"DELETE FROM pending_edges WHERE id IN ({placeholders})", edge_ids)  # noqa: S608
         return cur.rowcount
 
+    def event_replacements(self, event_ids: Iterable[str]) -> list[tuple[str, str]]:
+        """Each (newer, older) event pair that names one of `event_ids`, once, from event to event `SUPERSEDES`."""
+        rows = self.conn.execute(
+            """
+            SELECT DISTINCT e.from_id, e.to_id
+            FROM edges e
+            JOIN nodes newer ON newer.id = e.from_id AND newer.node_type = 'event'
+            JOIN nodes older ON older.id = e.to_id AND older.node_type = 'event'
+            WHERE e.relation = 'SUPERSEDES'
+              AND (e.from_id IN (SELECT value FROM json_each(:ids)) OR e.to_id IN (SELECT value FROM json_each(:ids)))
+            ORDER BY e.from_id, e.to_id
+            """,
+            {"ids": json.dumps(sorted(event_ids))},
+        ).fetchall()
+        return [(str(r["from_id"]), str(r["to_id"])) for r in rows]
+
     def get_doc_affected_company_ids(self, doc_id: str) -> set[str]:
         """Return company entity IDs touched by nodes or edges from `doc_id`."""
         rows = self.conn.execute(

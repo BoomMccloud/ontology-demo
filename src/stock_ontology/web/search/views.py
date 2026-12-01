@@ -31,6 +31,7 @@ from stock_ontology.vocab import (
     SUPPORT_STRENGTH,
 )
 from stock_ontology.web.shared import (
+    event_marks,
     format_source_citation,
     resolve_result_href,
 )
@@ -116,6 +117,7 @@ def _format_search_hit(db: GraphStore, hit: SearchHit, data_dir: Path) -> dict[s
         "via_relation": hit.via_relation,
         "via_node_name": hit.via_node_name,
         "href": resolve_result_href(db, node),
+        "marks": event_marks(db, [node.id]).get(node.id, ()),
     }
 
 

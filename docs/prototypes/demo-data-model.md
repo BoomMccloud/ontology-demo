@@ -72,6 +72,7 @@ Every edge stores a required `basis`: **`extracted`** (read from a source note) 
 | **RELATES_TO** | `event`, `view` | `theme` | `basis` | Connects to a theme | 129 |
 | **AUTHORED_BY** | `event`, `view` | `entity:person`, `entity:institution` | `basis` | Who authored or reported it | 56 |
 | **SUPERSEDES** | `view` | `view` | `basis` | Newer consensus replaces older one | 88 |
+| **SUPERSEDES** | `event` | `event` | `basis` | Newer event replaces older one. Only a PM adds it (O2). A pair is view to view or event to event, never mixed | 0 |
 | **EXPOSED_TO** | `entity` | `theme` | `basis`, `sentiment` | Entity exposure to a theme | 87 |
 | **BUY** | `entity:company` | `entity:company` | `basis` | Buyer-to-seller supply link | 55 |
 | **COMPETE** | `entity:company` | `entity:company` | `basis` (symmetric) | Competitive rivalry | 20 |
@@ -105,7 +106,7 @@ An Observation is one note putting one value on one metric, for one company and 
 | # | Action | Target | Fixed choices / constraints | Stored in | Status |
 | --- | --- | --- | --- | --- | --- |
 | **O1** | **Process note** | Source document | Ingestion extracts valid `nodes` + `extracted` `edges`, and Observations, refreshes `view:consensus` (via `upsert_consensus_view`), and will suggest eligible C4 / C6 links. Notes are append-only: an append is a new note. Ingestion stores the note's publish date when the note states the exact day it was published, and leaves it empty otherwise. It's set once, at ingestion. | `nodes`, `edges`, `observations`, `ingestion_log`, `note_entities` | Ingestion built; suggestions not built |
-| **O2** | **Relationship correction** | Extracted edge (`basis = extracted`) | **Add**, **Change**, or **Delete**. Endpoints and relation must match `ontology_registry.json` (e.g., adding `SUPPORTS`/`CONTRADICTS` onto `view:rumor`, or setting `EXPOSED_TO.sentiment`). Cannot edit `synthesized` edges. | `edges` (correction job) | Built |
+| **O2** | **Relationship correction** | Extracted edge (`basis = extracted`) | **Add**, **Change**, or **Delete**. Endpoints and relation must match `ontology_registry.json` (e.g., adding `SUPPORTS`/`CONTRADICTS` onto `view:rumor`, or setting `EXPOSED_TO.sentiment`). A PM can add and remove an event `SUPERSEDES` mark, in the newer event's note. An event can't replace itself, and replacements can't form a loop. Cannot edit `synthesized` edges. | `edges` (correction job) | Built |
 | **O3** | **Person accuracy correction** | `entity:person` | `accuracy` ∈ `{high, medium, low}` (plus `role`, `organization` edits). Never set on a source document or institution. | `nodes.facets_json` | Built |
 | **O4** | **Theme discovery & stage** | `theme` / uncovered `entity:company` | Edit `theme.stage` ∈ `{emerging, accelerating, consensus, fading}`. For an `entity:company` linked to a `theme` (via `EXPOSED_TO`, or `ABOUT` + `RELATES_TO`) with **no** `claim_theses` row: **`Add thesis`** (opens C1/C2 form prefilled) or **`Leave uncovered`** (writes nothing). | `nodes.facets_json` / `claim_theses` | Theme stage & candidate listing built |
 
@@ -113,8 +114,8 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 
 ### Structural ontology limits
 
-1. **Nothing mutates a rumored event into an occurred one.** A confirming note creates a new node.
-2. **Duplicate real-world events across notes stay separate nodes.** Two notes covering the same event create two nodes; UI deduplication across source notes is not in the schema.
+1. **Nothing mutates a rumored event into an occurred one.** A confirming note creates a new node. An event marked as replaced keeps its status, date and text.
+2. **Duplicate real-world events across notes stay separate nodes.** Two notes covering the same event create two nodes; UI deduplication across source notes is not in the schema. Marking one event as replaced by another isn't merging.
 3. **Nothing can `SUPPORTS` or `CONTRADICTS` an `event`.** Those edges target only `view` and `theme`. That is why rumors are stored as `view:rumor`, allowing `event` and `view` nodes to corroborate or challenge them directly.
 4. **Claim rows cannot receive ontology edges.** `claim_theses` and `claim_catalysts` are external tables; `claim_evidence` bridges `nodes.id` to them.
 5. **Consensus `pillars` cannot hold edges.** Pillars are structured text strings inside a `view:consensus` node.
@@ -397,7 +398,7 @@ The date beside a source note is its record's date, not a stored publish date.
 | Suggestions for C4 and C6 | Not built | A similarity check. Until then people match events and link evidence by hand |
 | Reprocessing a note with a matched event | Fails on the foreign key, or aborts the run | The protections in the epic's Phase 2 section |
 
-No other field or table is added except a note's publish date, Observations, the metric list, a company's reporting currency and a catalyst's measurable test. No node type or relation is added.
+No other field or table is added except a note's publish date, Observations, the metric list, a company's reporting currency and a catalyst's measurable test. No node type is added. The only addition to the ontology's relations is the event `SUPERSEDES` mark.
 
 ### Decisions (29 Nov 2026)
 

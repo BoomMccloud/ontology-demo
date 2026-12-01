@@ -889,3 +889,16 @@ def test_cli_audit_sync_queues_relations_held_only_in_pending_edges(tmp_path: Pa
     queued = {item["name"]: item for item in queue["suggestions"]["relations"]}
     assert queued["FROBNICATES"]["status"] == "pending" and queued["FROBNICATES"]["edge_count"] == 1
     assert queued["PRODUCES"]["edge_count"] == 3
+
+
+def test_audit_accepts_an_event_replacement_and_still_reports_a_mixed_pair() -> None:
+    registry = create_minimal_registry()
+    with OntologyDB(":memory:", embedding_dim=DIM, registry=registry) as db:
+        for node_id, kind in (("e1", "event"), ("e2", "event"), ("v1", "view")):
+            facets = {"event_type": "news"} if kind == "event" else {"view_type": "analyst_report"}
+            db.upsert_node(Node(id=node_id, node_type=kind, name=node_id, summary="", facets=facets))
+        for edge_id, start, end in (("ok", "e1", "e2"), ("mixed", "e1", "v1"), ("mixed-back", "v1", "e2")):
+            seed_edge(db, Edge(id=edge_id, from_id=start, to_id=end, relation="SUPERSEDES", facets={"basis": "extracted"}))
+        report = run_ontology_audit(db, registry)
+    assert report.summary.direction_issue_edges == 2
+    assert {issue.observed_signature for issue in report.direction_issues} == {"event -> view", "view -> event"}

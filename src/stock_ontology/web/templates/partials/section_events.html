@@ -1,3 +1,9 @@
+{# Pass `t`: a macro imported from here sees no page context. #}
+{% macro event_marks(marks, t) %}
+  {% for mark in marks %}
+    <div class="entry-meta">{{ t('event.' ~ mark.kind) }} {% if mark.href %}<a href="{{ mark.href }}">{{ mark.name }}</a>{% else %}{{ mark.name }}{% endif %}</div>
+  {% endfor %}
+{% endmacro %}
 {% if events %}
 <section id="sec-events" class="section-block" aria-label="{{ t('section.events_aria') }}">
   <h2>{{ t('section.events_heading') }} ({{ events | length }})</h2>
@@ -32,6 +38,7 @@
           <td>
             <strong>{{ ev.name }}</strong>
             <div class="source-cite">{{ t_enum('relation', ev.relation) }}</div>
+            {{ event_marks(ev.marks, t) }}
           </td>
           <td>
             <div>{{ ev.summary }}</div>
