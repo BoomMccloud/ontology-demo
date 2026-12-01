@@ -63,8 +63,8 @@ class _Number:
 
 
 def _plain(text: str) -> str:
-    """`text` without markdown emphasis and escapes."""
-    return re.sub(r"[*\\]", "", text)
+    """`text` on one line, without markdown emphasis and escapes."""
+    return " ".join(re.sub(r"[*\\]", "", text).split())
 
 
 def _currency(mark: str) -> str:
@@ -125,10 +125,14 @@ def _join(first: _Number, second: _Number, text: str, *, marked: bool, closed: b
 
 
 def _stated_numbers(text: str, words: str) -> list[_Number]:
-    """The numbers `words` states where it stands in `text`; none if it isn't there or only inside a number."""
-    numbers = _numbers(_plain(text))
+    """The numbers `words` states where it stands in `text`; none if it isn't there or only inside a number. Markdown
+    in either is ignored, because a model copies words without it."""
+    text, words = _plain(text), _plain(words)
+    if not words:
+        return []
+    numbers = _numbers(text)
     for match in re.finditer(re.escape(words), text):
-        start, end = (len(_plain(text[:cut])) for cut in match.span())
+        start, end = match.span()
         if not any(n.start < cut < n.end for n in numbers for cut in (start, end)):
             return [n for n in numbers if start <= n.start and n.end <= end and n.amount is not None]
     return []
@@ -184,7 +188,7 @@ def read_observation(
     if item.kind is None or period is None or not words or item.low is None or item.high is None:
         return None
     percent = metric.unit == "percent"
-    numbers = [n for n in _stated_numbers(" ".join(text.split()), words) if n.percent == percent]
+    numbers = [n for n in _stated_numbers(text, words) if n.percent == percent]
     # Both ends must be stated, in one currency that the model's doesn't contradict. A percent has none.
     low, high = (
         {"%" if percent else _stated_currency(n, words, company) for n in numbers
