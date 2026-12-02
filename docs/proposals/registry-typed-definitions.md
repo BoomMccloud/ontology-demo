@@ -51,6 +51,7 @@ Dated relationships would add a fourth, different copy of "period", and the fron
 - Order: `Period` first, so dated relationships can follow, then the other shared types (`Day`, `Money`, `Currency`). Start after the parallel ontology cleanup merges (requester, 2026-12-02: "okay with order").
 - The gate is GitHub Actions plus deploy (requester, 2026-12-02: "Deploy checks CI"). Actions runs the checks on every push and pull request. `./deploy.sh` refuses a commit whose Actions run didn't pass or hasn't finished. Merging locally into `main` stays as it is, so a failing commit can reach `main` but not production.
 - Actions runs a static type checker as well as the tests (requester, 2026-12-02: "Add type checker"). The code has never been type-checked, so its first run will likely report problems unrelated to this.
+- A period's two ends may be at different levels, such as `2019` to `2024-03` (requester, 2026-12-02: "also allow mixed levels").
 - Keep it simple.
 
 ### Non-goals
@@ -59,7 +60,7 @@ Dated relationships would add a fourth, different copy of "period", and the fron
 
 ### Open choices
 
-1. **Periods at different levels.** With dates at the note's level, a period can be "2019 to March 2024". Example: a person worked somewhere from `2019` to `2024-03`. Is that one valid period, or must both ends be at the same level?
+None stated.
 
 ## Frame
 
