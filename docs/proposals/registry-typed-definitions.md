@@ -1,0 +1,82 @@
+---
+proposal_id: "registry-typed-definitions"
+state: PROPOSAL
+witness: builder
+candidate: "unassigned"
+---
+
+# Proposal: One Typed Definition per Concept, Flowing from the Registry
+
+Status: draft, written on 2026-12-02 at the requester's request. Not approved. It came up while reopening dated relationships (draft on branch `proposal/dated-relationships`), which would add a fourth copy of "period". That work waits to reuse the `Period` defined here.
+
+## Why this came up
+
+The requester has used protocol buffers so that a concept like a period is written once and reused everywhere. Here, `ontology_registry.json` is meant to be the source of truth, but a shared concept is restated in several places, often with different rules. The registry itself is loaded as a Pydantic model (`OntologyRegistry`, `src/stock_ontology/registry.py:410`), but its `facet_vocabularies` and `facet_schema` are untyped dicts (`registry.py:423`, `:427`). Every DB `CHECK` in `db/schema.py` is written by hand, and so are the LLM schemas in `models.py`, which take their types from a copy in `vocab.py` rather than from the registry.
+
+Examples, all paths under `src/stock_ontology/`:
+
+| Concept | Where it is defined or checked | How the rules differ |
+| --- | --- | --- |
+| Period (`period_start`, `period_end`) | Event facet: registry `facet_schema.node.event`, `vocab.py:472`, `models.py:259`. Observation: `models.py:118`, `observations.py:191`, `db/schema.py:91-98`. Prediction test: `services/processing.py:192-196`, `db/schema.py:313-316` | An event's ends are any two dates, each optional, and the pair isn't checked. An observation's are whole months, both required, start before end. A test's are whole months, all or none |
+| A day (`event_date`, `as_of`) | `dates.py:19`, facet kind `date` at `vocab.py:649`, `processing.py:161-170`, LLM fields at `models.py:254`, `:316`, `:419` | Four rules. The facet kind also takes a full timestamp. The claim form wants exactly `YYYY-MM-DD`. The LLM fields take any text |
+| Currency | Money facet `vocab.py:585`, registry `reporting_currency` `registry.py:156`, `observations.py:27`, `processing.py:194`, `db/schema.py:318` | Any three capitals, a closed list, or any text, depending on the place |
+| What `$` means | `vocab.py:578`, `observations.py:32`, `repair.py:127` | No `$`, "no currency stated", and US dollars |
+| Fixed choices (sentiment, node type, observation kind, grades, operators) | Registry, then `vocab.py:25-35` and `:96`, `models.py:40-43`, `db/schema.py:30`, `:90`, `:199`, `:315`, `processing.py:128-136`, prompt prose at `llm/prompts.py:63`, `:152`, `thesis.html:131`, `:241`, and a label per member in each `locales/*.json` | Only registry against `vocab.py` is checked when loading. A thesis's sentiment has 2 members where the facet has 4 |
+
+The data is all made up, so this shows the copies exist, not how often they cause a wrong record.
+
+## Proposal
+
+Drafted under `proposal-intake`. The human owns and approves this section.
+
+### Intent
+
+Enforce types and definitions: each shared concept, such as a period, is one Pydantic model that applies to the registry, and everything else flows from the registry.
+
+### Tentative primary claim
+
+A shared concept such as a period is defined once, and every place that stores, checks, extracts or shows it follows that one definition.
+
+### Why now
+
+Dated relationships would add a fourth, different copy of "period", and the front end and an MCP server are next. Both would read these definitions too.
+
+### Known constraints
+
+- The registry is the source of truth. Everything else flows from it.
+- A definition is a Pydantic model.
+- Keep it simple.
+
+### Non-goals
+
+None stated.
+
+### Open choices
+
+1. **How much flows from the registry?**
+   - **Simplest:** one module of shared types (`Period`, `Day`, `Money`, `Currency`). The registry names them as facet kinds, such as `"kind": "period"`. Checks, LLM schemas and claim forms import them. DB `CHECK`s and locale labels stay hand-written, and a test fails when they drift.
+     - Tradeoff: small, and each concept gets one set of rules. But a new member still means editing the SQL and the locales by hand.
+   - **Fuller:** also generate the DB `CHECK`s, prompt lists and locale keys from the registry.
+     - Tradeoff: nothing to keep in step by hand. But it is a much larger change, and SQLite can't change a `CHECK` without rebuilding the table. That is easy only while the mock database is restarted from scratch.
+2. **What is one period?** Example: "Apple's fiscal Q1 2027" is 1 Oct 2026 to 31 Dec 2026. Should every period be whole months with both ends, as observations and tests are today? Or may an event's or a link's period start or end on a given day?
+3. **Order.** The parallel ontology cleanup session is changing the registry, `vocab.py` and prompts right now. Dated relationships are waiting for `Period`. Should this start with `Period` alone, so dated relationships can follow, and take the other concepts afterwards? And should it wait until the cleanup merges?
+
+## Frame
+
+Not started.
+
+## Proof
+
+Not started.
+
+## Build
+
+Not started.
+
+## Audit
+
+Not started.
+
+## Revisions
+
+None.
