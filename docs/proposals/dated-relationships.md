@@ -1,6 +1,6 @@
 ---
 proposal_id: "dated-relationships"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "a3bd190 @ worktree/observation-wrong-metric-a1bd45"
 ---
@@ -272,8 +272,96 @@ Candidate: `a3bd190 @ worktree/observation-wrong-metric-a1bd45`. The code is the
 
 ## Audit
 
-Cleared by the Frame rerun after Audit R1. The outgoing REVISE verdict is at commit `a844581` and goes into Revisions when the re-audit returns.
+Candidate: `a3bd190 @ worktree/observation-wrong-metric-a1bd45` (branch `claude/dated-relationships-9ad8d6`). I audited the working tree at HEAD `f7bdd19`, which was clean. `git diff --stat e6d8e4d f7bdd19 -- . ':!docs/proposals/dated-relationships.md'` is empty, so the code and tests are byte-identical to the tree Audit R1 judged. HEAD adds only the ledger's Build section.
+
+Independence: fresh-context — before this audit, this context had seen only the orchestrator's brief: the ledger path, the candidate identity, the repository, and a pointer to the R1 Audit at `a844581`. It took no part in Frame, Proof or Build.
+
+Re-audit of R1: the ledger's `## Revisions` reads "None". The outgoing R1 verdict is recorded only at `a844581`, and the orchestrator still has to append it. R1 asked for two things:
+- (a) List the `check_note_edge` test change under Frame `Invariants changed`. Answered: `b3c975f` lists `tests/test_relationships.py::test_check_note_edge_is_the_one_edge_rule_for_corrections`, changing its `existing` argument from triples to edge rows with `facets`, with the conflict expectation unchanged.
+- (b) Add `tests/test_vocab.py` to Allowed scope, or move the test. Answered: Frame Include now names both `tests/test_relationships.py` and `tests/test_vocab.py`.
+
+`git diff 704e60c a3bd190 -- tests/` shows that no other test Proof didn't author changed. The only removed lines are:
+- the listed `check_note_edge` line;
+- the Proof-owned `add-other-role` seed fix from `33ebbc9`.
+
+Primary-claim verdict: PROVED — evidence:
+- The witness is `tests/test_relation_facets.py::test_one_note_keeps_relationships_apart_by_period_and_scope_and_both_ends_show_them`, in its permanent owner.
+- The protected blob `5c89743d7bf3e261cc862943524ed80fb31508cb` matches Proof's recorded revision at both `a3bd190` and HEAD. Against `704e60c`, the only additions are supporting tests appended after line 397.
+- RED, which I reproduced: I ran the current protected test files over a `git archive 704e60c` tree in the scratchpad, with `PYTHONPATH` set to that tree's `src`, using the witness `-k` command. The result was 22 failed, and this witness was among them.
+- GREEN on the candidate: `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"` → 22 passed, 41 deselected.
+
+limit:
+- The page check reads table-row text.
+- The entity-overview and neighborhood display merges are covered only by Build's supporting test `tests/test_relationships.py::test_entity_page_and_neighborhood_keep_relationships_apart_by_period_and_scope`.
+- No live LLM is run.
+
+Guardrail verdicts:
+- O2 correction (a PM can set or clear a period; an edge that differs only in period or role is accepted; an identical edge is refused): PROVED — evidence:
+  - The witness is `tests/test_web_ontology.py::test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently_dated_edge[set-period|clear-period|add-other-period|add-other-role|add-identical]`.
+  - The blob is `cab6cc2857fcc8d18db64d2e9e3bb049120ac868`, as Proof recorded.
+  - All 5 cases were RED in my replay on `704e60c` and are GREEN on the candidate.
+
+  limit: `editor.js` is checked only as static script text, not in a browser.
+- Undated and unscoped edges, edges from two notes, and other relations keep today's identity; repair doesn't re-merge kept-apart edges: PROVED — evidence:
+  - The protected witnesses `test_repair_does_not_merge_one_notes_edges_that_differ_in_period_or_scope` and `test_same_scope_edges_that_differ_only_in_period_are_two_edges` were both RED in my replay and are GREEN now.
+  - The primary witness keeps one `EXPOSED_TO` edge.
+  - Build's `test_edge_identity_*` tests cover `EXPOSED_TO`, the no-facet case and edges from two notes. They were RED in replay and are GREEN now.
+
+  limit: repair is witnessed for one note only. Across notes, the display split is covered only by Build's supporting test.
+- The prompts ask for a closed period at the note's level and forbid denied relationships: PROVED, at the level of the prompt text — evidence:
+  - `_RELATIONSHIP_RULES` is in both entity prompts.
+  - Build's `test_entity_prompts_ask_for_a_closed_period_at_the_notes_level_and_no_denied_relationship` was RED in replay and is GREEN now.
+
+  limit:
+  - This is a text assertion, not an independent witness.
+  - Model compliance can't be tested offline.
+  - The Proposal accepts that no code detects a denied relationship the LLM emits anyway.
+- An invalid period (reversed, or on a relation that doesn't declare one) is not stored and the note still ingests: PROVED — evidence: the protected `test_period_is_not_stored_when_reversed_or_on_a_relation_without_one_and_the_note_still_ingests` was RED in replay and is GREEN now. limit: regeneration attempts are not counted.
+
+Scope and duty verdict: scope HELD; duties HELD — evidence:
+- Every changed path since `2275b30` is in the amended Frame's Include: `ontology_registry.json`, `registry.py`, `db/storage.py`, `repair.py`, `services/corrections.py`, `pipeline.py`, `llm/prompts.py`, `web/shared.py`, `views.py`, `ontology_registry.html`, `editor.js`, the six locales, and the four test files.
+- The `storage.py` hunks are limited to `upsert_edge` and the two display merges.
+- Both test changes R1 flagged are now listed.
+- The listed invariants were all made:
+  - `demo-data-model.md`, in `eeaa9ea`;
+  - the `upsert_edge` and `_delete_duplicate_edges` docstrings;
+  - the `check_note_edge` test argument.
+- Constraint capture is met. `README.md` adds one Ingestion Constraints entry for `edge_identity`, with **Why:** and **Guarded by:** lines. All four tests it names exist and pass.
+- Build delivers the single registry-derived identity Frame chose over its rejected cheaper alternative, and nothing more.
+
+limit: I relied on R1's line-level review of production hunks, plus a hunk-location check, because the code is byte-identical to the tree R1 reviewed.
+
+Test homes:
+- `tests/test_relation_facets.py` — the owner Frame named for relation facets and edge identity. It has protected witnesses, with supporting tests appended.
+- `tests/test_web_ontology.py` — the owner Frame named for O2. It has the protected witness with Proof's seed fix, plus an appended static `editor.js` test.
+- `tests/test_relationships.py` — the owner Frame now names for the display merges and `check_note_edge`. It has one appended display-merge test and the listed `existing`-argument change.
+- `tests/test_vocab.py` — now in Frame Include, next to the shared `Period` tests. It has one appended `format_facet_value` period test.
+
+Full gates: PASS
+- `uv sync --locked`: OK.
+- `uv run pytest -q -p no:cacheprovider`: 1812 passed.
+- `uv run pyright`: 0 errors, 0 warnings.
+- The witness command: 22 passed, 41 deselected.
+- The RED replay on a `704e60c` archive with the current protected files: 22 failed. That is all 9 protected witness cases, plus 13 Build supporting cases matched by `-k`.
+
+limit:
+- These gates ran locally on macOS, not in CI.
+- No browser run of `editor.js`.
+- No live LLM.
+
+Residual risks:
+- In one note, an undated edge and a dated edge with the same scope are two edges. An LLM that sometimes omits the period could produce near-duplicates that no PM-facing signal flags.
+- Across notes, the display shows separate rows for differing role, area or period. Only Build's supporting test covers this, not a protected witness.
+- In `editor.js`, a period typed without "/" yields `{start, end: undefined}`. It relies on the server's `Period` check, which no test covers.
+- `period` is dropped only for matched relations, in `pipeline.py`. A pending edge could carry a period into promotion. This is outside the claim.
+- `## Revisions` still reads "None". The orchestrator must append the R1 REVISE verdict from `a844581`.
+
+Recommendation: ACCEPT
+Packet: no candidate change is needed. The orchestrator should append the R1 verdict (`a844581`) to `## Revisions` and record this Audit. Merging `claude/dated-relationships-9ad8d6` into `main`, deploying, and restarting the mock database stay human-owned. This audit authorizes none of them.
 
 ## Revisions
 
-None.
+### R1 — 2026-12-02 — scope: two Build test changes not listed in Frame
+- Verdict: REVISE — `tests/test_relationships.py::test_check_note_edge_is_the_one_edge_rule_for_corrections` changed its `existing` argument without an `Invariants changed` entry, and `tests/test_vocab.py` gained a test outside Frame's Include. Every claim was PROVED; full verdict at `a844581`.
+- Changed: `docs/proposals/dated-relationships.md` — Frame amended in `b3c975f` to list the `check_note_edge` test change and add both test files to Include; Proof re-recorded in `a3bd190` and Build in `f7bdd19`, with no code change.
+- Re-audit: ACCEPT — fresh-context audit, scope and duties HELD, 1812 passed, pyright clean; candidate `a3bd190 @ worktree/observation-wrong-metric-a1bd45`
