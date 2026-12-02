@@ -1,8 +1,8 @@
 ---
 proposal_id: "dated-relationships"
-state: FRAMED
+state: PROVED
 witness: independent
-candidate: "a844581 @ worktree/observation-wrong-metric-a1bd45"
+candidate: "b3c975f @ worktree/observation-wrong-metric-a1bd45"
 ---
 
 # Proposal: Dated Relationships
@@ -144,7 +144,76 @@ Candidate: `a844581 @ worktree/observation-wrong-metric-a1bd45 (branch claude/da
 
 ## Proof
 
-Cleared by the Frame rerun after Audit R1. Awaiting the Proof owner's re-confirmation.
+Candidate: `b3c975f @ worktree/observation-wrong-metric-a1bd45`, on branch `claude/dated-relationships-9ad8d6`. It contains the amended Frame. RED was observed earlier on `704e60c`, whose production code is the same as `1a51569`/`eeaa9ea`.
+
+**Re-confirmation against the amended Frame**
+- The Frame amendment changes only the ledger. It lists the `check_note_edge` test change in `tests/test_relationships.py` and adds `tests/test_relationships.py` and `tests/test_vocab.py` to Include. Claims, route and witnesses are unchanged, so these protected witnesses still answer them.
+- Since `e2910da`, nothing in `src/` or `ontology_registry.json` has changed (`git diff --stat e2910da HEAD -- src ontology_registry.json` is empty). Only the ledger and the approved one-line witness correction changed.
+- The protected blobs are unchanged. The working tree is clean and matches HEAD:
+  - `tests/test_relation_facets.py` = `5c89743d7bf3e261cc862943524ed80fb31508cb`.
+  - `tests/test_web_ontology.py` = `cab6cc2857fcc8d18db64d2e9e3bb049120ac868`.
+- Comparing the two protected files with `704e60c` (`git diff 704e60c HEAD`), there are three hunks and the only removed line is the approved seed line:
+  - Build's appended supporting tests at `test_relation_facets.py` @@397.
+  - The approved `add-other-role` seed correction at `test_web_ontology.py` @@1065. It was committed in `33ebbc9`; the only change is that `"add-other-role"` was added to the dated-start set.
+  - Build's appended editor test at `test_web_ontology.py` @@1101.
+
+  Every Proof-authored witness line is otherwise byte-identical to what Proof wrote.
+
+**Protected witness**
+- **Primary claim:** one note keeps relationships apart by period and scope, and either end shows them.
+  - Test: `tests/test_relation_facets.py` / `test_one_note_keeps_relationships_apart_by_period_and_scope_and_both_ends_show_them`
+  - Defect and boundary: `upsert_edge` merged one note's edges that share `(from, to, relation, doc)` and kept the first value of each facet, and no relation declared `period`. The test runs from extraction through the pipeline into `ontology.db`, then the `/ontology` registry record page.
+  - Assertion: from one note, in one call, the store holds:
+    - two `WORKS_AT` edges: CFO with period 2019–2024 and CEO with period 2024–2026-11.
+    - two `COMPETE` edges, "Etching" and "lithography"; "  etching " merges into "Etching".
+    - one `EXPOSED_TO` edge.
+
+    The person's page and the company's page each show separate rows "CFO … 2019 – 2024" and "CEO … 2024 – 2026-11". This proves the primary claim. Limit: the check reads table-row text. It does not test the entity and neighborhood display merges, or edges that come from two notes.
+- **Period only:**
+  - Test: `tests/test_relation_facets.py` / `test_same_scope_edges_that_differ_only_in_period_are_two_edges`
+  - Defect and boundary: the same `upsert_edge` merge, from pipeline to `ontology.db`.
+  - Assertion: two "Director" `WORKS_AT` edges, starting 2015 and 2021-03, are stored as two edges. Limit: it checks storage only.
+- **Invalid period:**
+  - Test: `tests/test_relation_facets.py` / `test_period_is_not_stored_when_reversed_or_on_a_relation_without_one_and_the_note_still_ingests`
+  - Defect and boundary: an edge facet the registry didn't declare passed through unchanged, from pipeline to `ontology.db`.
+  - Assertion: the note ingests, and no period is stored for either the reversed `WORKS_AT` period or the period on `EXPOSED_TO`. Limit: regeneration attempts are not counted.
+- **Guardrail, repair:**
+  - Test: `tests/test_relation_facets.py` / `test_repair_does_not_merge_one_notes_edges_that_differ_in_period_or_scope`
+  - Defect and boundary: `_delete_duplicate_edges` grouped edges by `(from, to, relation, doc)`, reached through `repair_ontology`.
+  - Assertion: repair keeps `e1`–`e5` and deletes exactly one edge, "ETCHING ". Limit: one note only.
+- **Guardrail, O2 correction:**
+  - Test: `tests/test_web_ontology.py` / `test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently_dated_edge[set-period|clear-period|add-other-period|add-other-role|add-identical]`
+  - Defect and boundary: `check_note_edge` refused `period`, and its existing-edge check used only `(from, to, relation)`. The path is HTTP preview, then confirm, then the worker, then `ontology.db`.
+  - Assertion: a PM can set and clear a period. Adding an edge that differs from the dated CFO edge only in period, or only in role, is accepted and both are stored. Adding an identical edge returns 409. Limit: the browser-side `editor.js` is not tested here.
+- Protected paths: `tests/test_relation_facets.py`, `tests/test_web_ontology.py`.
+- Protected revision: the witness tests as of `b3c975f`, with blobs `5c89743d7bf3e261cc862943524ed80fb31508cb` (`test_relation_facets.py`) and `cab6cc2857fcc8d18db64d2e9e3bb049120ac868` (`test_web_ontology.py`). The witness portion equals `704e60c` plus the approved seed correction in `33ebbc9`.
+
+**Red evidence (still holds; not re-run, because the witnesses are unchanged)**
+- Original run on `704e60c`:
+  - Command: `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"`
+  - Result: 9 failed, each on missing behaviour:
+    - only the CFO `WORKS_AT` edge was stored;
+    - `['2015'] != ['2015','2021-03']`;
+    - a reversed period was stored;
+    - repair kept `['e1','e4']`;
+    - O2 returned 422 "Choose editable relationship fields".
+- Corrected `[add-other-role]` case, run against a `git archive` of `704e60c`:
+  - Plain code: it fails with 422.
+  - With only `period` declared on `WORKS_AT`: it fails at `409 == 200` "This note already records that relationship", while `set-period`, `clear-period` and `add-identical` pass.
+  - So this case passes only once the registry-derived edge identity exists.
+- Current tree `b3c975f`:
+  - Witness command (above): 22 passed, 41 deselected.
+  - Full suite `uv run pytest -q -p no:cacheprovider`: 1812 passed, 0 failed.
+
+**Supporting test plan**
+- Edge-identity helper → Build: `tests/test_relation_facets.py::test_edge_identity_is_the_relations_text_and_period_facets` and `::test_edge_identity_keeps_two_notes_apart`. Catches merges by period, role, letter case, missing facets and across notes.
+- `check_note_edge` existing-edge rule → Build: `tests/test_relationships.py::test_check_note_edge_is_the_one_edge_rule_for_corrections`, now listed in the Frame's Invariants changed. Catches an `existing` check that ignores facets.
+- Registry `period` only on `BUY`, `COMPETE`, `OWNS` and `WORKS_AT` → Build: `tests/test_relation_facets.py::test_period_is_a_relation_facet_only_on_buy_compete_owns_and_works_at`, plus the `tests/test_vocab.py` change now in Include.
+- Prompts ask for a closed period at the note's level and never a denied relationship → Build: `tests/test_relation_facets.py::test_entity_prompts_ask_for_a_closed_period_at_the_notes_level_and_no_denied_relationship`.
+- O2 editor parses and clears a period → Build: `tests/test_web_ontology.py::test_relationship_editor_reads_a_period_as_start_slash_end_and_clears_it_when_empty`.
+- Not witnessed by Proof:
+  - The entity and neighborhood display merges (`related_map`, `edges_by_key`); Audit should confirm Build's coverage.
+  - The "start – end" rendering in `format_facet_value`, which is witnessed only through the primary test's page text.
 
 ## Build
 
