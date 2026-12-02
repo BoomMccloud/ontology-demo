@@ -209,7 +209,7 @@ Candidate: `e2910da @ worktree/observation-wrong-metric-a1bd45` (branch `claude/
 
 ## Build
 
-Cleared by the Proof rerun on 2026-12-02 (witness correction). Code is unchanged at ; Build is refreshed below.
+Cleared by the Proof rerun on 2026-12-02 (witness correction). Code is unchanged at `b7f03b5`. Build is refreshed after this Proof.
 
 ## Audit
 
