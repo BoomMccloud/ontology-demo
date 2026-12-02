@@ -1,8 +1,8 @@
 ---
 proposal_id: "dated-relationships"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "b3c975f @ worktree/observation-wrong-metric-a1bd45"
+candidate: "a3bd190 @ worktree/observation-wrong-metric-a1bd45"
 ---
 
 # Proposal: Dated Relationships
@@ -217,7 +217,58 @@ Candidate: `b3c975f @ worktree/observation-wrong-metric-a1bd45`, on branch `clau
 
 ## Build
 
-Cleared by the Frame rerun after Audit R1.
+Candidate: `a3bd190 @ worktree/observation-wrong-metric-a1bd45`. The code is the same as `b7f03b5`. Every commit since then changes only the ledger, except 33ebbc9, which is the Proof owner's one-line witness fix. I made no new commit.
+
+### Files changed
+
+- `ontology_registry.json`: adds an optional `period` facet (kind `period`) to `BUY`, `COMPETE`, `OWNS` and `WORKS_AT` only. This serves the primary claim.
+- `src/stock_ontology/registry.py`: adds `OntologyRegistry.edge_identity`, the one helper that decides whether two edges are the same. It compares:
+  - the ends, plus the source doc when the comparison is within one note;
+  - the relation;
+  - the relation's registry `text` and `period` facets, with text case-folded and spaces collapsed.
+
+  `check_note_edge(existing=…)` now takes the note's edge rows and uses this identity. This serves the primary claim and the O2 guardrail.
+- `src/stock_ontology/db/storage.py`: changes are limited to edge identity and the display merges. `upsert_edge`, the `related_map`/`dup_rel` merge and the `traverse_bfs` `edges_by_key` merge use `edge_identity`; the display merges leave out the source doc. The docstring is updated. This serves the primary claim and the display obligation.
+- `src/stock_ontology/repair.py`: `_delete_duplicate_edges` groups edges by `edge_identity`, and its docstring is updated. This serves the repair guardrail.
+- `src/stock_ontology/services/corrections.py`: passes the note's edge rows as `existing`. This serves the O2 guardrail.
+- `src/stock_ontology/pipeline.py`: drops `period` on a mapped relation that doesn't declare one. This serves the invalid-period case.
+- `src/stock_ontology/llm/prompts.py`: both entity prompts get `_RELATIONSHIP_RULES`. They ask for a closed period at the note's level, with "since" ending at the note's own date. They say to leave the period out when an end is unknown, and to emit no relationship the note denies. This serves the prompt guardrail.
+- `src/stock_ontology/web/shared.py`, `web/ontology/views.py`, `partials/ontology_registry.html`: a period is shown as `start – end` on the record page. This serves the display obligation.
+- `src/stock_ontology/web/static/editor.js`: the O2 editor reads and writes a period as `start/end`, and an empty field clears it. This serves the O2 editor obligation.
+- `src/stock_ontology/locales/*.json`: adds the `facet.period` label.
+- `README.md`: adds one Ingestion Constraints entry for `edge_identity`.
+- Tests, compared against `704e60c` with `git diff 704e60c HEAD -- tests/`:
+  - `tests/test_relation_facets.py`: 52 lines appended; no existing lines changed.
+  - `tests/test_web_ontology.py`:
+    - one appended `editor.js` test;
+    - the Proof owner's line 1068 fix from 33ebbc9.
+  - `tests/test_relationships.py`:
+    - one appended display-merge test;
+    - one changed line: the `existing` argument in `test_check_note_edge_is_the_one_edge_rule_for_corrections` uses the new row shape and makes the same assertion. Frame now lists this under Invariants changed.
+  - `tests/test_vocab.py`: one appended period-display test. Frame now lists this file under Include.
+  - No other test file changed, and no other existing line was removed.
+
+### Unit evidence
+
+- `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"` on `704e60c`: RED, 9 failed, matching Proof.
+- The new supporting tests, run before implementation: RED, 17 failed, each on missing behaviour. After implementation they pass, inside the full suite below.
+
+### Green evidence
+
+- Decisive witness: `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"`: pass, 22 passed and 41 deselected.
+- Gate: `uv run pytest -q -p no:cacheprovider`: pass, 1812 passed.
+- Gate: `uv run pyright`: pass, 0 errors and 0 warnings.
+- Not verified:
+  - the `editor.js` period field in a real browser; only a static check covers it;
+  - live LLM behaviour under the new prompt rules; tests run offline with fake clients.
+
+### Intervention record
+
+- None. This change has no separate user-facing outcome to measure beyond what the witnesses check.
+
+### Deviations
+
+- None. Audit R1's scope finding is resolved by the Frame amendment in b3c975f and the re-recorded Proof in a3bd190.
 
 ## Audit
 
