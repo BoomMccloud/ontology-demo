@@ -117,7 +117,8 @@ def create_app(
             )
         with shell.open_db(lang) as db:
             stats = db.get_stats()
-        llm_info = shell.llm.describe() if hasattr(shell.llm, "describe") else None
+        describe = getattr(shell.llm, "describe", None)
+        llm_info = describe() if describe is not None else None
         reg, reg_err = shell.load_registry()
         if reg is not None:
             reg_info: dict[str, Any] = {

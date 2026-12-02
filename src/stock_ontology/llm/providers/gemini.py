@@ -137,4 +137,4 @@ class GeminiProvider(BaseLLMProvider):
                 model=self.embedding_model,
                 error_kind="invalid_response",
             )
-        return [list(emb.values) for emb in result.embeddings]
+        return [list(emb.values or ()) for emb in result.embeddings]

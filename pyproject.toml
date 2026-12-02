@@ -27,6 +27,7 @@ stock-ontology = "stock_ontology.cli:app"
 
 [dependency-groups]
 dev = [
+    "pyright>=1.1.414",
     "pytest>=8.0.0",
     "ruff>=0.17.6",
 ]
@@ -47,3 +48,8 @@ select = ["F", "BLE", "TRY", "PLW1514"]
 # TRY003 would flag every `raise SomeError("message")`, the codebase's standard error style.
 ignore = ["TRY003"]
 preview = true
+
+[tool.pyright]
+# The package is type-checked; tests use structural fakes that pyright can't follow.
+include = ["src"]
+pythonVersion = "3.12"

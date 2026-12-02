@@ -12,11 +12,19 @@ beside it. Both files are git-ignored.
 
 ```bash
 uv run pytest -q
+uv run pyright
 git push origin main
+# wait for the commit's GitHub Actions checks to pass
 ./deploy.sh
 ```
 
-`deploy.sh` tests the exact commit, uploads it to its own release folder, installs
+GitHub Actions runs `pytest` and `pyright` on every push and pull request
+(`.github/workflows/checks.yml`). `deploy.sh` asks GitHub, through `gh`, for the
+commit's check runs and stops unless they all finished and passed. Nothing skips
+this check, and a commit that fails it can still be merged into `main` but not
+deployed. `gh` must be signed in to the repository.
+
+`deploy.sh` then tests the exact commit, uploads it to its own release folder, installs
 its locked dependencies, backs up the database, switches `current`, restarts the
 app, and checks health. If the check fails, it switches back and exits non-zero.
 

@@ -27,6 +27,7 @@ from stock_ontology.models import (
     facets_list_to_dict,
     normalize_sentiment,
 )
+from stock_ontology.types import Period
 from stock_ontology.vocab import ACCURACY, ENTITY_TYPE, STAGE
 
 # Most recently updated entities and themes listed in the extraction catalog (each type),
@@ -37,7 +38,7 @@ CATALOG_RECENT_BUDGET = 500
 # (a missing required facet, a wrong kind, or an over-length name or summary). After that the note fails.
 MAX_EXTRACTION_ATTEMPTS = 3
 # Bad values of these kinds regenerate the extraction; other optional facets are dropped at once.
-REGENERATE_KINDS = ("date", "money")
+REGENERATE_KINDS = ("date", "money", "period")
 DROP_WITHOUT_RETRY_KINDS = ("enum", "number", "text", "list")
 
 logger = logging.getLogger(__name__)
@@ -476,6 +477,8 @@ class IngestionPipeline:
                 logger.warning("Regenerating %s extraction for %s (attempt %d): %s", retry_key, rel_path, attempt, exc)
                 continue
             break
+        else:  # The last attempt raises rather than continuing, so every note leaves the loop by `break`.
+            raise AssertionError("unreachable: extraction attempts ran out without raising")
         affected_company_ids.update(note_companies)
         report.nodes_created_or_updated += nodes_written
         report.edges_created_or_updated += edges_written
@@ -556,7 +559,7 @@ class IngestionPipeline:
             for edge in result.edges
         ]
         observations = [
-            item.model_copy(update={"company_ref": renamed.get(item.company_ref, item.company_ref)})
+            item.model_copy(update={"company_ref": item.company_ref and renamed.get(item.company_ref, item.company_ref)})
             for item in result.observations
         ]
         return ExtractionResult(
@@ -789,7 +792,7 @@ class IngestionPipeline:
                 companies[company_id] = self.registry.company_spec(self.db.get_node(company_id) if company_id else None)
             company = companies[company_id]
             observation = read_observation(
-                item, text=text, metrics=self.registry.metrics, company=company,
+                item, text=text or "", metrics=self.registry.metrics, company=company,
                 id=f"obs_{uuid.uuid4().hex[:12]}", company_id=company_id, source_doc_id=doc_id,
             )
             if observation is None:
@@ -797,7 +800,7 @@ class IngestionPipeline:
                     dropped_facets["observations"] = dropped_facets.get("observations", 0) + 1
                 continue
             # The model naming one number twice doesn't make two.
-            key = tuple(observation.model_dump(exclude={"id"}).values())
+            key = tuple(value for column, value in observation.row().items() if column != "id")
             if key not in seen:
                 self.db.insert_observation(observation)
                 seen.add(key)
@@ -1346,9 +1349,11 @@ def _build_event_node(
 ) -> Node:
     facets = facets_list_to_dict(ev.facets)
     facets["event_type"] = event_type
-    for key in ("event_date", "period_start", "period_end"):
-        if value := getattr(ev, key):
-            facets[key] = value
+    if ev.event_date:
+        facets["event_date"] = ev.event_date
+    # A `Period` is stored as `{start, end}`. Any other answer stays as given, so the facet check refuses it.
+    if ev.period is not None:
+        facets["period"] = ev.period.model_dump(mode="json") if isinstance(ev.period, Period) else ev.period
     facets["status"] = ev.status
     explicit = ev.sentiment if "sentiment" in ev.model_fields_set else None
     # Precedence: explicitly extracted field, then a sentiment facet, then the model default.

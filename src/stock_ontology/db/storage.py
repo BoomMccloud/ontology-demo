@@ -679,7 +679,7 @@ class OntologyDB:
         view_node.updated_at = now
 
         supersedes_prior = prior is not None and prior.id != view_node.id
-        if supersedes_prior:
+        if prior is not None and supersedes_prior:
             prior.facets["status"] = "superseded"
             prior.updated_at = now
             self.upsert_node(prior)
@@ -699,7 +699,7 @@ class OntologyDB:
             )
 
         link(view_node.id, company_id, "ABOUT", {"consensus_link": True})
-        if supersedes_prior:
+        if prior is not None and supersedes_prior:
             link(view_node.id, prior.id, "SUPERSEDES", {})
         for relation, ids in (("SUPPORTS", supporting_ids), ("CONTRADICTS", contradicting_ids)):
             for sid in ids:
@@ -810,7 +810,7 @@ class OntologyDB:
 
     def insert_observation(self, observation: Observation) -> None:
         """Add one Observation. Nothing edits one, except that its company follows a merge or a relink."""
-        row = observation.model_dump()
+        row = observation.row()
         with self.transaction():
             self.conn.execute(
                 f"INSERT INTO observations ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",  # noqa: S608

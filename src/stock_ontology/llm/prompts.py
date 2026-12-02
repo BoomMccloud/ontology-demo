@@ -129,7 +129,7 @@ event: Any objective observation, fact, news item, earnings release, meeting, or
 - `status`: {format_choices(EVENT_STATUS.members)}.
 - `sentiment`: {_SENTIMENTS} reflecting directional impact on the primary subject (use `mixed` for offsetting effects or opposing multi-company impacts).
 - Set `event_date` to the exact ISO date (YYYY-MM-DD) the event happened, was released, or is expected. Use the date the document gives for that event, which may be the date of the source it cites. Use null when no exact day is given. Never guess a day from a month or a quarter.
-- For an `earnings` event, `event_date` is the release date. Also set `period_start` and `period_end` to the first and last ISO dates of the fiscal period the results cover, when known. Omit them otherwise.
+- For an `earnings` event, `event_date` is the release date. Also set `period` to the `start` and `end` of the fiscal period the results cover, each written `YYYY`, `YYYY-MM` or `YYYY-MM-DD` as the document states it, when both are known. Use null otherwise.
 - Keep products, technologies and platforms in the event's text.
 - Put any document-specific source details you observe (e.g., `author`, `source_kind`, `source_title`, `source_date`) in `facets`.
 

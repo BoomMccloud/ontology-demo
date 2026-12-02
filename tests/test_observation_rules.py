@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from stock_ontology.models import ExtractedObservation, Observation
 from stock_ontology.observations import period_days, read_observation
@@ -330,3 +331,19 @@ def test_words_that_stop_before_a_scale_are_refused(scale: str) -> None:
     text = f"It took **$143.8{scale} then."
     for words in ("$143.8", "took **$143.8"):
         assert _read(text, words, 143.8) is None
+
+
+_ROW = {"id": "o", "company_id": "c", "source_doc_id": "d", "metric": "Revenue", "kind": "actual", "low": 1.0,
+        "high": 1.0, "currency": "USD", "words": "$1", "as_of": None}
+
+
+def test_an_observation_period_is_the_shared_period_in_whole_months() -> None:
+    from stock_ontology.types import Period
+
+    stored = Observation.model_validate({**_ROW, "period_start": "2026-10-01", "period_end": "2026-12-31"})
+    assert isinstance(stored.period, Period)
+    assert stored.row() == {**_ROW, "period_start": "2026-10-01", "period_end": "2026-12-31"}
+    for start, end in (("2026-10-02", "2026-12-31"), ("2026-10-01", "2026-12-30"), ("2027-01-01", "2026-12-31"),
+                       ("2026-10", "2026-12"), ("2026-10-01", None)):
+        with pytest.raises(ValidationError):
+            Observation.model_validate({**_ROW, "period_start": start, "period_end": end})

@@ -3,10 +3,11 @@
 #
 #   ./deploy.sh                 deploy origin/main
 #   ./deploy.sh <commit>        deploy a commit already on origin/main
-#   ./deploy.sh --dry-run       run the local checks and show what would change
+#   ./deploy.sh --dry-run       run the checks and show what would change
 #   ./deploy.sh --status        show what the server is running
 #   ./deploy.sh --rollback      switch back to the previous release
 #
+# The commit's GitHub Actions checks (pytest and pyright) must have passed; nothing skips that.
 # Server address and key live in the git-ignored `.deploy.env`. See docs/deploy.md.
 # A deploy changes code only. It backs up the database but never writes to it.
 set -euo pipefail
@@ -23,7 +24,7 @@ while [ $# -gt 0 ]; do
     --rollback) ACTION=rollback ;;
     --dry-run) DRY_RUN=1 ;;
     --skip-tests) RUN_TESTS=0 ;;
-    -h | --help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown option: $1" ;;
     *) [ -z "$REF" ] || die "only one commit can be deployed"; REF="$1" ;;
   esac
@@ -220,6 +221,30 @@ fi
 if [ "${DEPLOY_SKIP_PUSH_CHECK:-0}" != "1" ]; then
   git merge-base --is-ancestor "$COMMIT" origin/main || die "$COMMIT is not on origin/main. Push it first."
 fi
+
+# GitHub Actions must have run the checks (pytest and pyright) on this exact commit, and every one passed.
+command -v gh >/dev/null || die "gh is required to read the commit's GitHub Actions checks"
+RUNS="$(gh api "repos/{owner}/{repo}/commits/$COMMIT/check-runs?per_page=100")" \
+  || die "could not read the GitHub checks of $COMMIT; nothing was deployed"
+CHECKS="$(printf '%s' "$RUNS" | python3 -c '
+import json, sys
+commit = sys.argv[1]
+runs = [r for r in json.load(sys.stdin).get("check_runs", []) if r.get("head_sha", commit) == commit]
+if not runs:
+    print("none")
+elif any(r.get("status") != "completed" for r in runs):
+    print("pending")
+elif all(r.get("conclusion") in ("success", "skipped") for r in runs) and any(r.get("conclusion") == "success" for r in runs):
+    print("passed")
+else:
+    print("failed")
+' "$COMMIT")" || die "could not read the GitHub checks of $COMMIT; nothing was deployed"
+case "$CHECKS" in
+  passed) echo "[local] GitHub checks passed for $(git rev-parse --short "$COMMIT")" ;;
+  none) die "$COMMIT has no GitHub checks yet; nothing was deployed" ;;
+  pending) die "the GitHub checks of $COMMIT have not finished; nothing was deployed" ;;
+  *) die "the GitHub checks of $COMMIT did not pass; nothing was deployed" ;;
+esac
 
 if [ "$RUN_TESTS" -eq 1 ]; then
   # Test the exact commit, so uncommitted local edits can neither pass nor fail the deploy.

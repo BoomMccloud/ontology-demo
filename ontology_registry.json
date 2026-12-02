@@ -566,12 +566,8 @@
           "kind": "date",
           "required": false
         },
-        "period_start": {
-          "kind": "date",
-          "required": false
-        },
-        "period_end": {
-          "kind": "date",
+        "period": {
+          "kind": "period",
           "required": false
         }
       },
