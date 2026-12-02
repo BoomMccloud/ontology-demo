@@ -1,6 +1,6 @@
 ---
 proposal_id: "registry-typed-definitions"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "83c20f5 @ worktree/friendly-noether-ad48ca"
 ---
@@ -337,7 +337,93 @@ Not verified:
 
 ## Audit
 
-Not started.
+Candidate: `83c20f5 @ worktree/friendly-noether-ad48ca` (branch `claude/friendly-noether-ad48ca`). HEAD `6561dc2` differs from it only in `docs/proposals/` (`git diff --quiet 83c20f5 HEAD -- . ':!docs/proposals'` succeeded), and the working tree was clean.
+
+Independence: fresh-context. This context had seen only the ledger, the repository and the candidate diff. It did not frame, prove or build the candidate.
+
+Primary-claim verdict: PROVED
+- Evidence:
+  - Protected witnesses are unchanged. sha256 of `tests/test_shared_types.py` (`85cf7b9b2a0c`), `tests/test_deploy.py` (`abf28fbc4021`), `tests/test_vocab.py` (`d1da106b7122`) and `tests/test_pipeline.py` (`e8b4ada0a068`) is the same at proof commit `bf24c0d` and candidate `83c20f5`, and matches the Proof's prefixes. `git diff --stat bf24c0d 83c20f5 -- tests` touches only `tests/test_architecture.py` (+1) and `tests/test_observation_rules.py` (+17).
+  - RED, re-run by the auditor: the Proof's witness set run against a `git archive bf24c0d` copy (`PYTHONPATH=<copy>/src`, confirmed it imported the base source) gave 30 failed, 1 passed. That matches the Proof.
+  - GREEN, re-run by the auditor: the same witness set on the candidate gave 31 passed.
+  - The code matches the claim:
+    - `src/stock_ontology/types.py` defines `PartialDate` (YYYY, YYYY-MM or YYYY-MM-DD, must be a real date) and a frozen `Period` with the rule that the start's first day is not after the end's last day.
+    - `vocab.py` adds the `period` kind. `coerce_facet_value` delegates to `Period`, and `NODE_FACET_SCHEMA["event"]` and `ontology_registry.json` declare one `period` facet.
+    - `ExtractedEvent.period`, `Observation.period` and `processing._claim_test` all validate through `Period`.
+    - `.github/workflows/checks.yml` runs `uv sync --locked`, `pytest` and `pyright` on push and pull_request.
+    - `deploy.sh` asks `gh api …/check-runs` and stops on none, pending or failed, with no skip option.
+- Limit:
+  - The enforcement test catches only Pydantic fields named `period_start` / `period_end`. The display dataclasses `ObservationGroup` and `PredictionTest` (`web/research/views.py:283`, `:427`) and the `TEST_FIELDS` dict still carry the two DB column names. They are not caught, and the Frame excludes DB columns.
+  - "A kind with no shared type fails" is enforced only as "every kind has an entry in `FACET_KIND_TYPES`". Non-period kinds map to builtins (see Deviation 3).
+  - `deploy.sh` was tested only against a stand-in `gh`. The workflow has never run on GitHub.
+
+Guardrail verdicts:
+- An observation's and a prediction test's stored period is unchanged (whole months as first and last days). Matching and the part-month refusal still hold. PROVED
+  - Evidence:
+    - The existing guardrails are byte-unchanged and green within the full suite: `tests/test_worker.py`, `tests/test_observations.py`, `tests/test_web_research.py`.
+    - `Observation.row()` writes the same `period_start` / `period_end` columns, and `insert_observation` uses it.
+    - `_claim_test` keeps the same message and the same `is_whole_months` check, now applied to a validated `Period`.
+    - The new `tests/test_observation_rules.py::test_an_observation_period_is_the_shared_period_in_whole_months` covers the row round-trip and refusals.
+  - Limit: no test checks rows already stored in a real database. The DB columns are unchanged by design.
+- A note that gives only one end of a period stores no period. PROVED
+  - Evidence: `tests/test_pipeline.py::test_pipeline_stores_an_earnings_event_without_a_reversed_or_partial_period` (protected, RED at base through its valid-period control, green now). `test_period_facet_kind_is_the_shared_period` covers a start or end alone raising `ValueError`.
+  - Limit: the partial and reversed cases alone pass vacuously at base. They are decisive only together with the in-test control, as the Proof states.
+- The offline suite stays green with no live LLM, and pyright reports no errors. PROVED
+  - Evidence: `uv run pytest -q -p no:cacheprovider` gave 1787 passed in 92.46s, exit 0. `uv run pyright` gave 0 errors, 0 warnings, exit 0.
+  - Limit: pyright checks `src/` only (Deviation 4). No pytest witness covers pyright; the workflow enforces it.
+
+Scope and duty verdict: scope HELD; duties HELD
+- Evidence on scope:
+  - Every changed file is in Frame's Include list or Supporting obligations: the types module, the `period` kind, the registry, the LLM field and prompt, Observation and catalyst-test validation, pyright with its config and the 24 error fixes, the workflow, `deploy.sh`, `README.md`, `docs/deploy.md`, `demo-data-model.md:47`, `signal_data.py:71`, and `test_architecture.py` `MODULE_OF`.
+  - The pyright-only edits (`config.py`, `agent_model.py`, `gemini.py`, `repair.py`, `search.py`, `web/app.py`, `worker.py`, `storage.py`, `pipeline.py`, `observations.py`, `processing.py`) are narrowings or annotations. The auditor read each diff: none changes behavior, except that `pipeline.py`'s `for … else` turns an unbound-name error on an unreachable path into an `AssertionError`.
+  - Nothing touches the excluded items: DB `CHECK`s or columns, `Day` / `Money` / `Currency`, relationship periods, `event_date` / `as_of`, thesis form inputs, or `ontology.db`.
+- Evidence on Invariants changed: each listed change was made.
+  - Earnings stores one `period` facet (Proof-authored `test_pipeline.py` amendment).
+  - `FacetKind` gains `period`.
+  - `demo-data-model.md:47` is updated.
+  - `README.md` Tests and Deploying, and `docs/deploy.md`, now describe the CI gate.
+  - No unlisted README invariant or non-Proof test was changed. The Build added one new test, in `test_observation_rules.py`, which is a supporting test.
+- Evidence on constraint capture: `README.md` Ingestion Constraints has a new entry ("Declare a shared concept once, in `stock_ontology.types`…") with `**Why:**` and `**Guarded by:**`. The tests it names exist and pass.
+- Evidence on smallest build: the change reuses `FacetKind` / `coerce_facet_value` and the existing `deploy.sh` gate, as the Frame named. Neither rejected cheaper alternative was rebuilt.
+- Limit: the scope judgment comes from reading the diff, not from a behavioral comparison of every pyright fix.
+
+Judgment on the Build's Deviations:
+1. **Observation reads the `period_start` / `period_end` row columns in a `mode="before"` validator, and `row()` writes them back: ACCEPTED.**
+   - The protected `tests/test_web_research.py`, plus `test_db.py`, `test_i18n.py` and `test_repair.py`, build `Observation` from those names, and the Frame keeps the DB columns.
+   - The validator only renames the keys into `period`. Validation goes through `Period` plus the whole-month `field_validator`, so it is a column mapping, not a second definition.
+   - Residual: the constructor still accepts the old keyword names.
+2. **`ExtractedEvent.period` keeps an invalid answer as given through a `WrapValidator`: ACCEPTED.**
+   - The Proof's limit requires it: a reversed, partial or label period must not fail `ExtractionResult.model_validate`. It must regenerate through the `period` facet check, then be dropped.
+   - The only consumer is `pipeline._build_event_node`. It handles both cases with `isinstance(ev.period, Period)` (grep for `.period` in `src` confirms).
+   - Residual: the static type `Period | None` understates the runtime type, so pyright will not warn a future consumer.
+3. **`FACET_KIND_TYPES` maps the non-period kinds to builtins: ACCEPTED, with a limit.**
+   - The Frame defers `Day`, `Money` and `Currency`, and the witness checks only `period`.
+   - It does mean "every kind maps to a shared type" holds only for `period` today. A new kind mapped to `str` would pass.
+4. **`[tool.pyright] include = ["src"]`: ACCEPTED.**
+   - The Frame's baseline and guardrail were `pyright src/stock_ontology`.
+   - Tests are not in the Frame's pyright scope, and the workflow runs `uv run pyright`, which uses this config.
+
+Test homes:
+- `tests/test_architecture.py`: its existing `MODULE_OF` layer map, which owns placing each module. `types` is placed in `ontology`, as the Proof's supporting plan asked.
+- `tests/test_observation_rules.py`: the existing owner of `Observation` and `read_observation` rule tests. The Proof suggested `test_observations.py`, but the rule-level unit test fits here. The Build observed it RED against a `bf24c0d` source copy, after writing it.
+
+Full gates: PASS
+- `uv run pytest -q -p no:cacheprovider`: 1787 passed, exit 0.
+- `uv run pyright`: 0 errors, exit 0.
+- `uv run ruff check src tests docs/prototypes/signal_data.py`: all checks passed.
+- `uv lock --check`: lock is consistent.
+- Proof witness set: 31 passed on the candidate, and 30 failed, 1 passed on the `bf24c0d` source.
+- Limit: none of these was run on GitHub Actions, or with `deploy.sh` against the real `gh` API or a live LLM.
+
+Residual risks:
+- Production `ontology.db` still holds earnings events with `period_start` / `period_end` facets, which the registry no longer declares. Audit (`audit.py:910`, `out_of_vocabulary_node_facets`) and any re-upsert may flag or refuse them until the human-owned reset or migration happens. Deploying before that step is unverified.
+- The first real Actions run may fail on something local-only, such as a test that depends on machine state, or `setup-uv` / Python version resolution. That would block every deploy. It fails safe, but it is unverified.
+- `deploy.sh` treats all check runs on the commit as the gate, counting `skipped` as passing only when at least one run succeeded. Any third-party check added to the repository later would also gate deploys.
+- Restatements outside Pydantic models (the `views.py` dataclasses, `TEST_FIELDS`, and the DB columns) are not caught by the enforcement test. Dated relationships should reuse `Period` without relying on that test to catch a restatement.
+- The test-to-observation matching in `views.py:628-644` still compares raw column strings. It is unchanged and correct for whole-month pairs, but it does not use `Period`.
+
+Recommendation: ACCEPT
+Packet: no revision is required. The human-owned next steps stay separate and each needs its own authorization: push the branch and workflow, confirm the first Actions run passes, merge, reset or migrate the `ontology.db` event facets, then deploy. ACCEPT authorizes none of these.
 
 ## Revisions
 
