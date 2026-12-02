@@ -31,11 +31,11 @@ Drafted under `proposal-intake`. The human owns and approves this section.
 
 ### Intent
 
-Enforce types and definitions: each shared concept, such as a period, is one Pydantic model that applies to the registry, and everything else flows from the registry.
+Enforce types and definitions: each shared concept, such as a period, is one Pydantic model that applies to the registry, and everything else flows from the registry. Not only a module: it is enforced, like protobufs, at compile or some other time before deployment.
 
 ### Tentative primary claim
 
-A shared concept such as a period is defined once, and every place that stores, checks, extracts or shows it follows that one definition.
+A shared concept such as a period is defined once, every place that stores, checks, extracts or shows it follows that one definition, and a change that restates or breaks it is stopped before deployment.
 
 ### Why now
 
@@ -46,6 +46,9 @@ Dated relationships would add a fourth, different copy of "period", and the fron
 - The registry is the source of truth. Everything else flows from it.
 - A definition is a Pydantic model.
 - One module of shared types (requester, 2026-12-02: "one module of shared types, and add database checks later").
+- Enforced before deployment, not only when a record is written.
+- A date is recorded at the level the note states it: year required, month optional, day optional. For example `2024`, `2024-03` or `2024-03-15`.
+- Order: `Period` first, so dated relationships can follow, then the other shared types (`Day`, `Money`, `Currency`). Start after the parallel ontology cleanup merges (requester, 2026-12-02: "okay with order").
 - Keep it simple.
 
 ### Non-goals
@@ -54,8 +57,10 @@ Dated relationships would add a fourth, different copy of "period", and the fron
 
 ### Open choices
 
-1. **What is one period?** Example: "Apple's fiscal Q1 2027" runs 1 Oct 2026 to 31 Dec 2026. Should every period be whole months with both ends, as observations and tests are today? Or may an event's or a link's period start or end on a given day?
-2. **Order.** The parallel ontology cleanup session is changing the registry, `vocab.py` and prompts right now, and dated relationships are waiting for `Period`. Should this start with `Period` alone, so dated relationships can follow, and do the other shared types (`Day`, `Money`, `Currency`) after? Should it wait until the cleanup merges?
+1. **What stops a change before deployment?** Python has no compile step. Today `./deploy.sh` refuses to deploy when `pytest` fails (`deploy.sh:230`), and there is no type checker.
+   - **Simplest:** tests in the existing suite. One fails when the registry names a kind with no shared type. Another fails when code outside the shared module declares a field such as `period_start` itself. Nothing new to install, and the deploy gate already runs them.
+   - **Fuller:** also add a static type checker, such as pyright, to `deploy.sh`. Closer to protobuf, since a wrong type fails without running anything. But the existing code has never been checked, so the first run likely reports many problems unrelated to this.
+2. **Periods at different levels.** With dates at the note's level, a period can be "2019 to March 2024". Example: a person worked somewhere from `2019` to `2024-03`. Is that one valid period, or must both ends be at the same level?
 
 ## Frame
 
