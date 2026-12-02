@@ -103,7 +103,7 @@ An Observation is one note putting one value on one metric, for one company and 
 
 | # | Action | Target | Fixed choices / constraints | Stored in | Status |
 | --- | --- | --- | --- | --- | --- |
-| **O1** | **Process note** | Source document | Ingestion extracts valid `nodes` + `extracted` `edges`, and Observations, refreshes `view:consensus` (via `upsert_consensus_view`), and will suggest eligible C4 / C6 links. Notes are append-only: an append is a new note. Ingestion stores the note's publish date when the note states the exact day it was published, and leaves it empty otherwise. It's set once, at ingestion. | `nodes`, `edges`, `observations`, `ingestion_log`, `note_entities` | Ingestion built; suggestions not built |
+| **O1** | **Process note** | Source document | Ingestion extracts valid `nodes` + `extracted` `edges`, and Observations, refreshes `view:consensus` (via `upsert_consensus_view`), and queues a job that suggests eligible C6 links. It doesn't suggest C4 links yet. Notes are append-only: an append is a new note. Ingestion stores the note's publish date when the note states the exact day it was published, and leaves it empty otherwise. It's set once, at ingestion. | `nodes`, `edges`, `observations`, `ingestion_log`, `note_entities` | Ingestion and C6 suggestions built; C4 suggestions not built |
 | **O2** | **Relationship correction** | Extracted edge (`basis = extracted`) | **Add**, **Change**, or **Delete**. Endpoints and relation must match `ontology_registry.json` (e.g., adding `SUPPORTS`/`CONTRADICTS` onto `view:rumor`, or setting `EXPOSED_TO.sentiment`). A PM can add and remove an event `SUPERSEDES` mark, in the newer event's note. An event can't replace itself, and replacements can't form a loop. Cannot edit `synthesized` edges. | `edges` (correction job) | Built |
 | **O3** | **Person accuracy correction** | `entity:person` | `accuracy` ∈ `{high, medium, low}` (plus `role`, `organization` edits). Never set on a source document or institution. | `nodes.facets_json` | Built |
 | **O4** | **Theme discovery & stage** | `theme` / uncovered `entity:company` | Edit `theme.stage` ∈ `{emerging, accelerating, consensus, fading}`. For an `entity:company` linked to a `theme` (via `EXPOSED_TO`, or `ABOUT` + `RELATES_TO`) with **no** `claim_theses` row: **`Add thesis`** (opens C1/C2 form prefilled) or **`Leave uncovered`** (writes nothing). | `nodes.facets_json` / `claim_theses` | Theme stage & candidate listing built |
@@ -175,7 +175,7 @@ There is one default user until login exists, so nothing stores who predicted, g
 - Every question is about a catalyst's event (C4) or its prediction (C5). It needs the thesis to be Undecided, and can be left undecided.
 - The question says what the records already show. It never asks the PM to repeat it.
 - A button is a stored value, or a fixed name for a link or for keeping a value. Hovering or focusing it shows the state it leads to. On touch, the state sits in the button.
-- Event match is raised only for a suggested record, and suggestions aren't built. Each suggested record is its own question.
+- Event match is raised only for a suggested record, and event-match suggestions aren't built. Each suggested record is its own question.
 - By hand is offered only when no record is linked to the prediction.
 - Each linked event is its own question, such as "Does this show our prediction came true?" Views linked to the same prediction are listed under it.
 
@@ -198,7 +198,7 @@ There is one default user until login exists, so nothing stores who predicted, g
 | Confirm a new link on a catalyst whose grade it agrees with | Confirm | C6, `confirmed` |
 | Remove a link no answer has taken in | Remove | The link is deleted. The node and its edges stay |
 | Reword or remove a thesis | New wording, or Remove | `statement`, or the rows are deleted. See Parked |
-| Add or remove a catalyst | A new catalyst in the Supports or Detracts column, which sets `polarity`, or Remove one that is Waiting. A saved one isn't edited, so its added date always fits its event. The measurable test is set when the catalyst is added. It isn't edited | A `claim_catalysts` row is added or deleted. The built app can still edit one. See Parked |
+| Add or remove a catalyst | A new catalyst in the Supports or Detracts column, which sets `polarity`, or Remove one that is Waiting. A saved one isn't edited, so its added date always fits its event. The measurable test is set when the catalyst is added. It isn't edited | A `claim_catalysts` row is added or deleted. See Parked |
 
 A settled thesis with new evidence shows "New evidence for" or "New evidence against". The label is computed and raises no question.
 
@@ -388,11 +388,12 @@ The date beside a source note is its record's date, not a stored publish date.
 | --- | --- | --- |
 | Publish date of a note | Built in `ingestion_log` | One date for each note, never on a node. Earlier notes stay empty |
 | Observations | Built in `observations`, with the metric list and reporting currencies in `ontology_registry.json` | Notes ingested before the lists were applied have none |
-| Theses and catalysts (C1, C2, C3, C7) | Built in `claim_theses` and `claim_catalysts` | Rename the status values to `open`, `accept`, `reject` |
+| Theses and catalysts (C1, C2, C3, C7) | Built in `claim_theses` and `claim_catalysts`, with the statuses `open`, `accept` and `reject` | Locking. See Parked |
 | Measurable test | Built in `claim_catalysts`, set when the catalyst is added | Locking it with its prediction |
-| Grading (C4, C5) | Columns and checks built, nothing writes them | Jobs that enforce the rules in Part 2, and a required `settle_by` column |
-| Evidence (C6) | Not in the database | `claim_evidence(thesis_id NOT NULL, catalyst_id, node_id NOT NULL, polarity, basis)` |
-| Suggestions for C4 and C6 | Not built | A similarity check. Until then people match events and link evidence by hand |
+| Grading (C4, C5) | Built: worker jobs match an event, mark Did not occur and grade, and `settle_by` is required | Nothing |
+| Evidence (C6) | Built in `claim_evidence(thesis_id NOT NULL, catalyst_id, node_id NOT NULL, polarity, basis)` | Nothing |
+| Replaced events | Built as the event `SUPERSEDES` mark (O2) | Nothing |
+| Suggestions for C4 and C6 | C6: built, an LLM job suggests links for a newly logged note. C4: not built | Event-match suggestions. Until then people match events by hand |
 | Reprocessing a note with a matched event | Fails on the foreign key, or aborts the run | The protections in the epic's Phase 2 section |
 
 No other field or table is added except a note's publish date, Observations, the metric list, a company's reporting currency and a catalyst's measurable test. No node type is added. The only addition to the ontology's relations is the event `SUPERSEDES` mark.
