@@ -45,21 +45,17 @@ Dated relationships would add a fourth, different copy of "period", and the fron
 
 - The registry is the source of truth. Everything else flows from it.
 - A definition is a Pydantic model.
+- One module of shared types (requester, 2026-12-02: "one module of shared types, and add database checks later").
 - Keep it simple.
 
 ### Non-goals
 
-None stated.
+- Database checks. They come later (requester, 2026-12-02).
 
 ### Open choices
 
-1. **How much flows from the registry?**
-   - **Simplest:** one module of shared types (`Period`, `Day`, `Money`, `Currency`). The registry names them as facet kinds, such as `"kind": "period"`. Checks, LLM schemas and claim forms import them. DB `CHECK`s and locale labels stay hand-written, and a test fails when they drift.
-     - Tradeoff: small, and each concept gets one set of rules. But a new member still means editing the SQL and the locales by hand.
-   - **Fuller:** also generate the DB `CHECK`s, prompt lists and locale keys from the registry.
-     - Tradeoff: nothing to keep in step by hand. But it is a much larger change, and SQLite can't change a `CHECK` without rebuilding the table. That is easy only while the mock database is restarted from scratch.
-2. **What is one period?** Example: "Apple's fiscal Q1 2027" is 1 Oct 2026 to 31 Dec 2026. Should every period be whole months with both ends, as observations and tests are today? Or may an event's or a link's period start or end on a given day?
-3. **Order.** The parallel ontology cleanup session is changing the registry, `vocab.py` and prompts right now. Dated relationships are waiting for `Period`. Should this start with `Period` alone, so dated relationships can follow, and take the other concepts afterwards? And should it wait until the cleanup merges?
+1. **What is one period?** Example: "Apple's fiscal Q1 2027" runs 1 Oct 2026 to 31 Dec 2026. Should every period be whole months with both ends, as observations and tests are today? Or may an event's or a link's period start or end on a given day?
+2. **Order.** The parallel ontology cleanup session is changing the registry, `vocab.py` and prompts right now, and dated relationships are waiting for `Period`. Should this start with `Period` alone, so dated relationships can follow, and do the other shared types (`Day`, `Money`, `Currency`) after? Should it wait until the cleanup merges?
 
 ## Frame
 
