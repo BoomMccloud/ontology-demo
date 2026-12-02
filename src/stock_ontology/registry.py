@@ -9,7 +9,7 @@ import re
 import tempfile
 from datetime import UTC, date, datetime
 from pathlib import Path
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_serializer, model_validator
@@ -632,6 +632,23 @@ class OntologyRegistry(_OmitsEmptyAddedFields):
         """Official facet keys on an edge of `relation`: the base edge spec plus its relation layer."""
         return set(self._facet_specs(None, relation=relation))
 
+    def edge_identity(self, relation: str, facets: Mapping[str, Any] | None, *ends: Any) -> tuple[Any, ...]:
+        """What makes two edges of `relation` the same edge: `ends` (the endpoints, and the source doc where the
+        caller compares within one note), the relation, and each of its declared `text` and `period` facets.
+
+        Text is compared case-folded with spaces collapsed; a missing or blank facet is None. The one rule for
+        ingest, corrections, repair and the display merges."""
+        values = facets or {}
+        scope: list[Any] = []
+        for key, spec in sorted(self._facet_specs(None, relation=relation).items()):
+            value = values.get(key)
+            if spec.get("kind") == "text":
+                value = " ".join(str(value).split()).casefold() if value is not None else ""
+                scope.append(value or None)
+            elif spec.get("kind") == "period":
+                scope.append(json.dumps(value, sort_keys=True) if value else None)
+        return (*ends, relation, tuple(scope))
+
     def relation_required_facets(self) -> dict[str, list[str]]:
         """Facets each relation must carry beyond the base edge requirements; others are left out."""
         base = self.required_facets(None)
@@ -854,14 +871,14 @@ class OntologyRegistry(_OmitsEmptyAddedFields):
 
     def check_note_edge(
         self, relation: str, *, from_node: Any, to_node: Any, base_facets: dict[str, Any] | None,
-        facet_updates: Any = None, existing: Iterable[tuple[str, str, str]] = (),
+        facet_updates: Any = None, existing: Iterable[Mapping[str, Any]] = (),
     ) -> dict[str, Any]:
         """The one rule set for a relationship a correction adds or changes.
 
         `from_node` and `to_node` are the endpoint nodes (`None` when missing). `base_facets` are the
         edge's current facets (`None` for a new edge). `facet_updates` may set, or clear with `None`,
         registry-listed facets other than `basis`. `existing` holds the note's other
-        `(from_id, to_id, relation)` triples. Returns the canonical `from_id`, `to_id`, `relation`
+        edges (`from_id`, `to_id`, `relation`, `facets`); one with the same `edge_identity` is refused. Returns the canonical `from_id`, `to_id`, `relation`
         and `facets`, or raises `EdgeRuleError` (or `FacetSchemaError` for a facet value)."""
         match = self.resolve_relation(relation or "")
         if match is None:
@@ -894,7 +911,10 @@ class OntologyRegistry(_OmitsEmptyAddedFields):
             "from_id": canonical.from_id, "to_id": canonical.to_id, "relation": canonical.relation,
             "facets": self.check_facets(None, canonical.facets, relation=canonical.relation),
         }
-        if (after["from_id"], after["to_id"], after["relation"]) in set(existing):
+        def identity(edge: Mapping[str, Any]) -> tuple[Any, ...]:
+            return self.edge_identity(edge["relation"], edge.get("facets"), edge["from_id"], edge["to_id"])
+
+        if identity(after) in {identity(edge) for edge in existing}:
             raise EdgeRuleError("conflict", "This note already records that relationship.",
                                 "service_error.relationship_exists")
         return after

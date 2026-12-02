@@ -457,6 +457,7 @@
   "facet.market_cap": "시가총액",
   "facet.headquarters": "본사",
   "facet.role": "역할",
+  "facet.period": "기간",
   "facet.organization": "소속 기관",
   "facet.credibility": "신뢰도",
   "facet.accuracy": "정확도",

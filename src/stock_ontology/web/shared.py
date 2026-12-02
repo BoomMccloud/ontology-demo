@@ -73,6 +73,8 @@ def format_facet_value(value: Any, lang: str = DEFAULT_LANGUAGE) -> str:
         if {"amount", "currency"} <= set(value):
             prefix = "\u2265 " if value.get("qualifier") == "at_least" else ""
             return f"{prefix}{value['currency']} {value['amount']:,}"
+        if set(value) == {"start", "end"}:
+            return f"{value['start']} \u2013 {value['end']}"
         return json.dumps(value, ensure_ascii=False)
     return str(value)
 

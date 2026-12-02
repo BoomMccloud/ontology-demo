@@ -396,21 +396,31 @@ class OntologyDB:
                 )
 
     def upsert_edge(self, edge: Edge) -> str:
-        """Insert an edge or update facets if an identical (from, to, relation, doc) exists.
+        """Insert an edge, or update the facets of the same edge: one with the same `edge_identity`, which is
+        (from, to, relation, doc) plus the relation's text and period facets.
 
         A relation the registry does not map, or endpoints it does not allow, are refused.
         """
         self.registry.check_relation(edge.relation)
         self._check_edge_endpoints(edge.relation, edge.from_id, edge.to_id)
         norm_rel = normalize_relation_name(edge.relation)
+        identity = self.registry.edge_identity(
+            norm_rel, self.registry.migrate_facets(None, edge.facets, relation=norm_rel),
+            edge.from_id, edge.to_id, edge.source_doc_id,
+        )
         with self.transaction():
-            existing = self.conn.execute(
-                """
-                SELECT id, facets_json FROM edges
-                WHERE from_id = ? AND to_id = ? AND relation = ? AND source_doc_id IS ?
-                """,
-                (edge.from_id, edge.to_id, norm_rel, edge.source_doc_id),
-            ).fetchone()
+            existing = next((
+                row for row in self.conn.execute(
+                    """
+                    SELECT id, facets_json FROM edges
+                    WHERE from_id = ? AND to_id = ? AND relation = ? AND source_doc_id IS ?
+                    """,
+                    (edge.from_id, edge.to_id, norm_rel, edge.source_doc_id),
+                ).fetchall()
+                if self.registry.edge_identity(
+                    norm_rel, json.loads(row["facets_json"]), edge.from_id, edge.to_id, edge.source_doc_id,
+                ) == identity
+            ), None)
             if existing is not None:
                 existing_facets = json.loads(existing["facets_json"])
                 merged_facets = self.registry.check_facets(
@@ -1487,11 +1497,12 @@ class OntologyDB:
                         "relationships": [rel_entry],
                     }
                 else:
+                    identity = self.registry.edge_identity(res.relation, res.facets, direction)
                     dup_rel = next(
                         (
                             r
                             for r in existing_peer["relationships"]
-                            if r["relation"] == res.relation and r["direction"] == direction
+                            if self.registry.edge_identity(r["relation"], r["facets"], r["direction"]) == identity
                         ),
                         None,
                     )
@@ -1754,7 +1765,7 @@ class OntologyDB:
         nodes_by_id: dict[str, dict[str, Any]] = {start.id: {**node_to_dict(start), "hop": 0}}
         nodes_out: list[dict[str, Any]] = [nodes_by_id[start.id]]
         edges_out: list[dict[str, Any]] = []
-        edges_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
+        edges_by_key: dict[tuple[Any, ...], dict[str, Any]] = {}
 
         queue: deque[tuple[str, int]] = deque([(start.id, 0)])
         while queue and len(nodes_out) < limit:
@@ -1770,7 +1781,7 @@ class OntologyDB:
                 if rel_filter is not None and rel not in rel_filter:
                     continue
                 nb = item["neighbor"]
-                edge_key = (res.from_id, res.to_id, rel)
+                edge_key = self.registry.edge_identity(rel, res.facets, res.from_id, res.to_id)
                 if edge_key not in edges_by_key:
                     edge_entry = {
                         "edge_id": item["edge_id"],

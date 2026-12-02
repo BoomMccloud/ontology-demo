@@ -1101,3 +1101,13 @@ def test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently
         "add-other-role": [("CEO", {"start": "2019", "end": "2024"}), ("CFO", {"start": "2019", "end": "2024"})],
     }[case]
     assert stored == sorted(expected, key=str)
+
+
+def test_relationship_editor_reads_a_period_as_start_slash_end_and_clears_it_when_empty() -> None:
+    """O2 editor: a period field is shown and typed as `start/end`; an empty field clears the period."""
+    script = (Path(stock_ontology.web.__file__).parent / "static" / "editor.js").read_text(encoding="utf-8")
+    facet_value = script[script.index("function facetValue"):script.index("function nodePicker")]
+    assert facet_value.index("if (!text) return null;") < facet_value.index('input.dataset.kind === "period"')
+    assert 'const [start, end] = text.split("/").map((part) => part.trim());' in facet_value
+    assert "return { start, end };" in facet_value
+    assert 'field.kind === "period" && prior ? `${prior.start}/${prior.end}`' in script

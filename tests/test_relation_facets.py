@@ -397,3 +397,55 @@ def test_repair_does_not_merge_one_notes_edges_that_differ_in_period_or_scope(tm
         kept = sorted(r[0] for r in db.conn.execute("SELECT id FROM edges"))
     assert kept == ["e1", "e2", "e3", "e4", "e5"], "repair merges only the area that differs in case and spacing"
     assert report.duplicate_edges_deleted == 1
+
+
+# Supporting unit tests (Build): the one edge-identity rule, and the extraction prompts' period rules.
+
+
+@pytest.mark.parametrize(
+    ("relation", "first", "second", "same"),
+    [
+        ("WORKS_AT", {"role": "CFO", "period": {"start": "2019", "end": "2024"}},
+         {"role": "CFO", "period": {"start": "2010", "end": "2012"}}, False),
+        ("WORKS_AT", {"role": "CFO"}, {"role": "CEO"}, False),
+        ("WORKS_AT", {"role": "CFO"}, {"role": "  cfo "}, True),
+        ("COMPETE", {"area": "Etching"}, {"area": "ETCHING"}, True),
+        ("BUY", {"product_type": "HBM"}, {"product_type": "DRAM"}, False),
+        ("BUY", {"confidence": "high"}, {"confidence": "low"}, True),
+        ("OWNS", {"period": {"start": "2019", "end": "2024"}}, {}, False),
+        ("WORKS_AT", {}, {"basis": "extracted"}, True),
+        ("EXPOSED_TO", {"sentiment": "positive"}, {"sentiment": "negative"}, True),
+        # Only the four relations declare a period; elsewhere it is not part of identity.
+        ("EXPOSED_TO", {"period": {"start": "2019", "end": "2024"}}, {}, True),
+    ],
+)
+def test_edge_identity_is_the_relations_text_and_period_facets(
+    relation: str, first: dict[str, Any], second: dict[str, Any], same: bool,
+) -> None:
+    reg = load_registry(SHIPPED)
+    ends = ("a", "b", "doc_1")
+    assert (reg.edge_identity(relation, first, *ends) == reg.edge_identity(relation, second, *ends)) is same
+
+
+def test_edge_identity_keeps_two_notes_apart() -> None:
+    reg = load_registry(SHIPPED)
+    facets = {"role": "CFO", "period": {"start": "2019", "end": "2024"}}
+    assert reg.edge_identity("WORKS_AT", facets, "a", "b", "doc_1") != reg.edge_identity("WORKS_AT", facets, "a", "b", "doc_2")
+
+
+def test_period_is_a_relation_facet_only_on_buy_compete_owns_and_works_at() -> None:
+    reg = load_registry(SHIPPED)
+    dated = {name for name in reg.facet_schema["relation"] if "period" in reg.edge_facet_keys(name)}
+    assert dated == {"BUY", "COMPETE", "OWNS", "WORKS_AT"}
+    assert all(reg.facet_keys_of_kind(None, "period", relation=name) == ["period"] for name in dated)
+
+
+def test_entity_prompts_ask_for_a_closed_period_at_the_notes_level_and_no_denied_relationship() -> None:
+    from stock_ontology.llm.prompts import ENTITY_STAGE_PROMPT
+
+    for prompt in (EXTRACTION_SYSTEM_PROMPT, ENTITY_STAGE_PROMPT):
+        assert '`period` facet as `{"start": ..., "end": ...}`' in prompt
+        assert "`YYYY`, `YYYY-MM` or `YYYY-MM-DD`" in prompt
+        assert "the note's own date" in prompt
+        assert "omit `period`" in prompt.lower()
+        assert "Never emit a relationship the document denies" in prompt

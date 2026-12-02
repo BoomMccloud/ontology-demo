@@ -86,7 +86,7 @@ def repair_ontology(db: OntologyDB, registry: OntologyRegistry, data_dir: Path |
         _merge_exact_duplicates(db, report)
         _canonicalize_relations(db, registry, report)
         _promote_pending_edges(db, registry, report)
-        _delete_duplicate_edges(db, report)
+        _delete_duplicate_edges(db, registry, report)
         report.facets_migrated = db.migrate_facets(registry)
     return report
 
@@ -396,12 +396,15 @@ def _merge_cluster(db: OntologyDB, cluster: list[Node], report: RepairReport) ->
     db.upsert_node(survivor)
 
 
-def _delete_duplicate_edges(db: OntologyDB, report: RepairReport) -> None:
-    """Merge facets and keep one edge per (from, to, relation, source doc) after renames and merges."""
+def _delete_duplicate_edges(db: OntologyDB, registry: OntologyRegistry, report: RepairReport) -> None:
+    """Merge facets and keep one edge per `edge_identity` after renames and merges: (from, to, relation,
+    source doc) plus the relation's text and period facets."""
     edges = sorted(db.list_edges_with_endpoints(), key=lambda e: e["edge_id"])
-    groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
     for edge in edges:
-        key = (edge["from_id"], edge["to_id"], edge["relation"], str(edge["source_doc_id"] or ""))
+        key = registry.edge_identity(
+            edge["relation"], edge["facets"], edge["from_id"], edge["to_id"], str(edge["source_doc_id"] or ""),
+        )
         groups[key].append(edge)
 
     for group in groups.values():

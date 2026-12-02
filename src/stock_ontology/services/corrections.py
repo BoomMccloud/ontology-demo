@@ -88,8 +88,7 @@ def _review_edge(
             after["relation"] or "", from_node=db.get_node(after["from_id"] or ""),
             to_node=db.get_node(after["to_id"] or ""), base_facets=after["facets"],
             facet_updates=changes.get("facets"),
-            existing=[(row["from_id"], row["to_id"], row["relation"]) for row in all_edges
-                      if not row.get("pending") and row["edge_id"] != before.get("edge_id")],
+            existing=[row for row in all_edges if not row.get("pending") and row["edge_id"] != before.get("edge_id")],
         )
     except EdgeRuleError as exc:
         raise ServiceError(exc.code, exc.message, key=exc.key) from exc

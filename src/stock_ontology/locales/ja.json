@@ -457,6 +457,7 @@
   "facet.market_cap": "時価総額",
   "facet.headquarters": "本社",
   "facet.role": "役割",
+  "facet.period": "期間",
   "facet.organization": "所属組織",
   "facet.credibility": "信頼度",
   "facet.accuracy": "正確性",
