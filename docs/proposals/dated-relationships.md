@@ -1,6 +1,6 @@
 ---
 proposal_id: "dated-relationships"
-state: BUILT
+state: REVISING
 witness: independent
 candidate: "e6d8e4d @ worktree/observation-wrong-metric-a1bd45"
 ---
@@ -281,7 +281,91 @@ All runs are on `e6d8e4d`.
 
 ## Audit
 
-Not started.
+Candidate: `e6d8e4d @ worktree/observation-wrong-metric-a1bd45` (branch `claude/dated-relationships-9ad8d6`). I audited the working tree at HEAD `74e9a89`. `git diff --quiet e6d8e4d HEAD -- . ':!docs/proposals/dated-relationships.md'` shows the two have identical code, and the working tree was clean.
+
+Independence: fresh-context — before this audit, this context had seen only the orchestrator's brief: the ledger path, the candidate identity, the repository, and the note that HEAD adds only the Build section. It did not take part in Frame, Proof or Build.
+
+Primary-claim verdict: PROVED
+- Evidence:
+  - The decisive witness is `tests/test_relation_facets.py::test_one_note_keeps_relationships_apart_by_period_and_scope_and_both_ends_show_them`. It sits in its permanent owner.
+  - The protected blob at the candidate is `5c89743`. `git diff 704e60c e6d8e4d -- tests/test_relation_facets.py` shows only supporting tests appended after line 397, so the witness lines are byte-identical to Proof's `b34ff14`.
+  - I confirmed RED myself. I extracted `git archive 704e60c` into the scratchpad and ran the witness `-k` command with that source first on `PYTHONPATH`. The witness failed with "a CFO and a later CEO link from one note must be two edges" (line 328).
+  - GREEN on the candidate: `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"` → 22 passed, 41 deselected.
+  - The test runs a fake extraction through the pipeline into a temp `ontology.db`, then checks the `/ontology` record pages of both the person and the company.
+- Limit:
+  - The page check reads text in table rows.
+  - The entity-overview and neighborhood display merges are covered only by Build's supporting test `tests/test_relationships.py::test_entity_page_and_neighborhood_keep_relationships_apart_by_period_and_scope`, not by a protected witness.
+  - Live LLM extraction is not exercised.
+
+Guardrail verdicts:
+- O2 correction (a PM can set or clear a period; an edge that differs only in period or role is accepted; an identical edge is refused): PROVED
+  - Evidence:
+    - The witness is `tests/test_web_ontology.py::test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently_dated_edge[set-period|clear-period|add-other-period|add-other-role|add-identical]`.
+    - The blob is `cab6cc2`, which matches Proof's recorded protected revision. Against `704e60c` the only change is the Proof-approved one-line `add-other-role` seed correction (committed in `33ebbc9`) plus one appended editor test.
+    - On `704e60c` code, all five cases were RED with 422 "Choose editable relationship fields…", as I reproduced. All are GREEN on the candidate.
+  - Limit: the browser-side `editor.js` behaviour is checked only as static script text, by `test_relationship_editor_reads_a_period_as_start_slash_end_and_clears_it_when_empty`.
+- Undated and unscoped edges, edges from two notes, and other relations keep today's identity; repair doesn't re-merge kept-apart edges: PROVED
+  - Evidence:
+    - Protected witnesses `test_repair_does_not_merge_one_notes_edges_that_differ_in_period_or_scope` (RED on 704e60c: "repair merges only the area that differs in case and spacing") and `test_same_scope_edges_that_differ_only_in_period_are_two_edges` (RED: `['2015'] != ['2015','2021-03']`).
+    - The primary witness asserts that two `EXPOSED_TO` edges with the same ends stay one.
+    - Build's `test_edge_identity_is_the_relations_text_and_period_facets` and `test_edge_identity_keeps_two_notes_apart`.
+    - Inspection: the registry gives the base edge spec (`sentiment`, `basis`) and `EXPOSED_TO` only `enum` facets, so `edge_identity` adds nothing for relations other than the four.
+  - Limit:
+    - Repair is witnessed for one note only.
+    - Across notes, the display merges now split rows by role, area or period. Frame's display obligation designed this, but no protected witness covers it.
+- Extraction prompts ask for a closed period at the note's level, close "since" at the note's own date, and forbid denied relationships: PROVED, at the level of the prompt text
+  - Evidence: `src/stock_ontology/llm/prompts.py` `_RELATIONSHIP_RULES` is included in both `EXTRACTION_SYSTEM_PROMPT` and `ENTITY_STAGE_PROMPT`. Build's `test_entity_prompts_ask_for_a_closed_period_at_the_notes_level_and_no_denied_relationship` asserts the wording and passes.
+  - Limit: this is a text assertion and not an independent witness. Model compliance is untestable offline, and the ledger's Proposal accepts that nothing in code detects a denied relationship the LLM emits anyway.
+- Invalid period (reversed, or on a relation that doesn't declare one) is not stored and the note still ingests: PROVED
+  - Evidence: protected `test_period_is_not_stored_when_reversed_or_on_a_relation_without_one_and_the_note_still_ingests`. It was RED on 704e60c ("a reversed period is never stored") and is GREEN now.
+  - Limit: regeneration attempts are not counted.
+
+Scope and duty verdict: scope EXPANDED; duties HELD
+- Evidence for EXPANDED:
+  - `tests/test_relationships.py::test_check_note_edge_is_the_one_edge_rule_for_corrections` amends an existing assertion. `existing=[("a","b","BUY")]` becomes a row dict with `facets`, and the expected `("conflict", "service_error.relationship_exists")` is unchanged.
+  - Proof didn't author this test, and Frame's `Invariants changed` doesn't list it. Under the audit rule, an unlisted change to a test Proof didn't author is EXPANDED.
+  - The change follows mechanically from Frame's obligation that `check_note_edge`'s `existing` use the edge identity. It doesn't weaken the assertion, because `basis` is not part of identity and the conflict still fires.
+  - `tests/test_vocab.py` gains `test_period_facet_displays_as_start_to_end`. Frame's Include list ("tests named above") doesn't name that file.
+- Everything else is within Allowed scope:
+  - Production changes are limited to `ontology_registry.json` (period on `BUY`, `COMPETE`, `OWNS`, `WORKS_AT` only), `registry.py`, `upsert_edge` plus the two display merges in `db/storage.py`, `repair.py`, `services/corrections.py`, the `pipeline.py` edge write, `prompts.py`, `web/shared.py`, `views.py`, `ontology_registry.html`, `editor.js` and the six locales.
+  - Build implemented Frame's single registry-derived `edge_identity` and rejected nothing cheaper beyond what Frame justified.
+- Duties are HELD:
+  - The listed invariants were all made. `demo-data-model.md` was changed in `eeaa9ea`, and the `upsert_edge` and `_delete_duplicate_edges` docstrings are updated.
+  - Constraint capture is met. `README.md` has a new Ingestion Constraints entry for `edge_identity`, with **Why:** and **Guarded by:** lines, and all four named tests exist and pass.
+- Limit: the scope finding concerns where and how tests were recorded, not product behaviour.
+
+Test homes:
+- `tests/test_relation_facets.py` — this is the permanent owner Frame named for relation facets and edge identity. Supporting tests were appended after the protected lines.
+- `tests/test_web_ontology.py` — this is the owner Frame named for O2. It received the Proof-approved one-line witness correction and an appended static `editor.js` test.
+- `tests/test_relationships.py` — this owns the display merges and `check_note_edge`. It received a new display-merge test and the amended existing assertion that is out of scope above.
+- `tests/test_vocab.py` — this owns the shared `Period` tests. It received a `format_facet_value` period display test. Frame didn't name this file, and a web display test would arguably fit `tests/test_web_*` better.
+
+Full gates: PASS
+- `uv sync --locked`: OK.
+- `uv run pytest -q -p no:cacheprovider`: 1812 passed.
+- `uv run pyright`: 0 errors, 0 warnings.
+- Witness command: 22 passed.
+- RED replay on a `git archive 704e60c` tree with the current `tests/test_web_ontology.py`: all protected witnesses fail on missing behaviour. The tenth failure is Build's appended editor test, which also matches `-k period`.
+- Limit:
+  - These are the CI gates from `.github/workflows/checks.yml`, run locally on macOS.
+  - No browser run of `editor.js`.
+  - No live LLM.
+
+Residual risks:
+- In one note, an undated edge and a dated edge with the same scope are now two edges. An LLM that sometimes omits the period could produce near-duplicates. This is consistent with the claim, but no PM-facing signal flags it.
+- Across notes, the display merges now show separate rows for differing role, area or period, for example "CFO" from one note and "CFO 2019–2024" from another. Frame designed this, but no protected witness covers it.
+- In `editor.js`, typing a period without "/" yields `{start, end: undefined}`. The server's `Period` check should reject it, but that path is not tested.
+- `period` is not dropped for unmatched or pending relations (`pipeline.py` checks only `canon.matched`). A pending edge could carry a period into promotion. This is outside the claim.
+
+Recommendation: REVISE
+Packet:
+- The smallest next action is a ledger-only Frame amendment, and no code change. Under `### Invariants changed`, record that `tests/test_relationships.py::test_check_note_edge_is_the_one_edge_rule_for_corrections` changes its `existing` argument from `(from, to, relation)` triples to edge rows with `facets`, with the same expected conflict.
+- Add `tests/test_vocab.py` to Allowed scope, or have Build move `test_period_facet_displays_as_start_to_end` into a named owner such as `tests/test_web_ontology.py`.
+- Re-audit evidence:
+  - The amended Frame entry.
+  - `git diff 704e60c <new-candidate> -- tests/` showing no other change to tests Proof didn't author.
+  - The witness command and `uv run pytest -q -p no:cacheprovider` / `uv run pyright` still passing.
+- No merge, push or deploy is authorized by this audit.
 
 ## Revisions
 
