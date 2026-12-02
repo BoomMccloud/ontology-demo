@@ -17,7 +17,7 @@ from stock_ontology.dates import is_iso_day, published_day, states_day
 from stock_ontology.db import LeaseLostError, OntologyDB, RegistryChangedError, node_meta
 from stock_ontology.llm import EXTRACTION_STAGES, LLMClient
 from stock_ontology.observations import read_observation
-from stock_ontology.registry import CompanySpec, FacetSchemaError, OntologyRegistry
+from stock_ontology.registry import CompanySpec, FacetSchemaError, OntologyRegistry, is_event_replacement
 from stock_ontology.models import (
     Edge,
     ExtractionResult,
@@ -1055,12 +1055,12 @@ class IngestionPipeline:
         consensus for the affected companies but does not refresh them, so a caller can run it
         inside its own transaction and refresh after that commits. A correction of event replacements
         alone affects none: consensus reads no `SUPERSEDES` between events."""
-        def is_event_replacement(values: dict[str, Any]) -> bool:
-            ends = self.db.get_nodes([values["from_id"], values["to_id"]])
-            return values["relation"] == "SUPERSEDES" and all(node.node_type == "event" for node in ends)
+        def replaces_event(values: dict[str, Any]) -> bool:
+            ends = {node.id: node.node_type for node in self.db.get_nodes([values["from_id"], values["to_id"]])}
+            return is_event_replacement(values["relation"], ends.get(values["from_id"]), ends.get(values["to_id"]))
 
         only_replacements = reviewed["person"] is None and all(
-            is_event_replacement(values) for update in reviewed["edges"] for values in update.values() if values
+            replaces_event(values) for update in reviewed["edges"] for values in update.values() if values
         )
 
         def edit(doc_id: str) -> set[str]:

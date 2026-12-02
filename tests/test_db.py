@@ -981,12 +981,12 @@ def test_observations_count_as_artifacts_and_as_rollout_rows(tmp_path: Path) -> 
 
     with _observed_db(tmp_path) as db:
         assert db.list_artifact_doc_ids() == {"doc_1", "doc_2"}
-        assert db.count_document_artifacts("doc_1") == (0, 0, 2)
+        assert db.count_document_artifacts("doc_1") == {"nodes": 0, "edges": 0, "observations": 2}
         rows = [row for row in map(json.loads, db.registry_rollout_rows()) if row["table"] == "observations"]
         assert [row["id"] for row in rows] == ["doc_1.ent_a", "doc_1.ent_b", "doc_2.ent_a", "doc_2.ent_b"]
         db.delete_document_artifacts("doc_1")
         assert [row["id"] for row in db.list_observations("ent_a")] == ["doc_2.ent_a"]
-        assert db.list_artifact_doc_ids() == {"doc_2"} and db.count_document_artifacts("doc_1") == (0, 0, 0)
+        assert db.list_artifact_doc_ids() == {"doc_2"} and db.count_document_artifacts("doc_1") == {"nodes": 0, "edges": 0, "observations": 0}
 
 
 def test_a_merge_removal_and_relink_move_or_drop_only_the_named_observations(tmp_path: Path) -> None:

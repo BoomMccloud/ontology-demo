@@ -9,7 +9,7 @@ from typing import Any
 from stock_ontology.config import note_revision
 from stock_ontology.db import OntologyDB
 from stock_ontology.models import Node
-from stock_ontology.registry import EdgeRuleError, FacetSchemaError, normalize_name_key
+from stock_ontology.registry import EdgeRuleError, FacetSchemaError, is_event_replacement, normalize_name_key
 from stock_ontology.services.errors import ServiceError
 from stock_ontology.services.registry import (
     changed_fields,
@@ -95,8 +95,10 @@ def _review_edge(
         raise ServiceError(exc.code, exc.message, key=exc.key) from exc
     except FacetSchemaError as exc:
         raise ServiceError("invalid", str(exc)) from exc
-    newer = db.get_node(after["from_id"])
-    if after["relation"] == "SUPERSEDES" and newer is not None and newer.node_type == "event":
+    newer, older = db.get_node(after["from_id"]), db.get_node(after["to_id"])
+    if newer is not None and is_event_replacement(
+        after["relation"], newer.node_type, older.node_type if older is not None else None,
+    ):
         _check_replacement(db, before, newer, after["to_id"], doc_id)
     return after
 

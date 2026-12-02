@@ -117,11 +117,11 @@ def _delete_orphan_artifacts(db: OntologyDB, report: RepairReport) -> None:
     """Remove doc-scoped nodes, edges and Observations whose document has no ingestion log entry."""
     logged = {entry["doc_id"] for entry in db.get_ingestion_log().values()}
     for doc_id in sorted(db.list_artifact_doc_ids() - logged):
-        nodes, edges, observations = db.count_document_artifacts(doc_id)
+        counts = db.count_document_artifacts(doc_id)
         db.delete_document_artifacts(doc_id)
-        report.orphan_nodes_deleted += nodes
-        report.orphan_edges_deleted += edges
-        report.orphan_observations_deleted += observations
+        report.orphan_nodes_deleted += counts["nodes"]
+        report.orphan_edges_deleted += counts["edges"]
+        report.orphan_observations_deleted += counts["observations"]
 
 
 _MONEY_NUMBER_RE = re.compile(r"\$?\s*(?P<number>[0-9][0-9,]*(?:\.[0-9]+)?[KMBT]?)(?P<plus>\+)?")
