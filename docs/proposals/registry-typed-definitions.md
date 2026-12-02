@@ -50,6 +50,7 @@ Dated relationships would add a fourth, different copy of "period", and the fron
 - A date is recorded at the level the note states it: year required, month optional, day optional. For example `2024`, `2024-03` or `2024-03-15`.
 - Order: `Period` first, so dated relationships can follow, then the other shared types (`Day`, `Money`, `Currency`). Start after the parallel ontology cleanup merges (requester, 2026-12-02: "okay with order").
 - The gate is GitHub Actions plus deploy (requester, 2026-12-02: "Deploy checks CI"). Actions runs the checks on every push and pull request. `./deploy.sh` refuses a commit whose Actions run didn't pass or hasn't finished. Merging locally into `main` stays as it is, so a failing commit can reach `main` but not production.
+- Actions runs a static type checker as well as the tests (requester, 2026-12-02: "Add type checker"). The code has never been type-checked, so its first run will likely report problems unrelated to this.
 - Keep it simple.
 
 ### Non-goals
@@ -58,10 +59,7 @@ Dated relationships would add a fourth, different copy of "period", and the fron
 
 ### Open choices
 
-1. **Which checks does Actions run?** Today the only check is `pytest`.
-   - **Simplest:** tests only. One fails when the registry names a kind with no shared type. Another fails when code outside the shared module declares a field such as `period_start` itself.
-   - **Fuller:** also a static type checker, such as pyright. Closer to protobuf, since a wrong type fails without running anything. But the code has never been type-checked, so the first run likely reports many problems unrelated to this, which must be cleared or excluded first.
-2. **Periods at different levels.** With dates at the note's level, a period can be "2019 to March 2024". Example: a person worked somewhere from `2019` to `2024-03`. Is that one valid period, or must both ends be at the same level?
+1. **Periods at different levels.** With dates at the note's level, a period can be "2019 to March 2024". Example: a person worked somewhere from `2019` to `2024-03`. Is that one valid period, or must both ends be at the same level?
 
 ## Frame
 
