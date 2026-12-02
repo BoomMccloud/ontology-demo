@@ -1,8 +1,8 @@
 ---
 proposal_id: "registry-typed-definitions"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "1ac0980 @ worktree/friendly-noether-ad48ca"
+candidate: "83c20f5 @ worktree/friendly-noether-ad48ca"
 ---
 
 # Proposal: One Typed Definition per Concept, Flowing from the Registry
@@ -238,7 +238,102 @@ Candidate: `1ac0980 @ worktree/friendly-noether-ad48ca` (RED observed at HEAD `a
 
 ## Build
 
-Not started.
+Candidate: `83c20f5 @ worktree/friendly-noether-ad48ca` (built as an uncommitted working tree on `bf24c0d`, then committed by the orchestrator without change). Paths are under `src/stock_ontology/` unless they start with a root folder.
+
+### Files changed
+
+- `types.py` (new): the shared types module. `PartialDate` is a `RootModel[str]` that accepts `YYYY`, `YYYY-MM` or `YYYY-MM-DD` and must be a real date. `Period` holds `{start, end}`, is frozen with `extra="forbid"`, and applies the level-aware rule: the start's first day is not after the end's last day. Satisfies the primary claim, "one `Period` model".
+- `vocab.py`:
+  - `period` added to `FacetKind`.
+  - New `FACET_KIND_TYPES` maps each kind to its type, with `period` → `Period`. The non-period kinds map to plain builtins until `Day` and `Money` arrive.
+  - `coerce_facet_value("period", …)` delegates to `Period` and returns `{start, end}`.
+  - `NODE_FACET_SCHEMA["event"]` uses `period` in place of `period_start` and `period_end`.
+- `ontology_registry.json`: the event facets `period_start` and `period_end` are replaced by `"period": {"kind": "period", "required": false}`.
+- `models.py`:
+  - `ExtractedEvent` has one field, `period: Annotated[Period | None, WrapValidator(_period_or_raw)]`. A value that isn't a `Period` is kept as given, so the registry facet check regenerates it, then drops it on the last attempt. This is what the Proof requires: a bad period must not reject the whole extraction.
+  - `Observation.period: Period` replaces its two fields. A `field_validator` keeps the whole-month rule there, as a check on a `Period`.
+  - A `mode="before"` validator reads a stored row's `period_start` and `period_end` columns into `period`. `row()` writes them back out as those columns. See Deviations.
+- `pipeline.py`:
+  - The event node copies `period` as one facet (`model_dump(mode="json")` for a `Period`, the raw value otherwise).
+  - `REGENERATE_KINDS` gains `period`.
+  - The observation dedupe key uses `Observation.row()`.
+  - Pyright fixes: a `for … else: raise AssertionError` for the possibly-unbound variables, `company_ref` guarded before `dict.get`, and `text or ""`. Behavior is unchanged.
+- `observations.py`: builds the `Observation` with `period=Period.model_validate(...)`. Pyright fix: an `n.amount is not None` guard. Callers already filter out a `None` amount, so behavior is unchanged.
+- `db/storage.py`:
+  - `insert_observation` writes `observation.row()`, so the DB columns are unchanged.
+  - Pyright fix: `prior is not None` narrowing in `upsert_consensus_view`.
+- `services/processing.py`: `_claim_test` validates the test's period through `Period`, then applies the existing whole-month rule with the same message. `TEST_FIELDS` and the columns are unchanged. Pyright fix: `float(value)` is guarded by `value is not None`.
+- `llm/prompts.py`: the earnings instruction now asks for one `period` with `start` and `end` at the document's level.
+- Pyright-only fixes, no behavior change:
+  - `config.py`: `list[ProviderName]` annotations.
+  - `llm/agent_model.py`: `list[ProviderName]` annotation.
+  - `llm/providers/gemini.py`: `emb.values or ()`. Empty values already raise just above.
+  - `repair.py`: `match is None or currency is None`.
+  - `search.py`: `relation and clean(relation)`.
+  - `web/app.py`: `getattr(..., "describe", None)` instead of `hasattr`.
+  - `worker.py`: a typed `NodeType` tuple.
+  - No `# pyright: ignore` was needed.
+- `pyproject.toml` and `uv.lock`:
+  - `uv add --dev pyright` added `pyright>=1.1.414`.
+  - New `[tool.pyright]` config with `include = ["src"]`, `pythonVersion = "3.12"`.
+- `.github/workflows/checks.yml` (new): runs on `push` and `pull_request` with `uv sync --locked`, `uv run pytest -q` and `uv run pyright`. It is a file only; nothing was pushed or run on GitHub.
+- `deploy.sh`:
+  - After the `origin/main` check, it asks `gh api repos/{owner}/{repo}/commits/<sha>/check-runs` for the commit's checks and parses the JSON with `python3`.
+  - It stops when there are none, any are unfinished, or any didn't pass. There is no skip option.
+  - The help header says so (help range now `2,12p`).
+- `tests/test_architecture.py`: `MODULE_OF` places `types` in `ontology`, per the Proof's supporting test plan.
+- `tests/test_observation_rules.py`: new unit test `test_an_observation_period_is_the_shared_period_in_whole_months`. It checks a row round-trip, and that a part month, a reversed period, month-level ends and a missing end are refused.
+- `docs/prototypes/demo-data-model.md:47`: earnings now carries an optional `period` `{start, end}`.
+- `README.md`:
+  - The Deploying and Tests (Offline) sections cover pyright, Actions and the deploy check.
+  - One constraint entry under Ingestion Constraints: declare a shared concept only in `stock_ontology.types`, with no model-level `period_start` / `period_end`, and every facet kind in `FACET_KIND_TYPES`. It has its Why and Guarded-by lines.
+- `docs/deploy.md`: the everyday flow adds `pyright` and waiting for checks, and explains the `gh` check.
+- `docs/prototypes/signal_data.py:71`: reads the event `period` dict and shows each end as a day, or as the stored year or month.
+
+Protected witnesses: sha256 before and after Build are identical and match the Proof's prefixes. None were edited.
+- `tests/test_shared_types.py` `85cf7b9b…10b7`
+- `tests/test_deploy.py` `abf28fbc…0655`
+- `tests/test_vocab.py` `d1da106b…a7`
+- `tests/test_pipeline.py` `e8b4ada0…316a`
+
+The orchestrator re-checked these after the commit.
+
+### Unit evidence
+
+- `uv run pytest -q -p no:cacheprovider tests/test_observation_rules.py::test_an_observation_period_is_the_shared_period_in_whole_months`, run against a `git archive bf24c0d src` copy — RED: `ModuleNotFoundError: No module named 'stock_ontology.types'`.
+  - This test was written after the implementation. RED was observed afterwards, against the base source.
+- `uv run pytest -q -p no:cacheprovider tests/test_observation_rules.py` — GREEN: 468 passed.
+
+### Green evidence
+
+- Decisive witness: the Proof's exact RED command — pass, 31 passed (the Proof had 30 failed, 1 passed).
+- Guardrails: `uv run pytest -q -p no:cacheprovider tests/test_worker.py tests/test_observations.py tests/test_web_research.py tests/test_architecture.py` — pass, 259 passed.
+- Gate: `uv run pytest -q -p no:cacheprovider` (whole suite) — pass, 1787 passed in 92s, exit 0.
+- Gate: `uv run pyright` — exit 0, 0 errors (the baseline was 24).
+- `uv run ruff check src tests docs/prototypes/signal_data.py` — all checks passed.
+
+Not verified:
+- The workflow running on GitHub.
+- `deploy.sh` against the real GitHub API. It was exercised only through the offline witness with a stand-in `gh`.
+- A live LLM's output for the new `period` schema.
+- The production `ontology.db`, where stored earnings events still carry the old `period_start` / `period_end` facets. Resetting or migrating it is the human-owned step the Frame names.
+
+### Intervention record
+
+- None: no user-facing outcome to measure. This change adds definitions and gates.
+
+### Deviations
+
+- No scope expansion requested.
+- For Audit to judge:
+  1. `Observation` reads its stored row shape. The protected witness forbids `period_start` and `period_end` model fields. The protected guardrail `tests/test_web_research.py` must stay unchanged, and it constructs `Observation(period_start=…, period_end=…)`, as do `tests/test_db.py`, `tests/test_i18n.py` and `tests/test_repair.py`.
+     - So `Observation` has a `mode="before"` validator that reads those row columns into `period`, and `row()` writes them back as the DB columns, which the Frame excludes from change.
+     - It is a column mapping, not a second period definition. Validation goes only through `Period` plus the whole-month check.
+  2. `ExtractedEvent.period` is annotated `Period | None` but keeps an invalid answer as given, through a `WrapValidator`.
+     - The Proof requires that a reversed, partial or label period must not fail `ExtractionResult.model_validate`. It must regenerate through the registry's `period` facet check, then be dropped.
+     - So the attribute can hold a raw value at runtime. The pipeline handles both cases.
+  3. `FACET_KIND_TYPES` maps the non-period kinds to plain builtins (`str`, `float`, `list`, `dict`). `Day`, `Money` and `Currency` are excluded by the Frame. The witness checks only `period`.
+  4. `[tool.pyright] include = ["src"]`. Without it, pyright also checks `tests/` and reports 460 errors, mostly structural test fakes. The Frame's baseline of 24 was `pyright src/stock_ontology`.
 
 ## Audit
 
