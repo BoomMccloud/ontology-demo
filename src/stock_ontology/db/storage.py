@@ -14,6 +14,7 @@ import uuid
 from collections import deque
 from collections.abc import Iterable, Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,8 @@ from stock_ontology.models import (
 from stock_ontology.registry import (
     CanonicalEdgeResult,
     FacetSchemaError,
+    SUPERSEDES,
+    SUPERSEDES_ENDPOINT_TYPE,
     OntologyRegistry,
     create_minimal_registry,
     normalize_relation_name,
@@ -63,6 +66,30 @@ APPLIED_REGISTRY_KEY = "applied_registry"
 APPLIED_REVISION_KEY = "applied_registry_revision"
 # A second writer (the worker beside an operator command) waits this long for the write lock.
 BUSY_TIMEOUT_MS = 10_000
+
+
+@dataclass(frozen=True)
+class DocSideTable:
+    """A table outside nodes and edges whose rows each belong to one note and name one node.
+
+    Deleting a note deletes its rows; merging or relinking a node moves them to the other node. An `artifact`
+    table holds extracted content: repair counts and finds orphans in it, and registry rollouts compare it by
+    `key`. The others are bookkeeping the worker rebuilds.
+    """
+
+    name: str
+    doc_column: str
+    node_column: str
+    artifact: bool = False
+    key: str = "rowid"
+
+
+# Every doc-scoped side table. A new one is added here, and the delete, merge and relink paths follow.
+DOC_SIDE_TABLES: tuple[DocSideTable, ...] = (
+    DocSideTable("observations", "source_doc_id", "company_id", artifact=True, key="id"),
+    DocSideTable("note_entities", "doc_id", "entity_id"),
+)
+NOTE_ENTITIES = DOC_SIDE_TABLES[1]
 
 
 class RegistryChangedError(FacetSchemaError):
@@ -243,8 +270,9 @@ class OntologyDB:
     def registry_rollout_rows(self) -> list[str]:
         """Serialize logical migration inputs and effects in deterministic row order."""
         result: list[str] = []
-        for table, key in (("nodes", "id"), ("edges", "id"), ("pending_edges", "id"), ("ingestion_log", "file_path"),
-                           ("observations", "id")):
+        tables = [("nodes", "id"), ("edges", "id"), ("pending_edges", "id"), ("ingestion_log", "file_path")]
+        tables += [(side.name, side.key) for side in DOC_SIDE_TABLES if side.artifact]
+        for table, key in tables:
             for row in self.conn.execute(f"SELECT * FROM {table} ORDER BY {key}"):
                 result.append(json.dumps({"table": table, **dict(row)}, ensure_ascii=False, sort_keys=True))
         return result
@@ -475,13 +503,14 @@ class OntologyDB:
             """
             SELECT DISTINCT e.from_id, e.to_id
             FROM edges e
-            JOIN nodes newer ON newer.id = e.from_id AND newer.node_type = 'event'
-            JOIN nodes older ON older.id = e.to_id AND older.node_type = 'event'
-            WHERE e.relation = 'SUPERSEDES'
+            JOIN nodes newer ON newer.id = e.from_id AND newer.node_type = :end_type
+            JOIN nodes older ON older.id = e.to_id AND older.node_type = :end_type
+            WHERE e.relation = :relation
               AND (e.from_id IN (SELECT value FROM json_each(:ids)) OR e.to_id IN (SELECT value FROM json_each(:ids)))
             ORDER BY e.from_id, e.to_id
             """,
-            {"ids": json.dumps(sorted(event_ids))},
+            {"ids": json.dumps(sorted(event_ids)), "relation": SUPERSEDES,
+             "end_type": SUPERSEDES_ENDPOINT_TYPE["event_replacement"]},
         ).fetchall()
         return [(str(r["from_id"]), str(r["to_id"])) for r in rows]
 
@@ -513,11 +542,11 @@ class OntologyDB:
         return {str(r["id"]) for r in rows}
 
     def delete_document_artifacts(self, doc_id: str) -> None:
-        """Remove doc-scoped nodes, edges, pending edges, Observations, and vectors while keeping canonical
-        entities/themes."""
+        """Remove doc-scoped nodes, edges, pending edges, side-table rows (`DOC_SIDE_TABLES`), and vectors while
+        keeping canonical entities/themes."""
         with self.transaction():
-            self.conn.execute("DELETE FROM observations WHERE source_doc_id = ?", (doc_id,))
-            self.conn.execute("DELETE FROM note_entities WHERE doc_id = ?", (doc_id,))
+            for side in DOC_SIDE_TABLES:
+                self.conn.execute(f"DELETE FROM {side.name} WHERE {side.doc_column} = ?", (doc_id,))  # noqa: S608
             doc_node_rows = self.conn.execute(
                 "SELECT id FROM nodes WHERE source_doc_id = ?", (doc_id,)
             ).fetchall()
@@ -538,17 +567,21 @@ class OntologyDB:
             self.conn.execute("DELETE FROM nodes WHERE source_doc_id = ?", (doc_id,))
 
     def list_artifact_doc_ids(self) -> set[str]:
-        """Return every `source_doc_id` referenced by a node, an edge, a pending edge, or an Observation."""
-        rows = self.conn.execute(
-            "SELECT source_doc_id FROM nodes WHERE source_doc_id IS NOT NULL "
-            "UNION SELECT source_doc_id FROM edges WHERE source_doc_id IS NOT NULL "
-            "UNION SELECT source_doc_id FROM pending_edges WHERE source_doc_id IS NOT NULL "
-            "UNION SELECT source_doc_id FROM observations"
-        ).fetchall()
-        return {str(r["source_doc_id"]) for r in rows}
+        """Return every document ID referenced by a node, an edge, a pending edge, or an artifact side table."""
+        selects = [
+            f"SELECT source_doc_id AS doc_id FROM {table} WHERE source_doc_id IS NOT NULL"
+            for table in ("nodes", "edges", "pending_edges")
+        ]
+        selects += [
+            f"SELECT {side.doc_column} FROM {side.name} WHERE {side.doc_column} IS NOT NULL"
+            for side in DOC_SIDE_TABLES if side.artifact
+        ]
+        rows = self.conn.execute(" UNION ".join(selects)).fetchall()
+        return {str(r["doc_id"]) for r in rows}
 
-    def count_document_artifacts(self, doc_id: str) -> tuple[int, int, int]:
-        """Return (nodes, edges, Observations) that `delete_document_artifacts(doc_id)` would remove."""
+    def count_document_artifacts(self, doc_id: str) -> dict[str, int]:
+        """Rows `delete_document_artifacts(doc_id)` would remove, by table: `nodes`, `edges`, and each artifact
+        side table."""
         nodes = self.conn.execute(
             "SELECT COUNT(*) FROM nodes WHERE source_doc_id = ?", (doc_id,)
         ).fetchone()[0]
@@ -561,10 +594,13 @@ class OntologyDB:
             """,
             (doc_id, doc_id, doc_id),
         ).fetchone()[0]
-        observations = self.conn.execute(
-            "SELECT COUNT(*) FROM observations WHERE source_doc_id = ?", (doc_id,)
-        ).fetchone()[0]
-        return int(nodes), int(edges), int(observations)
+        counts = {"nodes": int(nodes), "edges": int(edges)}
+        for side in DOC_SIDE_TABLES:
+            if side.artifact:
+                counts[side.name] = int(self.conn.execute(
+                    f"SELECT COUNT(*) FROM {side.name} WHERE {side.doc_column} = ?", (doc_id,)  # noqa: S608
+                ).fetchone()[0])
+        return counts
 
     def update_edge(
         self,
@@ -586,19 +622,22 @@ class OntologyDB:
             )
 
     def merge_node_into(self, loser_id: str, survivor_id: str) -> int:
-        """Repoint the loser's edges, Observations and claims to the survivor, then delete the loser and its vector.
+        """Repoint the loser's edges, side-table rows and claims to the survivor, then delete the loser and its vector.
 
         Self-loops on the survivor created by the repoint are dropped; returns how many. Copying the loser's
         names and facets onto the survivor is the caller's job (`upsert_node`).
         """
         with self.transaction():
             self.claims.repoint_node(loser_id, survivor_id)
-            self.conn.execute("UPDATE observations SET company_id = ? WHERE company_id = ?", (survivor_id, loser_id))
-            self.conn.execute(
-                "INSERT OR IGNORE INTO note_entities (doc_id, entity_id) "
-                "SELECT doc_id, ? FROM note_entities WHERE entity_id = ?",
-                (survivor_id, loser_id),
-            )
+            for side in DOC_SIDE_TABLES:
+                # A row the survivor already has stays behind and goes with the loser.
+                self.conn.execute(
+                    f"UPDATE OR IGNORE {side.name} SET {side.node_column} = ? WHERE {side.node_column} = ?",  # noqa: S608
+                    (survivor_id, loser_id),
+                )
+                self.conn.execute(
+                    f"DELETE FROM {side.name} WHERE {side.node_column} = ?", (loser_id,)  # noqa: S608
+                )
             self.conn.execute(
                 "UPDATE edges SET from_id = ? WHERE from_id = ?", (survivor_id, loser_id)
             )
@@ -744,23 +783,29 @@ class OntologyDB:
             )
 
     def remove_note_entity(self, doc_id: str, entity_id: str) -> bool:
-        """Remove the entity from the note, with the note's Observations for it; False when it isn't in the note."""
+        """Remove the entity from the note, with the note's side-table rows for it; False when it isn't in the
+        note."""
+        removed = False
         with self.transaction():
-            self.conn.execute(
-                "DELETE FROM observations WHERE source_doc_id = ? AND company_id = ?", (doc_id, entity_id)
-            )
-            result = self.conn.execute(
-                "DELETE FROM note_entities WHERE doc_id = ? AND entity_id = ?", (doc_id, entity_id)
-            )
-            return result.rowcount != 0
+            for side in DOC_SIDE_TABLES:
+                result = self.conn.execute(
+                    f"DELETE FROM {side.name} WHERE {side.doc_column} = ? AND {side.node_column} = ?",  # noqa: S608
+                    (doc_id, entity_id),
+                )
+                if side is NOTE_ENTITIES:
+                    removed = result.rowcount != 0
+        return removed
 
     def relink_note_entity(self, doc_id: str, entity_id: str, replacement_id: str) -> None:
+        """Move the note's side-table rows from the entity to its replacement, which joins the note."""
         with self.transaction():
             self.add_note_entities(doc_id, (replacement_id,))
-            self.conn.execute(
-                "UPDATE observations SET company_id = ? WHERE source_doc_id = ? AND company_id = ?",
-                (replacement_id, doc_id, entity_id),
-            )
+            for side in DOC_SIDE_TABLES:
+                self.conn.execute(
+                    f"UPDATE OR IGNORE {side.name} SET {side.node_column} = ? "  # noqa: S608
+                    f"WHERE {side.doc_column} = ? AND {side.node_column} = ?",
+                    (replacement_id, doc_id, entity_id),
+                )
             self.remove_note_entity(doc_id, entity_id)
 
     def insert_observation(self, observation: Observation) -> None:

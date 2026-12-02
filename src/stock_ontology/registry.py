@@ -56,6 +56,32 @@ def normalize_relation_name(raw: str) -> str:
     return re.sub(r"_+", "_", cleaned).strip("_")
 
 
+# `SUPERSEDES` is one relation with two meanings, told apart by its endpoint type (both ends always share it):
+# view -> view is a consensus succession, written by synthesis; event -> event is an event replacement, a
+# correction a PM marks. Every reader asks `supersedes_meaning` rather than checking endpoint types by hand.
+SUPERSEDES = "SUPERSEDES"
+SupersedesMeaning = Literal["consensus_succession", "event_replacement"]
+SUPERSEDES_ENDPOINT_TYPE: dict[SupersedesMeaning, str] = {
+    "consensus_succession": "view",
+    "event_replacement": "event",
+}
+
+
+def supersedes_meaning(relation: str | None, from_type: str | None, to_type: str | None) -> SupersedesMeaning | None:
+    """Which meaning a `SUPERSEDES` edge between these endpoint types has; None for any other edge."""
+    if relation is None or normalize_relation_name(relation) != SUPERSEDES:
+        return None
+    for meaning, node_type in SUPERSEDES_ENDPOINT_TYPE.items():
+        if from_type == node_type and to_type == node_type:
+            return meaning
+    return None
+
+
+def is_event_replacement(relation: str | None, from_type: str | None, to_type: str | None) -> bool:
+    """True for an event -> event `SUPERSEDES`: a PM marking one event as replacing another."""
+    return supersedes_meaning(relation, from_type, to_type) == "event_replacement"
+
+
 def normalize_ticker(raw: str | None) -> str | None:
     """Normalize a stock ticker by stripping exchange prefixes like `NYSE: VRT`."""
     if raw is None:
