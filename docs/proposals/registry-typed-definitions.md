@@ -1,13 +1,13 @@
 ---
 proposal_id: "registry-typed-definitions"
-state: PROPOSAL
-witness: builder
+state: FRAMED
+witness: independent
 candidate: "unassigned"
 ---
 
 # Proposal: One Typed Definition per Concept, Flowing from the Registry
 
-Status: draft, written on 2026-12-02 at the requester's request. Not approved. It came up while reopening dated relationships (draft on branch `proposal/dated-relationships`), which would add a fourth copy of "period". That work waits to reuse the `Period` defined here.
+Status: written on 2026-12-02 at the requester's request, and approved by them the same day ("Approve, start Frame"). It came up while reopening dated relationships (draft on branch `proposal/dated-relationships`), which would add a fourth copy of "period". That work waits to reuse the `Period` defined here.
 
 ## Why this came up
 
@@ -64,7 +64,88 @@ None stated.
 
 ## Frame
 
-Not started.
+Candidate: `1ac0980 @ worktree/friendly-noether-ad48ca` (branch `claude/friendly-noether-ad48ca`, rebased on `main` `0828878`). Paths below are under `src/stock_ontology/` unless they start with `tests/`, `docs/` or a root file.
+
+### Verified reality
+- `uv run pytest -q` on the candidate — proves the offline suite was green before this change: 1757 passed in 102s; limit: says nothing about type errors or CI.
+- `uv run --with pyright pyright src/stock_ontology` — proves pyright in its default mode reports 24 errors in 11 files today, 8 of them in `pipeline.py`; limit: run once, with no config. `uv run --with mypy mypy src/stock_ontology --ignore-missing-imports` reports 93 errors in 16 files, so pyright is the cheaper checker.
+- `pyproject.toml` dev dependencies, `uv.lock`, no `.github/` folder — prove no type checker and no CI exist; limit: none.
+- `deploy.sh:221` and `deploy.sh:224-231` — prove deploy already refuses a commit that isn't on `origin/main`, and runs `pytest` on that exact commit unless `--skip-tests` is given (`deploy.sh:25`); limit: it asks GitHub nothing. `gh` is installed on this machine (`/opt/homebrew/bin/gh`), and the remote is `BoomMccloud/ontology-demo`.
+- `registry.py:423`, `:427` — prove the registry is a Pydantic model (`OntologyRegistry`), but `facet_vocabularies` and `facet_schema` are untyped dicts; limit: the facet kinds are still checked at load, by `vocab.facet_schema_problems` (`vocab.py:513`).
+- `vocab.py:448` `FacetKind` and `vocab.py:614` `coerce_facet_value` — prove facet kinds are one closed list with one dispatcher, and that money is already a structured kind (a dict, `_coerce_money` at `vocab.py:587`). This is the existing place a new kind plugs into; limit: `date` accepts a full timestamp (`vocab.py:649-659`).
+- Period copies:
+  - Event facets `period_start` and `period_end`: registry `facet_schema.node.event`, `vocab.py:472-473`, LLM fields at `models.py:259-266`, copied into facets at `pipeline.py:1349`, prompt `llm/prompts.py:132`.
+  - Observation: `models.py:118-119`, built in `observations.py:191-213`.
+  - Catalyst test: `services/processing.py:131`, `:161-170`, `:192-196`.
+  - Read by `web/research/views.py:628-644`, which matches a test to observations by equal start and end strings, and by `db/storage.py:830` and `docs/prototypes/signal_data.py:71`.
+  - Proves three definitions with different rules, as the Proposal says; limit: the DB columns (`db/schema.py:91-98`, `:313-316`) are out of scope.
+- `tests/test_pipeline.py:1866-1897` — proves an event's period is two facets today, that a non-date (`"Q3 2026"`) breaks the schema and is retried, and that a period is not checked against the note's text ("notes name its quarter"); limit: nothing checks that the start is before the end.
+- `tests/test_worker.py:1252-1256` — proves the catalyst test requires whole months today; limit: only on the claim path.
+- `docs/prototypes/demo-data-model.md:47` — proves the contract names `period_start` / `period_end` as event facets on earnings.
+- `git log main` and `grep '"ABOUT"\|"fact"' ontology_registry.json` — prove the parallel ontology cleanup (ABOUT into RELATES_TO, no `fact`) has not merged; limit: its branch may still change `vocab.py`, `models.py`, `llm/prompts.py` and the registry.
+
+### Final primary claim
+- One `Period` model is the only definition of a period. An event's period, an observation's period and a prediction test's period are each that model. A period's ends are dates at the note's level (`2024`, `2024-03` or `2024-03-15`), either end at any level, and the start is not after the end. A change that declares a period another way, or adds a registry facet kind with no shared type, fails the checks that GitHub Actions runs, and `./deploy.sh` refuses to deploy a commit whose checks didn't pass.
+
+### Routing
+- Witness: `independent`
+- Why: it changes what extraction may store on events (stored data), the shape of the event facet in the registry, and the deploy gate. Each crosses a component boundary and reaches stored records and the release lifecycle.
+- Human-owned irreversible action: pushing the branch and the workflow to GitHub, merging into `main`, deploying, and resetting or migrating the production `ontology.db`, where stored earnings events carry the old `period_start` / `period_end` facets.
+
+### Decisive witness
+- Layer: offline unit and pipeline tests, plus the Actions workflow file.
+- Permanent owner: the offline suite (`tests/test_shared_types.py` new, `tests/test_pipeline.py`, `tests/test_vocab.py`), and `.github/workflows/` for the gate.
+- Witness:
+  - `Period` accepts `2019` to `2024-03` and rejects an end before its start or `2024-13`.
+  - An extracted earnings event whose period ends before it starts is stored without a period. With a valid one, it is stored as the one `period` facet.
+  - A test fails when the registry names a facet kind with no shared type, or when a Pydantic model outside the shared module declares a `period_start` / `period_end` field.
+  - The workflow runs `pytest` and `pyright` on push and pull request.
+  - `./deploy.sh --dry-run` refuses a commit with no successful check run.
+
+### Guardrail claims
+- An observation's and a prediction test's stored period is unchanged: still whole months written as their first and last days. A test still matches its observations (`web/research/views.py:628-644`), and still refuses part months (`tests/test_worker.py:1255-1256`).
+- A note that gives a period's start but no end, or the reverse, stores no period. Only a whole period is kept.
+- The offline suite stays green with no live LLM, and `pyright` reports no errors on the candidate.
+
+### Supporting obligations
+- A shared-types module, such as `types.py`, with `PartialDate` and `Period` as Pydantic models. A level-aware rule: the start's first day is not after the end's last day. Unit-test candidates: each level, mixed levels, an invalid month or day, start after end.
+- A `period` facet kind in `vocab.py`:
+  - add it to `FacetKind`;
+  - `coerce_facet_value` delegates to `Period`;
+  - `NODE_FACET_SCHEMA["event"]` uses `period` in place of the two facets;
+  - the registry declares it the same way.
+- The LLM event model gets one `period: Period | None`, and the prompt text follows. `pipeline.py:1349` copies `period` as its own facet.
+- `Observation` and the catalyst test validate through `Period`. Their whole-month rule stays at their own use, as a check on a `Period`, and is not restated.
+- The checks:
+  - a `pyright` dev dependency and its config;
+  - clear the 24 existing errors, or mark a line ignored with its reason where a fix is out of scope;
+  - `.github/workflows/checks.yml` runs `uv sync --locked`, `pytest` and `pyright`;
+  - `deploy.sh` asks `gh` for the commit's check runs and stops unless they succeeded.
+- Update the contract (`docs/prototypes/demo-data-model.md:47`), `README.md` (Tests, Deploying), `docs/deploy.md` and `docs/prototypes/signal_data.py:71`.
+
+### Allowed scope
+- Reuse: the registry's facet-kind list and `coerce_facet_value` (`vocab.py:448`, `:614`), which already hold a structured kind (money). The existing deploy gate in `deploy.sh`. The existing test files as owners.
+- Cheaper alternative:
+  - Rejected: keep the two event facets and add only a pair check. That still leaves three definitions, and dated relationships would need a fourth pair.
+  - Rejected: storing observation and test periods at month level (`2026-10`). That changes the thesis form, matching and stored values, which the claim doesn't need. Whole-month day pairs are already valid `Period`s at day level.
+- Include: the shared-types module; the `period` kind; the event period facet and its LLM field and prompt; `Observation` and catalyst-test validation through `Period`; the two enforcement tests; pyright and its existing errors; the Actions workflow; the `deploy.sh` CI check; the docs above.
+- Exclude/protect:
+  - DB `CHECK`s and columns (a Proposal non-goal).
+  - `Day`, `Money` and `Currency` (later, by the agreed order).
+  - Relationship periods (dated relationships).
+  - `event_date`, `as_of` and their `date` kind.
+  - Thesis form inputs.
+  - Production `ontology.db`.
+  - No `--skip` for the CI check.
+
+### Invariants changed
+- `tests/test_pipeline.py:1866-1897` — today: an earnings event stores its period as two facets, `period_start` and `period_end`, each a separate ISO date. After: one `period` facet `{start, end}`, a `Period`. It is still not checked against the note's text.
+- `tests/test_vocab.py:330-336`, `vocab.py:448` — today: facet kinds are `enum`, `number`, `date`, `text`, `list` and `money`. After: `period` is added, and every kind maps to a shared type.
+- `docs/prototypes/demo-data-model.md:47` — today: optional `period_start` / `period_end` on earnings. After: an optional `period` on earnings.
+- `README.md` "Tests (Offline)" and `docs/deploy.md:19` — today: deploy tests the commit locally. After: deploy also requires the commit's GitHub Actions checks, `pytest` and `pyright`, to have passed.
+
+### Decisions required
+- None.
 
 ## Proof
 
