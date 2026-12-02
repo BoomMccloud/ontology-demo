@@ -1065,7 +1065,7 @@ def test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently
                             facets={"entity_type": "company", "ticker": "NVDA", "sector": "Semiconductors"}))
         db.upsert_ingestion_log("note.md", "doc-0", hashlib.sha256(content.encode()).hexdigest(),
                                 entity_ids=("person", "company"))
-        start = dated if case in {"clear-period", "add-other-period", "add-identical"} else {"basis": "extracted", "role": "CFO"}
+        start = dated if case in {"clear-period", "add-other-period", "add-other-role", "add-identical"} else {"basis": "extracted", "role": "CFO"}
         insert_legacy_edge(db, Edge(id="employment", from_id="person", to_id="company", relation="WORKS_AT",
                                     source_doc_id="doc-0", facets=start))
         db.record_registry_adoption(registry, from_revision=None, plan="fixture")
