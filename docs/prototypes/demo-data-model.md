@@ -77,6 +77,8 @@ Every edge stores a required `basis`: **`extracted`** (read from a source note) 
 | **OWNS** | `entity:company` | `entity:company`, `entity:institution` | `basis` | Ownership stake | 16 |
 | **WORKS_AT** | `entity:person` | `entity:company`, `entity:institution` | `basis` | Employment / affiliation | 33 |
 
+`BUY`, `COMPETE`, `OWNS` and `WORKS_AT` can carry a `period`: a start and an end, each a year, a month or a day as the note states it (`2019`, `2019-03`, `2019-03-15`), and both always present. "Since 2019" in a note that states its own date runs from `2019` to that date. A period whose other end the note doesn't give isn't stored. In one note, edges with the same ends and relation that differ in `period` or in `role`, `area` or `product_type` are separate edges. An edge with no period is unknown, and not "always". A denied relationship ("A doesn't compete with B") isn't stored.
+
 Breakdown of evidence edges in `ontology.db`: `SUPPORTS` (42 extracted, 381 synthesized), `CONTRADICTS` (3 extracted, 118 synthesized). All synthesized evidence edges point to a `view:consensus`.
 
 ### Observations
@@ -104,7 +106,7 @@ An Observation is one note putting one value on one metric, for one company and 
 | # | Action | Target | Fixed choices / constraints | Stored in | Status |
 | --- | --- | --- | --- | --- | --- |
 | **O1** | **Process note** | Source document | Ingestion extracts valid `nodes` + `extracted` `edges`, and Observations, refreshes `view:consensus` (via `upsert_consensus_view`), and queues a job that suggests eligible C6 links. It doesn't suggest C4 links yet. Notes are append-only: an append is a new note. Ingestion stores the note's publish date when the note states the exact day it was published, and leaves it empty otherwise. It's set once, at ingestion. | `nodes`, `edges`, `observations`, `ingestion_log`, `note_entities` | Ingestion and C6 suggestions built; C4 suggestions not built |
-| **O2** | **Relationship correction** | Extracted edge (`basis = extracted`) | **Add**, **Change**, or **Delete**. Endpoints and relation must match `ontology_registry.json` (e.g., adding `SUPPORTS`/`CONTRADICTS` onto `view:rumor`, or setting `EXPOSED_TO.sentiment`). A PM can add and remove an event `SUPERSEDES` mark, in the newer event's note. An event can't replace itself, and replacements can't form a loop. Cannot edit `synthesized` edges. | `edges` (correction job) | Built |
+| **O2** | **Relationship correction** | Extracted edge (`basis = extracted`) | **Add**, **Change**, or **Delete**. Endpoints and relation must match `ontology_registry.json` (e.g., adding `SUPPORTS`/`CONTRADICTS` onto `view:rumor`, or setting `EXPOSED_TO.sentiment`). A PM can add and remove an event `SUPERSEDES` mark, in the newer event's note. An event can't replace itself, and replacements can't form a loop. A PM can set or clear the `period` of a `BUY`, `COMPETE`, `OWNS` or `WORKS_AT` edge. Cannot edit `synthesized` edges. | `edges` (correction job) | Built |
 | **O3** | **Person accuracy correction** | `entity:person` | `accuracy` ∈ `{high, medium, low}` (plus `role`, `organization` edits). Never set on a source document or institution. | `nodes.facets_json` | Built |
 | **O4** | **Theme discovery & stage** | `theme` / uncovered `entity:company` | Edit `theme.stage` ∈ `{emerging, accelerating, consensus, fading}`. For an `entity:company` linked to a `theme` (via `EXPOSED_TO`, or `ABOUT` + `RELATES_TO`) with **no** `claim_theses` row: **`Add thesis`** (opens C1/C2 form prefilled) or **`Leave uncovered`** (writes nothing). | `nodes.facets_json` / `claim_theses` | Theme stage & candidate listing built |
 
@@ -393,10 +395,11 @@ The date beside a source note is its record's date, not a stored publish date.
 | Grading (C4, C5) | Built: worker jobs match an event, mark Did not occur and grade, and `settle_by` is required | Nothing |
 | Evidence (C6) | Built in `claim_evidence(thesis_id NOT NULL, catalyst_id, node_id NOT NULL, polarity, basis)` | Nothing |
 | Replaced events | Built as the event `SUPERSEDES` mark (O2) | Nothing |
+| Relationship periods | `period` on `BUY`, `COMPETE`, `OWNS` and `WORKS_AT` | Notes ingested before it have none |
 | Suggestions for C4 and C6 | C6: built, an LLM job suggests links for a newly logged note. C4: not built | Event-match suggestions. Until then people match events by hand |
 | Reprocessing a note with a matched event | Fails on the foreign key, or aborts the run | The protections in the epic's Phase 2 section |
 
-No other field or table is added except a note's publish date, Observations, the metric list, a company's reporting currency and a catalyst's measurable test. No node type is added. The only addition to the ontology's relations is the event `SUPERSEDES` mark.
+No other field or table is added except a note's publish date, Observations, the metric list, a company's reporting currency, a catalyst's measurable test and a relationship's period. No node type is added. The only addition to the ontology's relations is the event `SUPERSEDES` mark.
 
 ### Decisions (29 Nov 2026)
 
@@ -406,7 +409,7 @@ No other field or table is added except a note's publish date, Observations, the
 4. **Every prediction has a Settle by date.** Passing it only asks.
 5. **An event from before the catalyst was added** can't resolve it. No exceptions.
 6. **An undated record** can't resolve a catalyst or be evidence.
-7. **No other new fields in this version, except a note's publish date, Observations, the metric list, reporting currency and the measurable test.** No suggestions table, processed date or history table.
+7. **No other new fields in this version, except a note's publish date, Observations, the metric list, reporting currency, the measurable test and a relationship's period.** No suggestions table, processed date or history table.
 8. **Notes are append-only.** An append is a new note, and a note with a matched event is never extracted again.
 9. **Market consensus excludes `pm_view`,** and is separate from the House view in `claim_theses`.
 10. **`fact` stays an event type** and never resolves a catalyst.
