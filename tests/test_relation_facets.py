@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -36,8 +38,9 @@ def _person(node_id: str) -> Node:
 
 
 class _FakeLLM:
-    def __init__(self, edges: list[dict[str, Any]]) -> None:
+    def __init__(self, edges: list[dict[str, Any]], extra_entities: list[dict[str, Any]] | None = None) -> None:
         self.edges = edges
+        self.extra_entities = extra_entities or []
         self.calls = 0
 
     def format_chain_summary(self) -> str:
@@ -55,6 +58,7 @@ class _FakeLLM:
                      "facets": [{"key": "sector", "value": "Tech"}]},
                     {"temp_id": "p1", "name": "Jo Lee", "summary": "p", "entity_type": "person",
                      "facets": [{"key": "role", "value": "CEO"}, {"key": "organization", "value": "Acme"}]},
+                    *self.extra_entities,
                 ],
                 "themes": [{"temp_id": "t1", "name": "AI Capex", "summary": "t", "stage": "emerging"}],
                 "edges": self.edges,
@@ -263,3 +267,133 @@ def test_product_is_no_longer_an_entity_type(tmp_path: Path) -> None:
     reg = load_registry(SHIPPED)
     with OntologyDB(tmp_path / "t.db", embedding_dim=DIM, registry=reg) as db, pytest.raises(FacetSchemaError):
         db.upsert_node(Node(id="x", node_type="entity", name="x", summary="x", facets={"entity_type": "product"}))
+
+
+# Dated relationships: a relationship's `period` and scope (`role`, `area`, `product_type`) are part of its
+# identity within one note. Periods are the shared `Period`, stored as `{start, end}` at the note's level.
+
+_BETA = {"temp_id": "c2", "name": "Beta Tools", "summary": "c", "entity_type": "company",
+         "facets": [{"key": "sector", "value": "Tech"}]}
+
+
+def _edge(relation: str, from_ref: str, to_ref: str, **facets: Any) -> dict[str, Any]:
+    return {"from_ref": from_ref, "to_ref": to_ref, "relation": relation,
+            "facets": [{"key": key, "value": value if isinstance(value, str) else json.dumps(value)}
+                       for key, value in facets.items()]}
+
+
+def _stored_edges(db_path: Path, relation: str) -> list[dict[str, Any]]:
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as db:
+        rows = db.conn.execute(
+            "SELECT from_id, to_id, facets_json FROM edges WHERE relation = ? ORDER BY id", (relation,)
+        ).fetchall()
+    return [{"from_id": r[0], "to_id": r[1], **json.loads(r[2])} for r in rows]
+
+
+def _relationship_rows(page_html: str) -> list[str]:
+    section = re.search(r"<table class=\"portal-table\">.*?<tbody>(.*?)</tbody>", page_html, re.S)
+    assert section is not None, "the record page lists no relationships"
+    return [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", row)))
+            for row in re.findall(r"<tr>(.*?)</tr>", section[1], re.S)]
+
+
+def test_one_note_keeps_relationships_apart_by_period_and_scope_and_both_ends_show_them(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from stock_ontology.config import Settings
+    from stock_ontology.registry import CompanySpec, FiscalYearEntry
+    from stock_ontology.web import create_app
+    from web_support import FakeWebLLM
+
+    reg = load_registry(SHIPPED)
+    reg.companies.append(CompanySpec(name="Acme", ticker="ACMX", fiscal_year=[FiscalYearEntry(year_end_month=12)]))
+    llm = _FakeLLM(
+        [
+            _edge("WORKS_AT", "p1", "c1", role="CFO", period={"start": "2019", "end": "2024"}),
+            _edge("WORKS_AT", "p1", "c1", role="CEO", period={"start": "2024", "end": "2026-11"}),
+            _edge("COMPETE", "c1", "c2", area="Etching"),
+            _edge("COMPETE", "c1", "c2", area="lithography"),
+            # Differs from "Etching" only in case and spacing: the same edge.
+            _edge("COMPETE", "c1", "c2", area="  etching "),
+            # Another relation keeps today's identity: two EXPOSED_TO edges with the same ends are one.
+            _edge("EXPOSED_TO", "c1", "t1", sentiment="positive"),
+            _edge("EXPOSED_TO", "c1", "t1", sentiment="negative"),
+        ],
+        extra_entities=[_BETA],
+    )
+    db_path, report = _ingest(tmp_path, llm, reg)
+    assert report.errors == [] and llm.calls == 1
+
+    works = _stored_edges(db_path, "WORKS_AT")
+    assert sorted((e["role"], e.get("period")) for e in works) == [
+        ("CEO", {"start": "2024", "end": "2026-11"}),
+        ("CFO", {"start": "2019", "end": "2024"}),
+    ], "a CFO and a later CEO link from one note must be two edges, each with its own period"
+    competes = _stored_edges(db_path, "COMPETE")
+    assert sorted(e["area"].strip().casefold() for e in competes) == ["etching", "lithography"], (
+        "two areas are two COMPETE edges; a spelling that differs only in case or spacing is not a third")
+    assert len(_stored_edges(db_path, "EXPOSED_TO")) == 1
+
+    # A reader of either end's ontology page sees each relationship with its own period.
+    settings = Settings(db_path=db_path, registry_path=tmp_path / "registry.json", data_dir=tmp_path / "data",
+                        embedding_dim=DIM)
+    save_registry(reg, settings.registry_path)
+    with OntologyDB(db_path, embedding_dim=DIM, registry=reg) as db:
+        db.record_registry_adoption(reg, from_revision=None, plan="fixture")
+        person_id = next(n.id for n in db.list_nodes(node_type="entity") if n.facets.get("entity_type") == "person")
+    client = TestClient(create_app(settings, llm=FakeWebLLM()))
+    for params in ({"kind": "people", "record": person_id}, {"kind": "companies", "record": "Acme"}):
+        page = client.get("/ontology", params={"tab": "registry", "lang": "en", **params})
+        assert page.status_code == 200, page.text
+        rows = [row for row in _relationship_rows(page.text) if "Jo Lee" in row]
+        assert any("CFO" in row and "2019 – 2024" in row and "CEO" not in row for row in rows), (params, rows)
+        assert any("CEO" in row and "2024 – 2026-11" in row and "CFO" not in row for row in rows), (params, rows)
+
+
+def test_same_scope_edges_that_differ_only_in_period_are_two_edges(tmp_path: Path) -> None:
+    llm = _FakeLLM([
+        _edge("WORKS_AT", "p1", "c1", role="Director", period={"start": "2015", "end": "2018"}),
+        _edge("WORKS_AT", "p1", "c1", role="Director", period={"start": "2021-03", "end": "2026"}),
+    ])
+    db_path, report = _ingest(tmp_path, llm, load_registry(SHIPPED))
+    assert report.errors == []
+    assert sorted(e["period"]["start"] for e in _stored_edges(db_path, "WORKS_AT")) == ["2015", "2021-03"]
+
+
+def test_period_is_not_stored_when_reversed_or_on_a_relation_without_one_and_the_note_still_ingests(
+    tmp_path: Path,
+) -> None:
+    llm = _FakeLLM([
+        _edge("WORKS_AT", "p1", "c1", role="CFO", period={"start": "2024", "end": "2019"}),
+        _edge("EXPOSED_TO", "c1", "t1", sentiment="positive", period={"start": "2019", "end": "2024"}),
+    ])
+    db_path, report = _ingest(tmp_path, llm, load_registry(SHIPPED))
+    assert report.errors == [] and report.files_processed == 1
+    [works] = _stored_edges(db_path, "WORKS_AT")
+    assert works["role"] == "CFO" and "period" not in works, "a reversed period is never stored"
+    [exposed] = _stored_edges(db_path, "EXPOSED_TO")
+    assert "period" not in exposed, "only BUY, COMPETE, OWNS and WORKS_AT carry a period"
+
+
+def test_repair_does_not_merge_one_notes_edges_that_differ_in_period_or_scope(tmp_path: Path) -> None:
+    reg = load_registry(SHIPPED)
+    with OntologyDB(tmp_path / "o.db", embedding_dim=DIM, registry=reg) as db:
+        db.upsert_node(_person("p"))
+        db.upsert_node(_company("c"))
+        db.upsert_node(_company("d"))
+        db.upsert_ingestion_log("note.md", "doc_1", "hash", "2026-01-01", entity_ids=("p", "c", "d"))
+        for edge_id, relation, to_id, facets in (
+            ("e1", "WORKS_AT", "c", {"role": "CFO", "period": {"start": "2019", "end": "2024"}}),
+            ("e2", "WORKS_AT", "c", {"role": "CEO", "period": {"start": "2024", "end": "2026"}}),
+            ("e3", "WORKS_AT", "c", {"role": "CEO", "period": {"start": "2010", "end": "2012"}}),
+            ("e4", "COMPETE", "d", {"area": "Etching"}),
+            ("e5", "COMPETE", "d", {"area": "Lithography"}),
+            ("e6", "COMPETE", "d", {"area": "ETCHING "}),
+        ):
+            source = "p" if relation == "WORKS_AT" else "c"
+            insert_legacy_edge(db, Edge(id=edge_id, from_id=source, to_id=to_id, relation=relation,
+                                        source_doc_id="doc_1", facets={"basis": "extracted", **facets}))
+        report = repair_ontology(db, reg)
+        kept = sorted(r[0] for r in db.conn.execute("SELECT id FROM edges"))
+    assert kept == ["e1", "e2", "e3", "e4", "e5"], "repair merges only the area that differs in case and spacing"
+    assert report.duplicate_edges_deleted == 1

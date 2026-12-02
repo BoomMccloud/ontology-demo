@@ -1,6 +1,6 @@
 ---
 proposal_id: "dated-relationships"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "eeaa9ea @ worktree/observation-wrong-metric-a1bd45"
 ---
@@ -143,7 +143,46 @@ Candidate: `eeaa9ea @ worktree/observation-wrong-metric-a1bd45 (branch claude/da
 
 ## Proof
 
-Not started.
+Candidate: `1a51569 @ worktree/observation-wrong-metric-a1bd45` (branch `claude/dated-relationships-9ad8d6`). Production code is the same as `eeaa9ea`. The only changes are the uncommitted witness tests below.
+
+**Protected witness**
+- Primary: one note's relationships stay apart by period and scope, and a reader of either end sees each one with its period. Test: `tests/test_relation_facets.py` / `test_one_note_keeps_relationships_apart_by_period_and_scope_and_both_ends_show_them`
+  - Defect and boundary: `upsert_edge` merges one note's edges with the same `(from, to, relation, doc)` and keeps the first facet value of each, so a second role, area or period is lost. The registry declares no relation `period`, and the record page shows facets raw. The test crosses extraction, then pipeline, then `ontology.db`, then the `/ontology` registry record page.
+  - Assertion: a fake extraction holds `WORKS_AT` twice (CFO 2019–2024, CEO 2024–2026-11), `COMPETE` with areas "Etching", "lithography" and "  etching ", and `EXPOSED_TO` twice. The note ingests with no errors in one call. It stores exactly two `WORKS_AT` edges, each with its own `{start, end}` period. It stores two `COMPETE` edges, because the area that differs only in case and spacing is not a third. It stores one `EXPOSED_TO` edge, which is today's identity for the other relations. On both the person's record page (`kind=people`) and the company's (`kind=companies`, Acme added as a registry company), separate relationship rows show "CFO … 2019 – 2024" and "CEO … 2024 – 2026-11". Proves the primary claim. Limit: the display check is text in a table row; it does not test the entity/neighborhood display merges (`related_map`, `edges_by_key`) or edges across two notes.
+- Primary, period only: `tests/test_relation_facets.py` / `test_same_scope_edges_that_differ_only_in_period_are_two_edges`
+  - Defect and boundary: the same `upsert_edge` merge. Pipeline to `ontology.db`.
+  - Assertion: two `WORKS_AT` "Director" edges whose periods start in 2015 and 2021-03 are stored as two edges. Proves that period alone separates edges. Limit: storage only.
+- Primary, invalid period: `tests/test_relation_facets.py` / `test_period_is_not_stored_when_reversed_or_on_a_relation_without_one_and_the_note_still_ingests`
+  - Defect and boundary: an undeclared edge facet passes through `check_facets` unchanged, so a reversed period, or a period on `EXPOSED_TO`, is stored. Pipeline to `ontology.db`.
+  - Assertion: the note ingests (`errors == []`, 1 file processed). The `WORKS_AT` edge keeps role CFO and has no `period`. The `EXPOSED_TO` edge has no `period`. Proves an invalid or undeclared period is not stored and the note is kept. Limit: it does not count regeneration attempts. Note for the Build author: this means dropping `period` on undeclared relations, while other undeclared facets (e.g. `confidence` on `COMPETE`, which an existing test checks) stay free-form.
+- Guardrail, repair: `tests/test_relation_facets.py` / `test_repair_does_not_merge_one_notes_edges_that_differ_in_period_or_scope`
+  - Defect and boundary: `repair._delete_duplicate_edges` groups by `(from, to, relation, doc)`. The test runs `repair_ontology` over stored rows.
+  - Assertion: six legacy rows in one note are three `WORKS_AT` rows (CFO 2019–2024, CEO 2024–2026, CEO 2010–2012) and three `COMPETE` rows (Etching, Lithography, "ETCHING "). After repair the edges kept are `e1` to `e5`, and `duplicate_edges_deleted == 1`. Proves repair does not re-merge edges this change keeps apart, and still merges a case or spacing variant. Limit: one note only.
+- Guardrail, O2 correction: `tests/test_web_ontology.py` / `test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently_dated_edge[set-period|clear-period|add-other-period|add-other-role|add-identical]`
+  - Defect and boundary: `check_note_edge` refuses `period` as a field the registry doesn't list, and its `existing` check uses only `(from, to, relation)`. The test goes HTTP preview, then confirm, then the worker job, then `ontology.db`, using the shipped registry.
+  - Assertion: a PM can set a period on an undated edge and clear one from a dated edge (the stored facets match). Adding a `WORKS_AT` that differs from the note's edge only in period, or only in role, is accepted, and the note then holds both edges. Adding an identical one returns 409 ("already records"). Proves the O2 guardrail. Limit: it does not cover the `editor.js` period field or `facetValue` parsing in the browser.
+- Protected paths: `tests/test_relation_facets.py`, `tests/test_web_ontology.py`. This covers the new tests above and the `_FakeLLM(extra_entities=…)` helper extension, plus the `html` and `re` imports, in `tests/test_relation_facets.py`.
+- Protected revision: uncommitted working tree on `1a51569`. Git blob `b34ff14a9192e7e7f99a88d0f85f29ca8d13c917` (`tests/test_relation_facets.py`) and `23317502b8d4162aefc8914de1d400c885a81162` (`tests/test_web_ontology.py`). Compare with `git hash-object`.
+
+**Red evidence**
+- `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"` → 9 failed, 40 deselected. Every failure is an assertion on missing behaviour:
+  - only one `WORKS_AT` edge is stored (the CFO edge; the CEO edge is merged away);
+  - `['2015'] != ['2015', '2021-03']`;
+  - a reversed `{"start":"2024","end":"2019"}` is stored;
+  - repair keeps `['e1','e4']`;
+  - O2 preview returns 422 "Choose editable relationship fields from the applied registry."
+- Probes to rule out setup errors (run in scratchpad copies, then deleted):
+  - With the storage assertions off, both record pages render and fail only for the missing period text and the missing second row (person page: `' Jo Lee WORKS_AT → Acme Role CFO note.md '`; the company page fails the same way).
+  - With only `period` added to `WORKS_AT` in memory, `set-period`, `clear-period` and `add-identical` pass. `add-other-period` and `add-other-role` then fail with 409 "This note already records that relationship.", which is the missing edge identity.
+- Full suite: `uv run pytest -q -p no:cacheprovider` → 9 failed (exactly the witnesses above), 1787 passed (equals the Frame baseline).
+- The primary claim and the repair and O2 guardrails have no proof until the command above is observed RED.
+
+**Supporting test plan**
+- The edge-identity helper derived from the registry (relation's text and period facets, text case-folded and spaces collapsed) → Build: unit tests in `tests/test_relation_facets.py`. Catches: same ends differing in period, in role, in case only; no facets; two notes kept as two.
+- Extraction prompts: ask for `period` as `{start, end}` at the note's level, "since X" closed at the note's own date, omitted when an end isn't known, and no denied relationship emitted → Build: a prompt-text assertion in `tests/test_relation_facets.py`, next to `test_product_is_no_longer_an_entity_type`. Catches a prompt that never asks for dates or invites open or denied links. This is a one-module check; fake LLMs can't witness model behaviour.
+- `format_facet_value` renders a period as `start – end` → Build: a unit assertion in the existing web/shared tests. Catches raw JSON shown for a period.
+- Entity-page and neighborhood display merges (`related_map`/`dup_rel`, `edges_by_key` in `db/storage.py`) keep same-note edges that differ in period or scope apart → Build: an assertion in the owner of those views. Catches the display merge hiding a second role or period.
+- O2 editor `facetValue` parses kind `period` from `start/end` and clears it when empty → Build: extend the existing `editor.js` static-script test in `tests/test_web_ontology.py`. Catches a period field the browser can't submit.
 
 ## Build
 
