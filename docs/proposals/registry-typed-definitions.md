@@ -2,7 +2,7 @@
 proposal_id: "registry-typed-definitions"
 state: FRAMED
 witness: independent
-candidate: "unassigned"
+candidate: "1ac0980 @ worktree/friendly-noether-ad48ca"
 ---
 
 # Proposal: One Typed Definition per Concept, Flowing from the Registry
