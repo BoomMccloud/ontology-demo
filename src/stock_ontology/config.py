@@ -220,7 +220,7 @@ class Settings(BaseModel):
         if self.llm_provider != "auto":
             return _dedupe([self.llm_provider, *self.llm_fallback_providers])
 
-        configured = [p for p in DEFAULT_PROVIDER_ORDER if self.is_provider_configured(p)]
+        configured: list[ProviderName] = [p for p in DEFAULT_PROVIDER_ORDER if self.is_provider_configured(p)]
         for fb in self.llm_fallback_providers:
             if fb not in configured:
                 configured.append(fb)
@@ -233,7 +233,7 @@ class Settings(BaseModel):
         if self.embedding_providers:
             return _dedupe(list(self.embedding_providers))
 
-        chain = [p for p in self.resolve_provider_chain() if self.supports_embeddings(p)]
+        chain: list[ProviderName] = [p for p in self.resolve_provider_chain() if self.supports_embeddings(p)]
         if chain:
             return chain
 

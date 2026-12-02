@@ -18,6 +18,7 @@ from typing import Any
 from stock_ontology.dates import is_iso_day, states_day
 from stock_ontology.models import ExtractedObservation, Node, Observation
 from stock_ontology.registry import CompanySpec, MetricSpec, OntologyRegistry
+from stock_ontology.types import Period
 
 _SCALES = {
     "k": 10**3, "thousand": 10**3, "m": 10**6, "mn": 10**6, "mm": 10**6, "million": 10**6, "b": 10**9, "bn": 10**9,
@@ -243,7 +244,7 @@ def read_observation(
     # Both ends must be stated, in one currency that the model's doesn't contradict. A percent has none.
     low, high = (
         {"%" if percent else _stated_currency(n, words, company) for n in numbers
-         if n.amount * (n.scale or 1) == Decimal(str(end))}
+         if n.amount is not None and n.amount * (n.scale or 1) == Decimal(str(end))}
         for end in (item.low, item.high)
     )
     currencies = (low & high) - {None}
@@ -253,7 +254,7 @@ def read_observation(
         return None
     as_of = item.as_of if item.as_of and is_iso_day(item.as_of) and states_day(text, item.as_of) else None
     return Observation(
-        **ids, metric=metric.name, kind=item.kind, period_start=period[0], period_end=period[1],
+        **ids, metric=metric.name, kind=item.kind, period=Period.model_validate({"start": period[0], "end": period[1]}),
         low=item.low, high=item.high, currency=None if percent else currencies.pop(), words=line,
         as_of=date.fromisoformat(as_of).isoformat() if as_of else None,
     )

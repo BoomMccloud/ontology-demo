@@ -361,7 +361,7 @@ class SearchFilters:
 
         subtype_nt, bare_subtype = split_qualified_value(subtype)
         status_nt, bare_status = split_qualified_value(status)
-        relation_name = normalize_relation_name(relation) if clean(relation) else ""
+        relation_name = normalize_relation_name(relation) if relation and clean(relation) else ""
         return cls(
             node_type=node_type if node_type in NODE_TYPES else None,  # type: ignore[arg-type]
             subtype=parse_category_filter(bare_subtype),

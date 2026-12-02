@@ -27,6 +27,7 @@ from typing import Any
 
 from stock_ontology.config import NoteConflictError, Settings, note_revision
 from stock_ontology.db import TERMINAL_STATES, Job, LeaseLostError, OntologyDB, RegistryChangedError
+from stock_ontology.models import NodeType
 from stock_ontology.observations import measurable
 from stock_ontology.pipeline import IngestionPipeline, IngestReport, reembed_all_nodes, reembed_nodes
 from stock_ontology.registry import (
@@ -127,7 +128,8 @@ def _rollout_record_metadata(
         raise ServiceError("conflict", "This revision requires a full CLI registry apply.")
 
     diff = []
-    for group, node_type in (("companies", "entity"), ("themes", "theme")):
+    groups: tuple[tuple[str, NodeType], ...] = (("companies", "entity"), ("themes", "theme"))
+    for group, node_type in groups:
         for old, new in zip(getattr(applied, group), getattr(target, group), strict=True):
             edits = changed_fields(old.model_dump(), new.model_dump())
             if not edits:

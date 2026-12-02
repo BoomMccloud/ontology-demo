@@ -153,7 +153,7 @@ def _migrated_money(value: Any, rel_path: Any, data_dir: Path | str | None) -> A
     except ValueError:
         match = _MONEY_NUMBER_RE.fullmatch(str(value).strip()) if not isinstance(value, bool) else None
         currency = _note_currency(rel_path, match["number"], data_dir) if match else None
-        if currency is None:
+        if match is None or currency is None:
             return None
         return coerce_facet_value("money", f"{currency} {match['number']}{match['plus'] or ''}")
 

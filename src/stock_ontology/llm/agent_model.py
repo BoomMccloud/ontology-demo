@@ -170,7 +170,7 @@ class AgentModelChain:
 
 def build_agent_models(settings: Settings) -> AgentModelChain:
     """The agent's model chain from the configured chat providers, skipping unconfigured ones."""
-    names = [n for n in settings.resolve_provider_chain() if settings.is_provider_configured(n)]
+    names: list[ProviderName] = [n for n in settings.resolve_provider_chain() if settings.is_provider_configured(n)]
     if not settings.llm_fallback_enabled:
         names = names[:1]
     return AgentModelChain(

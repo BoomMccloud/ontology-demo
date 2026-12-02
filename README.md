@@ -145,7 +145,7 @@ uv run stock-ontology serve --host 127.0.0.1 --port 8000
 
 ## Deploying
 
-Run `./deploy.sh` after pushing `main`. See [docs/deploy.md](docs/deploy.md).
+Run `./deploy.sh` after pushing `main`. It deploys a commit only after its GitHub Actions checks (`pytest` and `pyright`, `.github/workflows/checks.yml`) passed. See [docs/deploy.md](docs/deploy.md).
 
 ## Ingestion Constraints
 
@@ -170,6 +170,9 @@ Run `./deploy.sh` after pushing `main`. See [docs/deploy.md](docs/deploy.md).
 - Never give a facet the registry requires (`facet_schema`) an ingest fallback, and give `IngestionPipeline` the loaded registry so it calls `OntologyDB.use_registry`. A missing or out-of-vocabulary required facet, or a `name` or `summary` over the registry's `metadata_max_length`, must fail the write with `FacetSchemaError`, which the pipeline answers by regenerating the extraction (3 calls, then the note fails). A bad optional `date` or `money` value (`as_of: Q3 2026`, `target_price: $650`) also regenerates; if it is still bad on the last attempt, only that facet is dropped and counted in `IngestReport.invalid_facets_dropped`. Any other optional official facet that cannot be coerced, including an optional enum outside its vocabulary, is dropped before the write (`OntologyRegistry.drop_uncoercible_optional`), as is any bad consensus facet, and the note is kept. `target_price` is `{amount, currency[, qualifier]}`; `repair` migrates older values, reading a missing currency from the source note. An extracted edge whose relation the registry does not map, or whose endpoints break the relation's `from_types` and `to_types`, is held in `pending_edges` (never dropped), counted in `IngestReport.unmapped_relations_pending` and the `ingest` output, and the note is kept. The extraction catalog lists each entity type's required facets from the registry.
   **Why:** the extraction models filled every omitted or unknown subtype with its fallback (`view_type` became `analyst_report`), so a missing subtype could never be detected, and official facets were not typed or enforced on write (proposal `typed-registry-schema`, 2026-11-23).
   **Guarded by:** `tests/test_official_facets.py::test_ingest_regenerates_extraction_missing_required_view_type`, `tests/test_official_facets.py::test_ingest_fails_note_after_regeneration_cap`, `tests/test_official_facets.py::test_ingest_drops_uncoercible_optional_facet_and_keeps_note`, `tests/test_official_facets.py::test_default_db_without_registry_refuses_missing_required_or_wrong_kind_facet`, `tests/test_official_facets.py::test_ingest_drops_optional_enum_outside_vocabulary_and_keeps_note`, `tests/test_official_facets.py::test_ingest_skips_unmapped_edge_keeps_mapped_edge_and_note`, `tests/test_pipeline.py::test_over_length_summary_fails_the_note_after_the_regeneration_cap`, and `tests/test_pipeline.py::test_consensus_synthesis_drops_uncoercible_optional_facet`.
+- Declare a shared concept once, in `stock_ontology.types`, and use that model everywhere else: a period is `Period` (`{start, end}`, each end `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, the start not after the end). Never give a Pydantic model its own `period_start` / `period_end` fields, and give every registry facet kind its type in `vocab.FACET_KIND_TYPES`. A use that needs more, such as an observation's whole months, checks that on a `Period`.
+  **Why:** a period was defined three ways with different rules (event facets, observations, prediction tests), and dated relationships would have added a fourth (proposal `registry-typed-definitions`, 2026-12-02).
+  **Guarded by:** `tests/test_vocab.py::test_no_model_outside_the_shared_types_module_restates_a_period`, `::test_every_facet_kind_maps_to_a_shared_type`, and `tests/test_shared_types.py`.
 - Keep registry publication and application separate. Use `registry-publish` and `registry-apply` for CLI confirmations. To confirm a browser record edit, start `serve --registry-actions` on a literal loopback address and open its exact local URL. Offer browser application only for an outstanding browser publication whose worker plan has been reviewed. Pin ordinary ingestion to the applied registry and write audit suggestions to a separate file.
   **Why:** the older checkout could change the live stamp while retaining incompatible price values (proposal `registry-governance`, 2026-11-23).
   **Guarded by:** `tests/test_registry_governance.py::test_publish_and_apply_require_separate_interactive_decisions`, `tests/test_registry_governance.py::test_writable_open_does_not_migrate_to_candidate_registry`, and `tests/test_registry_governance.py::test_audit_writes_proposals_without_changing_official_registry`.
@@ -292,4 +295,7 @@ Run `./deploy.sh` after pushing `main`. See [docs/deploy.md](docs/deploy.md).
 
 ```bash
 uv run pytest -v
+uv run pyright
 ```
+
+GitHub Actions runs both on every push and pull request (`.github/workflows/checks.yml`), and `./deploy.sh` refuses a commit whose checks didn't pass or haven't finished. `pyright` checks `src/`.

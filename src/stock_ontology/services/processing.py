@@ -23,11 +23,14 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from stock_ontology.config import Settings, note_revision
 from stock_ontology.db import Job, read_jobs
 from stock_ontology.dates import is_whole_months
 from stock_ontology.search import resolve_safe_note_path
 from stock_ontology.services.errors import ServiceError
+from stock_ontology.types import Period
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +178,7 @@ def _claim_number(params: dict[str, Any], key: str) -> float:
     value = params.get(key)
     plain = _NUMBER.fullmatch(value.strip()) if isinstance(value, str) else type(value) in (int, float)
     try:
-        number = float(value) if plain else math.nan
+        number = float(value) if plain and value is not None else math.nan
     except OverflowError:
         number = math.inf
     if not math.isfinite(number):
@@ -193,7 +196,11 @@ def _claim_test(params: dict[str, Any]) -> dict[str, Any]:
         "operator": _claim_choice(params, "operator", OPERATORS), "threshold": _claim_number(params, "threshold"),
         "currency": _claim_text(params, "currency") or None,
     }
-    if not is_whole_months(test["period_start"], test["period_end"]):
+    try:
+        period = Period.model_validate({"start": test["period_start"], "end": test["period_end"]})
+    except ValidationError:
+        period = None
+    if period is None or not is_whole_months(period.start.root, period.end.root):
         raise _invalid("The period must be whole months, from the first day of one to the last day of one.")
     return test
 

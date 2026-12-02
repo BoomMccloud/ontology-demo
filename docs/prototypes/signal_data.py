@@ -68,7 +68,9 @@ def load_records(nodes, edges, companies):
         if not is_record(n):
             continue
         f, source = n["facets"], n["facets"].get("source")
-        period = [day(f.get("period_start")), day(f.get("period_end"))]
+        # An event's `period` is the shared Period: `{start, end}`, each a year, a month or a day as the note wrote it.
+        stored = f.get("period") if isinstance(f.get("period"), dict) else {}
+        period = [day(stored.get(end)) or (stored.get(end) or "") for end in ("start", "end")]
         record = {
             "id": n["id"], "title": n["name"], "text": n["summary"],
             "rec": f"{n['type']}:{f.get('event_type') or f.get('view_type')}",

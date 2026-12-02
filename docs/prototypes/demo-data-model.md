@@ -44,7 +44,7 @@ Theses, catalysts and evidence links are **not** ontology nodes. They live in th
 | **rumored** | Reported but unconfirmed | 2 | Never |
 | **upcoming** | Expected to happen | 0 | Never |
 
-Other event facets: optional `sentiment` (`positive`, `negative`, `neutral`, `mixed`), optional `event_date` (38 of 79 in `ontology.db` have one; an undated event can't resolve a catalyst or be evidence), and optional `period_start` / `period_end` on earnings.
+Other event facets: optional `sentiment` (`positive`, `negative`, `neutral`, `mixed`), optional `event_date` (38 of 79 in `ontology.db` have one; an undated event can't resolve a catalyst or be evidence), and an optional `period` on earnings: `{start, end}`, the shared `Period`, each end a year, month or day (`2024`, `2024-03`, `2024-03-15`) as the note states it, the start not after the end.
 
 ### View types
 

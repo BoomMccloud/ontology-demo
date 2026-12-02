@@ -22,6 +22,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal, cast, get_args
 
+from stock_ontology.types import Period
+
 EntityType = Literal["company", "person", "institution", "sector", "region"]
 EventType = Literal["fact", "news", "earnings", "catalyst", "meeting"]
 EventStatus = Literal["occurred", "upcoming", "rumored"]
@@ -445,8 +447,19 @@ def out_of_vocabulary_node_facets(node_type: str, facets: dict[str, Any]) -> dic
 # Facet schema: each official facet's value kind and whether it is required
 # ---------------------------------------------------------------------------
 
-FacetKind = Literal["enum", "number", "date", "text", "list", "money"]
+FacetKind = Literal["enum", "number", "date", "text", "list", "money", "period"]
 FACET_KINDS: tuple[str, ...] = get_args(FacetKind)
+# The type each facet kind's value is. A kind is added here and in `stock_ontology.types` together; a test fails
+# when one is missing. `Day` and `Money` replace the plain types below in turn.
+FACET_KIND_TYPES: dict[str, type] = {
+    "enum": str,
+    "number": float,
+    "date": str,
+    "text": str,
+    "list": list,
+    "money": dict,
+    "period": Period,
+}
 
 
 @dataclass(frozen=True)
@@ -469,8 +482,7 @@ NODE_FACET_SCHEMA: dict[str, dict[str, FacetSpec]] = {
         "status": _ENUM,
         "sentiment": _ENUM,
         "event_date": FacetSpec("date"),
-        "period_start": FacetSpec("date"),
-        "period_end": FacetSpec("date"),
+        "period": FacetSpec("period"),
     },
     "view": {
         "view_type": _REQUIRED_ENUM,
@@ -625,7 +637,7 @@ def coerce_facet_value(
     A number may arrive as a numeric string (`"630"` becomes `630`). A date is an ISO
     date or datetime string, kept as written. Text accepts a number as its string. An
     enum value, required or optional, must be a vocabulary member and is stored as
-    that member.
+    that member. A period is the shared `Period`, stored as `{start, end}`.
     """
     if kind == "enum":
         if not isinstance(value, str):
@@ -670,6 +682,10 @@ def coerce_facet_value(
         raise ValueError(f"expected a list, got {value!r}")  # noqa: TRY003
     if kind == "money":
         return _coerce_money(value)
+    if kind == "period":
+        if not isinstance(value, Mapping):
+            raise ValueError(f"expected a period {{start, end}}, got {value!r}")  # noqa: TRY003
+        return Period.model_validate(value).model_dump(mode="json")
     raise ValueError(f"unknown facet kind {kind!r}")  # noqa: TRY003
 
 

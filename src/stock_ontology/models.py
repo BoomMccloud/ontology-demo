@@ -7,7 +7,20 @@ import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+    field_validator,
+    model_validator,
+)
+
+from stock_ontology.dates import is_iso_day, is_whole_months
+from stock_ontology.types import Period
 
 from stock_ontology.vocab import (
     CONVICTION,
@@ -115,13 +128,36 @@ class Observation(BaseModel):
     source_doc_id: str
     metric: str
     kind: ObservationKind
-    period_start: str
-    period_end: str
+    period: Period
     low: float
     high: float
     currency: str | None
     words: str
     as_of: str | None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _period_from_columns(cls, data: Any) -> Any:
+        """Read a stored row: its `period_start` and `period_end` columns are the two ends of its `period`."""
+        if isinstance(data, dict) and "period" not in data and {"period_start", "period_end"} & set(data):
+            data = {k: v for k, v in data.items() if k not in ("period_start", "period_end")} | {
+                "period": {"start": data.get("period_start"), "end": data.get("period_end")}
+            }
+        return data
+
+    def row(self) -> dict[str, Any]:
+        """The stored row: the period as its `period_start` and `period_end` columns."""
+        row = self.model_dump(exclude={"period"})
+        return row | {"period_start": self.period.start.root, "period_end": self.period.end.root}
+
+    @field_validator("period")
+    @classmethod
+    def _whole_months(cls, period: Period) -> Period:
+        """A number's period is whole months, written as their first and last days."""
+        start, end = period.start.root, period.end.root
+        if not (is_iso_day(start) and is_iso_day(end) and is_whole_months(start, end)):
+            raise ValueError("an observation's period is whole months, from a first day to a last day")
+        return period
 
 
 # ---------------------------------------------------------------------------
@@ -239,6 +275,18 @@ class ExtractedEntity(BaseModel):
     )
 
 
+def _period_or_raw(value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+    """The extracted `Period`, or the answer as given when it is not one, so the registry's `period` facet
+    check refuses it: the pipeline then regenerates, and drops it after the last try, keeping the note."""
+    try:
+        return handler(value)
+    except ValidationError:
+        return value
+
+
+_ExtractedPeriod = Annotated[Period | None, WrapValidator(_period_or_raw)]
+
+
 class ExtractedEvent(BaseModel):
     """Event (fact, news, earnings, catalyst, or meeting) extracted from a document."""
 
@@ -256,13 +304,10 @@ class ExtractedEvent(BaseModel):
         description="ISO date YYYY-MM-DD the event happened, was released, or is expected. Null when the document "
         "gives no exact day.",
     )
-    period_start: str | None = Field(
+    period: _ExtractedPeriod = Field(
         default=None,
-        description="ISO date YYYY-MM-DD the reported fiscal period begins. Set on earnings events.",
-    )
-    period_end: str | None = Field(
-        default=None,
-        description="ISO date YYYY-MM-DD the reported fiscal period ends. Set on earnings events.",
+        description="The fiscal period an earnings event's results cover: its first and last dates, each written "
+        "YYYY, YYYY-MM or YYYY-MM-DD as the document states it. Null when not known.",
     )
     status: CoercedEventStatus = Field(
         default="occurred",
