@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from datetime import date
 from itertools import product
 
@@ -21,6 +22,12 @@ def is_iso_day(value: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def is_whole_months(start: str, end: str) -> bool:
+    """Whether these real days (YYYY-MM-DD) are the first and last of a run of whole months, as every stored period's are."""
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    return first.day == 1 and last.day == monthrange(last.year, last.month)[1] and first <= last
 
 
 def states_day(text: str, iso_day: str) -> bool:

@@ -1332,8 +1332,10 @@ class OntologyDB:
             direction = "incoming"
         return res, direction
 
-    def get_entity_overview(self, entity_id: str) -> dict[str, Any]:
-        """Return full ontology context for an entity: consensus, events, views, themes, peers."""
+    def get_entity_overview(self, entity_id: str, *, exclude_view_types: tuple[str, ...] = ()) -> dict[str, Any]:
+        """Return full ontology context for an entity: consensus, events, views, themes, peers.
+
+        Views of `exclude_view_types` are left out, and so is a theme reached only through one."""
         entity = self.get_node(entity_id)
         if entity is None:
             raise KeyError(f"Node not found: {entity_id}")  # noqa: TRY003
@@ -1462,7 +1464,9 @@ class OntologyDB:
                     existing_peer["edge_facets"] = headline["facets"]
 
         events = [pair[1] for pair in events_by_id.values()]
-        views = [pair[1] for pair in views_by_id.values()]
+        views = [
+            pair[1] for pair in views_by_id.values() if pair[1]["facets"].get("view_type") not in exclude_view_types
+        ]
         prior_consensuses = list(prior_by_id.values())
         themes: list[dict[str, Any]] = []
         for thm_entry in direct_themes_map.values():

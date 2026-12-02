@@ -10,9 +10,12 @@ import tempfile
 from datetime import UTC, date, datetime
 from pathlib import Path
 from collections.abc import Iterable
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_serializer, model_validator
+
+if TYPE_CHECKING:
+    from stock_ontology.models import Node
 
 from stock_ontology.vocab import (
     ENTITY_TYPE,
@@ -85,8 +88,25 @@ class FieldSpec(BaseModel):
     options: tuple[str, ...] = ()
 
 
-class RelationSpec(BaseModel):
+class _OmitsEmptyAddedFields(BaseModel):
+    """Fields added after registries were stored serialize as before they existed while empty, so a stored
+    registry keeps its revision."""
+
+    _ADDED_FIELDS: ClassVar[tuple[str, ...]] = ()
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_added_fields(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        for field in self._ADDED_FIELDS:
+            if not getattr(self, field):
+                data.pop(field, None)
+        return data
+
+
+class RelationSpec(_OmitsEmptyAddedFields):
     """Canonical relation definition in the official ontology registry."""
+
+    _ADDED_FIELDS: ClassVar[tuple[str, ...]] = ("correction_types",)
 
     name: str
     description: str = ""
@@ -100,14 +120,6 @@ class RelationSpec(BaseModel):
     alias_facets: dict[str, dict[str, Any]] = Field(default_factory=dict)
     symmetric: bool = False
     traversal_group: str = "other"
-
-    @model_serializer(mode="wrap")
-    def _omit_empty_correction_types(self, handler: Any) -> dict[str, Any]:
-        # As `CompanySpec`: an empty field keeps a stored registry's revision.
-        data = handler(self)
-        if not self.correction_types:
-            data.pop("correction_types", None)
-        return data
 
     def joins_by_correction(
         self, from_type: str, from_entity_type: str | None, to_type: str, to_entity_type: str | None
@@ -128,8 +140,10 @@ class FiscalYearEntry(BaseModel):
     effective_from: date | None = None
 
 
-class CompanySpec(BaseModel):
+class CompanySpec(_OmitsEmptyAddedFields):
     """Canonical company entry in the official ontology registry."""
+
+    _ADDED_FIELDS: ClassVar[tuple[str, ...]] = ("fiscal_year", "reporting_currency")
 
     name: str
     ticker: str | None = None
@@ -151,15 +165,6 @@ class CompanySpec(BaseModel):
         if dated != sorted(set(dated)):
             raise ValueError("fiscal_year entries must have distinct effective_from dates, oldest first.")  # noqa: TRY003
         return value
-
-    @model_serializer(mode="wrap")
-    def _omit_empty_added_fields(self, handler: Any) -> dict[str, Any]:
-        # An empty field serializes as before it existed, so a stored registry keeps its revision.
-        data = handler(self)
-        for field in ("fiscal_year", "reporting_currency"):
-            if not getattr(self, field):
-                data.pop(field, None)
-        return data
 
     def fiscal_year_end_month(self, on: date) -> int | None:
         """The fiscal year-end month in effect on `on`, or None before the first recorded entry."""
@@ -402,8 +407,10 @@ class RegistryPublication(BaseModel):
     confirmed_at: str
 
 
-class OntologyRegistry(BaseModel):
+class OntologyRegistry(_OmitsEmptyAddedFields):
     """Official stock ontology registry with canonical definitions and suggestion queue."""
+
+    _ADDED_FIELDS: ClassVar[tuple[str, ...]] = ("metrics",)
 
     version: int = 1
     relations: list[RelationSpec] = Field(default_factory=list)
@@ -422,14 +429,6 @@ class OntologyRegistry(BaseModel):
     metadata_max_length: dict[str, int]
     suggestions: RegistrySuggestions = Field(default_factory=RegistrySuggestions)
     publications: list[RegistryPublication] = Field(default_factory=list)
-
-    @model_serializer(mode="wrap")
-    def _omit_empty_metrics(self, handler: Any) -> dict[str, Any]:
-        # As `CompanySpec._omit_empty_added_fields`.
-        data = handler(self)
-        if not self.metrics:
-            data.pop("metrics", None)
-        return data
 
     def official_definitions(self) -> dict[str, Any]:
         """Versioned definitions, with review records kept outside their identity."""
@@ -873,6 +872,14 @@ class OntologyRegistry(BaseModel):
             raise EdgeRuleError("conflict", "This note already records that relationship.",
                                 "service_error.relationship_exists")
         return after
+
+    def company_spec(self, node: Node | None) -> CompanySpec | None:
+        """The registry company a company node is, or None."""
+        if node is None or node.facets.get("entity_type") != "company":
+            return None
+        ticker = node.facets.get("ticker")
+        match = self.resolve_company(node.name, ticker=str(ticker) if ticker else None, aliases=node.aliases)
+        return match.spec if match is not None else None
 
     def resolve_company(
         self,

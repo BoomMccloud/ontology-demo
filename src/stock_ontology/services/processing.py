@@ -25,7 +25,7 @@ from typing import Any
 
 from stock_ontology.config import Settings, note_revision
 from stock_ontology.db import Job, read_jobs
-from stock_ontology.observations import is_whole_months
+from stock_ontology.dates import is_whole_months
 from stock_ontology.search import resolve_safe_note_path
 from stock_ontology.services.errors import ServiceError
 

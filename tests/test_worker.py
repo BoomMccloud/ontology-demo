@@ -1295,7 +1295,8 @@ def test_an_added_catalyst_takes_a_whole_typed_test_or_none() -> None:
 
 def test_what_a_companys_test_may_name_comes_from_its_registry() -> None:
     from stock_ontology.models import Node
-    from stock_ontology.observations import CURRENCIES, is_whole_months, measurable
+    from stock_ontology.dates import is_whole_months
+    from stock_ontology.observations import CURRENCIES, measurable
     from stock_ontology.registry import load_registry
 
     registry = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")

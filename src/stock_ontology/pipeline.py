@@ -17,13 +17,12 @@ from stock_ontology.dates import is_iso_day, published_day, states_day
 from stock_ontology.db import LeaseLostError, OntologyDB, RegistryChangedError, node_meta
 from stock_ontology.llm import EXTRACTION_STAGES, LLMClient
 from stock_ontology.observations import read_observation
-from stock_ontology.registry import FacetSchemaError, OntologyRegistry
+from stock_ontology.registry import CompanySpec, FacetSchemaError, OntologyRegistry
 from stock_ontology.models import (
     Edge,
     ExtractionResult,
     Node,
     NodeType,
-    Observation,
     derive_sentiment_from_stance,
     facets_list_to_dict,
     normalize_sentiment,
@@ -782,17 +781,13 @@ class IngestionPipeline:
             edges_written += 1
 
         # 4. Store the numbers `text` states for a listed metric. Nothing here regenerates the extraction.
-        stored: list[Observation] = []
+        seen: set[tuple[Any, ...]] = set()
+        companies: dict[str | None, CompanySpec | None] = {}
         for item in extraction.observations if text is not None else ():
             company_id = self._resolve_node_ref(item.company_ref or "", ref_map)
-            node = self.db.get_node(company_id) if company_id else None
-            company = None
-            if node is not None and node.facets.get("entity_type") == "company":
-                ticker = node.facets.get("ticker")
-                match = self.registry.resolve_company(
-                    node.name, ticker=str(ticker) if ticker else None, aliases=node.aliases
-                )
-                company = match.spec if match is not None else None
+            if company_id not in companies:
+                companies[company_id] = self.registry.company_spec(self.db.get_node(company_id) if company_id else None)
+            company = companies[company_id]
             observation = read_observation(
                 item, text=text, metrics=self.registry.metrics, company=company,
                 id=f"obs_{uuid.uuid4().hex[:12]}", company_id=company_id, source_doc_id=doc_id,
@@ -802,9 +797,10 @@ class IngestionPipeline:
                     dropped_facets["observations"] = dropped_facets.get("observations", 0) + 1
                 continue
             # The model naming one number twice doesn't make two.
-            if not any(observation.model_copy(update={"id": other.id}) == other for other in stored):
+            key = tuple(observation.model_dump(exclude={"id"}).values())
+            if key not in seen:
                 self.db.insert_observation(observation)
-                stored.append(observation)
+                seen.add(key)
 
         return nodes_written, edges_written, entity_ids
 
@@ -845,22 +841,11 @@ class IngestionPipeline:
         if company is None:
             return publish(lambda: False)
 
-        overview = self.db.get_entity_overview(company_id)
-        event_nodes = self.db.get_nodes([item["id"] for item in overview["events"]])
         # Market consensus is the market's view: no `pm_view`, and no theme reached only through one.
-        view_nodes = [
-            self._with_rumor_authors(v)
-            for v in self.db.get_nodes([item["id"] for item in overview["views"]])
-            if v.facets.get("view_type") != "pm_view"
-        ]
-        kept_ids = {n.id for n in (*event_nodes, *view_nodes)}
-        # `via` names one path to a theme, so an indirect theme's own edges decide.
-        theme_nodes = self.db.get_nodes([
-            item["id"]
-            for item in overview["themes"]
-            if item["via"] == "direct"
-            or any(edge["neighbor"]["id"] in kept_ids for edge in self.db.get_incident_edges(item["id"]))
-        ])
+        overview = self.db.get_entity_overview(company_id, exclude_view_types=("pm_view",))
+        event_nodes = self.db.get_nodes([item["id"] for item in overview["events"]])
+        view_nodes = [self._with_rumor_authors(v) for v in self.db.get_nodes([item["id"] for item in overview["views"]])]
+        theme_nodes = self.db.get_nodes([item["id"] for item in overview["themes"]])
 
         if not event_nodes and not view_nodes:
             prior = self.db.get_entity_consensus(company_id)

@@ -10,6 +10,7 @@ import re
 from calendar import monthrange
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -142,33 +143,37 @@ def _join(first: _Number, second: _Number, text: str, *, marked: bool, closed: b
         first.end, second.start = second.end, first.start
 
 
-def _lines(text: str, start: int, end: int) -> str:
-    """The whole lines of `text`, plain, that hold `start` to `end` of `_plain(text)`."""
-    held, at = [], 0
-    for line in filter(None, map(_plain, text.splitlines())):
-        if start < at + len(line) and at < end:
-            held.append(line)
-        at += len(line) + 1
-    return " ".join(held)
-
-
-def _stated_numbers(text: str, words: str) -> tuple[list[_Number], str]:
-    """The numbers `words` states where it stands in `text`, and the line it stands in; none if it isn't there or
-    only inside a number. Markdown in either is ignored, because a model copies words without it."""
-    note, words = text, _plain(words)
-    if not words:
-        return [], ""
+@lru_cache(maxsize=1)  # one note's observations are read one after another
+def _read_note(note: str) -> tuple[str, tuple[_Number, ...], tuple[str, ...]]:
+    """`note` plain, block by block, with the numbers it states, and its plain lines."""
     numbers: list[_Number] = []
     text = ""
     for block in _blocks(note):  # a number never runs into the next one
         text += " " if text else ""
         numbers += [replace(n, start=n.start + len(text), end=n.end + len(text)) for n in _numbers(block)]
         text += block
+    return text, tuple(numbers), tuple(filter(None, map(_plain, note.splitlines())))
+
+
+def _lines(lines: tuple[str, ...], start: int, end: int) -> str:
+    """The whole plain `lines` that hold `start` to `end` of the plain note."""
+    held, at = [], 0
+    for line in lines:
+        if start < at + len(line) and at < end:
+            held.append(line)
+        at += len(line) + 1
+    return " ".join(held)
+
+
+def _stated_numbers(note: str, words: str) -> tuple[list[_Number], str]:
+    """The numbers plain `words` states where it stands in `note`, and the line it stands in; none if it isn't
+    there or only inside a number. Markdown in the note is ignored, because a model copies words without it."""
+    text, numbers, lines = _read_note(note)
     for match in re.finditer(re.escape(words), text):
         start, end = match.span()
         if not any(n.start < cut < n.end for n in numbers for cut in (start, end)):
             stated = [n for n in numbers if start <= n.start and n.end <= end and n.amount is not None]
-            return stated, _lines(note, start, end)
+            return stated, _lines(lines, start, end)
     return [], ""
 
 
@@ -178,7 +183,7 @@ def _stated_currency(number: _Number, words: str, company: CompanySpec) -> str |
         return number.currency if number.currency != "?" else None
     # A plain `$` is the reporting currency only where that is USD, and words with another currency leave the
     # number untold.
-    marks = {_currency(mark) for mark in re.findall(rf"{_MARK}|{_WORDED}", _plain(words))}
+    marks = {_currency(mark) for mark in re.findall(rf"{_MARK}|{_WORDED}", words)}
     reporting = company.reporting_currency
     return reporting if {"USD" if mark == _PLAIN else mark for mark in marks} <= {reporting} else None
 
@@ -210,19 +215,9 @@ def period_days(period: str | None, company: CompanySpec) -> tuple[str, str] | N
     )
 
 
-def is_whole_months(start: str, end: str) -> bool:
-    """Whether these real days (YYYY-MM-DD) are the first and last of a run of whole months, as every stored period's are."""
-    first, last = date.fromisoformat(start), date.fromisoformat(end)
-    return first.day == 1 and last.day == monthrange(last.year, last.month)[1] and first <= last
-
-
 def measurable(registry: OntologyRegistry, company: Node | None) -> tuple[list[MetricSpec], tuple[str, ...]]:
     """The metrics a measurable test on this company may name, and the currencies one for money may be in."""
-    spec = None
-    if company is not None:
-        ticker = company.facets.get("ticker")
-        match = registry.resolve_company(company.name, ticker=str(ticker) if ticker else None, aliases=company.aliases)
-        spec = match.spec if match is not None else None
+    spec = registry.company_spec(company)
     metrics = [m for m in registry.metrics if not m.companies or (spec is not None and spec.name in m.companies)]
     reporting = spec.reporting_currency if spec is not None else None
     return metrics, CURRENCIES if reporting is None or reporting in CURRENCIES else (reporting, *CURRENCIES)
@@ -239,7 +234,7 @@ def read_observation(
     if metric is None or company is None or (metric.companies and company.name not in metric.companies):
         return None
     period = period_days(item.period, company)
-    words = " ".join((item.words or "").split())
+    words = _plain(item.words or "")
     if item.kind is None or period is None or not words or item.low is None or item.high is None:
         return None
     percent = metric.unit == "percent"

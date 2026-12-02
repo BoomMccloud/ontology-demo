@@ -136,13 +136,11 @@ def _rollout_record_metadata(
             matches = []
             for node in nodes:
                 if node_type == "entity":
-                    if node.facets.get("entity_type") != "company":
-                        continue
-                    ticker = node.facets.get("ticker")
-                    match = applied.resolve_company(node.name, ticker=str(ticker) if ticker else None, aliases=node.aliases)
+                    spec = applied.company_spec(node)
                 else:
                     match = applied.resolve_theme(node.name, aliases=node.aliases)
-                if match is not None and match.spec == old:
+                    spec = match.spec if match is not None else None
+                if spec is not None and spec == old:
                     matches.append(node)
 
             entry: dict[str, Any] = {"record": old.name, "changes": edits, "effect": "registry_only"}
