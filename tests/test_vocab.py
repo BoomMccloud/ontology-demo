@@ -643,3 +643,79 @@ def test_field_specs_lists_declared_facets_with_their_vocabulary() -> None:
     assert set(edge["sentiment"].options) == set(vocab.SENTIMENT.members)
     company = {field.name: field for field in registry.field_specs("entity", "company")}
     assert company["entity_type"].required and "company" in company["entity_type"].options
+
+
+# --- One definition per shared concept (docs/proposals/registry-typed-definitions.md) ---
+
+
+def _shared_period() -> type:
+    import importlib
+    import importlib.util
+
+    assert importlib.util.find_spec("stock_ontology.types") is not None, "no shared types module stock_ontology.types"
+    period = getattr(importlib.import_module("stock_ontology.types"), "Period", None)
+    assert period is not None, "stock_ontology.types defines no Period"
+    return period
+
+
+def test_every_facet_kind_maps_to_a_shared_type() -> None:
+    """A facet kind added to the registry's closed list with no shared type fails here, before deployment."""
+    kind_types = getattr(vocab, "FACET_KIND_TYPES", None)
+    assert kind_types is not None, "vocab declares no FACET_KIND_TYPES mapping each facet kind to its shared type"
+    assert set(kind_types) == set(vocab.FACET_KINDS), "every facet kind, and only those, maps to a shared type"
+    assert kind_types["period"] is _shared_period()
+
+
+def test_period_facet_kind_is_the_shared_period() -> None:
+    assert "period" in vocab.FACET_KINDS
+    assert vocab.coerce_facet_value("period", {"start": "2019", "end": "2024-03"}) == {"start": "2019", "end": "2024-03"}
+    assert vocab.coerce_facet_value("period", {"start": "2026-07-01", "end": "2026-09-30"}) == {
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+    }
+    for raw in (
+        {"start": "2024-03", "end": "2019"},
+        {"start": "2024-13", "end": "2024-12"},
+        {"start": "2026-07-01"},
+        {"end": "2026-09-30"},
+        "2026-07-01/2026-09-30",
+    ):
+        with pytest.raises(ValueError):
+            vocab.coerce_facet_value("period", raw)
+
+
+def test_event_period_is_one_period_facet_in_code_and_shipped_registry() -> None:
+    assert vocab.NODE_FACET_SCHEMA["event"].get("period") == vocab.FacetSpec("period")
+    assert not {"period_start", "period_end"} & set(vocab.NODE_FACET_SCHEMA["event"])
+    event = _shipped().facet_schema["node"]["event"]
+    assert event.get("period") == {"kind": "period", "required": False}
+    assert not {"period_start", "period_end"} & set(event)
+
+
+def test_no_model_outside_the_shared_types_module_restates_a_period() -> None:
+    """A Pydantic model that declares a period as its own start and end fields fails here, before deployment."""
+    import importlib
+    import pkgutil
+
+    from pydantic import BaseModel
+
+    import stock_ontology
+
+    for info in pkgutil.walk_packages(stock_ontology.__path__, prefix="stock_ontology."):
+        importlib.import_module(info.name)
+
+    def subclasses(cls: type) -> set[type]:
+        found = set(cls.__subclasses__())
+        for sub in list(found):
+            found |= subclasses(sub)
+        return found
+
+    restated = sorted(
+        f"{model.__module__}.{model.__qualname__}"
+        for model in subclasses(BaseModel)
+        if model.__module__.startswith("stock_ontology.")
+        and model.__module__ != "stock_ontology.types"
+        and {"period_start", "period_end"} & set(model.model_fields)
+    )
+    assert restated == [], f"models restate a period instead of using stock_ontology.types.Period: {restated}"
+    _shared_period()

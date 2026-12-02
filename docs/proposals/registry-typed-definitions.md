@@ -1,6 +1,6 @@
 ---
 proposal_id: "registry-typed-definitions"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "1ac0980 @ worktree/friendly-noether-ad48ca"
 ---
@@ -149,7 +149,92 @@ Candidate: `1ac0980 @ worktree/friendly-noether-ad48ca` (branch `claude/friendly
 
 ## Proof
 
-Not started.
+Candidate: `1ac0980 @ worktree/friendly-noether-ad48ca` (RED observed at HEAD `a6560c1`, whose `src/`, `tests/`, `deploy.sh` and `ontology_registry.json` are identical to `1ac0980`: `git diff --quiet 1ac0980 HEAD -- src tests deploy.sh ontology_registry.json` succeeded). Nothing under `src/` was changed. The orchestrator committed the witness files as the proof revision that follows `a6560c1`.
+
+**Protected witness**
+- `Period` is the one definition: it accepts dates at the note's level, including mixed levels, and rejects reversed or invalid periods. Witness: `tests/test_shared_types.py` (new, the owner the Frame named) / `test_period_accepts_dates_at_the_notes_level` (7 cases) and `test_period_rejects_a_reversed_or_invalid_period` (10 cases).
+  - Defect and boundary: there is no shared types module, so a period is restated three ways with different rules. Boundary: the public `stock_ontology.types.Period` that every other module must import.
+  - Assertion: `Period.model_validate({"start", "end"})` round-trips `2019`→`2024-03`, `2024-03-15`→`2024-03`, `2024-03`→`2024` and `2026-07-01`→`2026-09-30` as strings through `model_dump(mode="json")`. It raises `ValidationError` for:
+    - an end before the start, at the same or mixed levels (`2024-03`→`2019`, `2024-04`→`2024-03-31`);
+    - `2024-13`;
+    - `2024-02-30`;
+    - `Q3 2026`;
+    - `2024-3`;
+    - a timestamp.
+  - Proves: the level-aware rule (the start's first day is not after the end's last day).
+  - Limit: it does not prove that other modules use `Period`. The witnesses below cover that.
+- A registry facet kind with no shared type fails before deployment. Witness: `tests/test_vocab.py` / `test_every_facet_kind_maps_to_a_shared_type`.
+  - Defect and boundary: facet kinds are a closed list (`vocab.FacetKind`) that is mapped to no type. Boundary: the registry's facet kinds against the shared types module.
+  - Assertion: `vocab.FACET_KIND_TYPES` exists, its keys equal `vocab.FACET_KINDS`, and `["period"] is stock_ontology.types.Period`.
+  - Proves: adding a kind without a shared type fails pytest, and so fails Actions.
+  - Limit: it names a new public mapping, `vocab.FACET_KIND_TYPES`, that Build must provide. It does not check what the non-period kinds map to.
+- The `period` facet kind delegates to `Period`. Witness: `tests/test_vocab.py` / `test_period_facet_kind_is_the_shared_period`.
+  - Defect and boundary: there is no `period` kind. Boundary: `vocab.coerce_facet_value`, the registry's single facet dispatcher.
+  - Assertion: `"period" in FACET_KINDS`, and valid periods (mixed level, and day level) come back as `{start, end}`. `ValueError` is raised for a reversed period, `2024-13`, a start or an end alone, and a string.
+  - Limit: none beyond coercion.
+- The event period is one `period` facet, in code and in the shipped registry. Witness: `tests/test_vocab.py` / `test_event_period_is_one_period_facet_in_code_and_shipped_registry`.
+  - Defect and boundary: the event declares `period_start` and `period_end` as two `date` facets. Boundary: the `ontology_registry.json` registry and `vocab.NODE_FACET_SCHEMA`.
+  - Assertion: `NODE_FACET_SCHEMA["event"]["period"] == FacetSpec("period")`, and the shipped registry has `{"kind": "period", "required": False}`. Neither has `period_start` or `period_end`.
+  - Limit: it does not cover the contract docs.
+- No Pydantic model outside the shared module restates a period. Witness: `tests/test_vocab.py` / `test_no_model_outside_the_shared_types_module_restates_a_period`.
+  - Defect and boundary: `models.ExtractedEvent` and `models.Observation` declare `period_start` and `period_end`. Boundary: every `stock_ontology.*` module, all imported through `pkgutil`.
+  - Assertion: no `BaseModel` subclass outside `stock_ontology.types` has a `period_start` or `period_end` field. Today it lists those 2 models.
+  - Limit:
+    - It covers only Pydantic fields with those two names. The catalyst-test dict (`processing.TEST_FIELDS`) and DB columns are not models and are not caught.
+    - A period restated under other names is not caught either.
+- An extracted earnings event stores one `period` facet, and drops a reversed or partial period without failing the note. Witnesses:
+  - `tests/test_pipeline.py` / `test_pipeline_stores_earnings_release_date_and_fiscal_period` (amended);
+  - `tests/test_pipeline.py` / `test_pipeline_stores_an_earnings_event_without_a_reversed_or_partial_period` (new, 4 cases);
+  - `tests/test_pipeline.py` / `test_pipeline_drops_a_date_the_note_does_not_state` (amended).
+  - Defect and boundary: the LLM's `period` is ignored, and only the two-date shape is stored. Boundary: the fake LLM's `ExtractionResult.model_validate`, which is what real clients parse, through `IngestionPipeline`, into stored nodes.
+  - Assertion:
+    - A valid `period` is stored as `facets["period"] == {"start", "end"}` with no `period_start` or `period_end`.
+    - A label period (`Q3 2026`) regenerates once, as a bad date does today.
+    - When every attempt has a reversed period (same level or mixed) or only one end, the event is still stored with no error and with no period facet.
+    - A month-level whole period on the same note is kept.
+  - Limit:
+    - The reversed and partial assertions pass vacuously on the current code. They are decisive only together with the valid-period control in the same test, which is RED.
+    - Because the fake goes through `model_validate`, Build cannot make `ExtractedEvent.period` reject the whole extraction: a reversed period must be dropped, not raise.
+    - It does not check a period against the note's text, which is unchanged by design.
+- Actions runs the checks. Witness: `tests/test_deploy.py` / `test_actions_run_pytest_and_pyright_on_push_and_pull_request`.
+  - Defect and boundary: there is no `.github/workflows`. Boundary: the GitHub Actions workflow file.
+  - Assertion: some workflow under `.github/workflows/*.y*ml` triggers on `push` and `pull_request`, and runs `uv sync --locked`, `pytest` and `pyright`.
+  - Limit: it is a text check, since PyYAML is not installed. It does not prove that GitHub runs it, or that it passes.
+- Deploy refuses a commit whose checks did not pass. Witness: `tests/test_deploy.py` / `test_deploy_dry_run_refuses_a_commit_whose_checks_did_not_pass` (`[None]` and `[failure]`), plus the positive control `test_deploy_dry_run_accepts_a_commit_whose_checks_passed`.
+  - Defect and boundary: `deploy.sh` asks GitHub nothing. Boundary: the `deploy.sh --dry-run --skip-tests` process. The test uses a local bare origin, and stand-in `gh` and `ssh` scripts on PATH.
+  - Assertion: with no check run, or a `failure` conclusion, the exit is non-zero, no "would deploy" is printed, and `gh` was called. With `success`, the exit is 0 and "would deploy" is printed.
+  - Limit:
+    - The stand-in `gh` returns raw JSON for `gh api …/check-runs` (`{"total_count","check_runs":[{status,conclusion,head_sha}]}`) and for `gh run list` (`[{status,conclusion,headSha,…}]`). It ignores `--jq` and `--template`, so Build must parse that JSON itself.
+    - It does not exercise the real GitHub API.
+- Protected paths:
+  - `tests/test_shared_types.py`
+  - `tests/test_deploy.py`
+  - in `tests/test_vocab.py`: the four tests above and `_shared_period`
+  - in `tests/test_pipeline.py`: the three tests above
+  - Existing guardrails that must stay green unchanged: `tests/test_worker.py:1252-1256` (part months are refused) and the observation and test-matching tests in `tests/test_observations.py` and `tests/test_web_research.py`.
+- Protected revision: the proof commit that follows `a6560c1`, with these sha256 values:
+  - `tests/test_shared_types.py` `85cf7b9b…10b7`
+  - `tests/test_deploy.py` `abf28fbc…0655`
+  - `tests/test_vocab.py` `d1da106b…a7`
+  - `tests/test_pipeline.py` `e8b4ada0…316a`
+
+**Red evidence**
+- `uv run pytest -q -rfE tests/test_shared_types.py tests/test_deploy.py tests/test_vocab.py::test_every_facet_kind_maps_to_a_shared_type tests/test_vocab.py::test_period_facet_kind_is_the_shared_period tests/test_vocab.py::test_event_period_is_one_period_facet_in_code_and_shipped_registry tests/test_vocab.py::test_no_model_outside_the_shared_types_module_restates_a_period tests/test_pipeline.py::test_pipeline_stores_earnings_release_date_and_fiscal_period tests/test_pipeline.py::test_pipeline_stores_an_earnings_event_without_a_reversed_or_partial_period tests/test_pipeline.py::test_pipeline_drops_a_date_the_note_does_not_state -p no:cacheprovider` → 30 failed, 1 passed (the deploy positive control). Every failure is an `AssertionError` or `KeyError` for missing behavior, with no import or setup errors:
+  - "no shared types module stock_ontology.types"
+  - "vocab declares no FACET_KIND_TYPES"
+  - `'period' not in FACET_KINDS`
+  - restated models `models.ExtractedEvent` and `models.Observation`
+  - stored `facets.get('period') is None` and `KeyError: 'period'`
+  - "no GitHub Actions workflow"
+  - deploy exit 0 with "would deploy 231cea0…" for a commit with no passing check run
+- Collateral check: `uv run pytest -q tests/test_vocab.py tests/test_pipeline.py tests/test_architecture.py` → 10 failed, which are exactly the witnesses above, and 179 passed.
+- The guardrail "`pyright` reports no errors" has no pytest witness. It is enforced by the workflow, and Build must show `uv run pyright` exiting 0. The baseline of 24 errors comes from the Frame and was not re-run here.
+
+**Supporting test plan**
+- `Period` level parsing and the first-day/last-day rule → Build: `tests/test_shared_types.py` (extend only with new cases); catches month/day bounds and leap years.
+- `Observation` and the catalyst test validate through `Period` and keep the whole-month rule → Build: `tests/test_observations.py`, `tests/test_worker.py`; catches part months or reversed periods slipping through the new path.
+- `tests/test_architecture.py` `MODULE_OF` must place the new `types` module, as `shared` or `ontology` → Build; catches a layer violation or an unassigned file.
+- Contract and docs updates (`demo-data-model.md:47`, `README.md`, `docs/deploy.md`, `docs/prototypes/signal_data.py:71`) → Build; no test owner.
 
 ## Build
 

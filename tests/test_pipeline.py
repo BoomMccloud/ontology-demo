@@ -1867,17 +1867,50 @@ def test_pipeline_stores_earnings_release_date_and_fiscal_period(tmp_path: Path)
     earnings = {
         "event_type": "earnings",
         "event_date": "2026-10-28",
-        "period_start": "2026-07-01",
-        "period_end": "2026-09-30",
+        "period": {"start": "2026-07-01", "end": "2026-09-30"},
     }
     # A period written as a label is not a date, so it regenerates like a bad event_date.
-    llm = _SchemaBreakingFakeLLM([{**earnings, "period_start": "Q3 2026"}, earnings])
+    llm = _SchemaBreakingFakeLLM([{**earnings, "period": {"start": "Q3 2026", "end": "2026-09-30"}}, earnings])
     with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
         report = IngestionPipeline(db, llm, data_dir, registry=load_registry(SHIPPED_REGISTRY)).run()
         assert report.errors == []
         assert llm.extract_calls == [rel, rel]
         [event] = [n for n in db.list_all_nodes() if n.node_type == "event"]
+        # One period facet, the shared Period, in place of two separate dates.
         assert {k: event.facets.get(k) for k in earnings} == earnings
+        assert not {"period_start", "period_end"} & set(event.facets)
+
+
+@pytest.mark.parametrize(
+    "bad_period",
+    [
+        {"start": "2026-09-30", "end": "2026-07-01"},  # ends before it starts
+        {"start": "2026-07", "end": "2025"},  # mixed levels, still reversed
+        {"start": "2026-07-01", "end": None},  # only a start: only a whole period is kept
+        {"start": None, "end": "2026-09-30"},  # only an end
+    ],
+)
+def test_pipeline_stores_an_earnings_event_without_a_reversed_or_partial_period(tmp_path: Path, bad_period) -> None:
+    from stock_ontology.registry import load_registry
+
+    data_dir, rel = _kappa_note(tmp_path)
+    bad = {"event_type": "earnings", "event_date": "2026-10-28", "period": bad_period}
+    good = {"event_type": "earnings", "event_date": "2026-10-28", "period": {"start": "2026-07", "end": "2026-09"}}
+    # Every attempt carries the bad period, so the event is stored, and stored without it.
+    with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
+        report = IngestionPipeline(
+            db, _SchemaBreakingFakeLLM([bad, bad, bad]), data_dir, registry=load_registry(SHIPPED_REGISTRY)).run()
+        assert report.errors == [] and report.files_processed == 1
+        [event] = [n for n in db.list_all_nodes() if n.node_type == "event"]
+        assert event.facets["event_type"] == "earnings" and event.facets["event_date"] == "2026-10-28"
+        assert not {"period", "period_start", "period_end"} & set(event.facets)
+    # The same note with a whole period, at month level, keeps it: the drop above is not of every period.
+    with OntologyDB(tmp_path / "good.db", embedding_dim=DIM) as db:
+        report = IngestionPipeline(
+            db, _SchemaBreakingFakeLLM([good]), data_dir, registry=load_registry(SHIPPED_REGISTRY)).run()
+        assert report.errors == []
+        [event] = [n for n in db.list_all_nodes() if n.node_type == "event"]
+        assert event.facets.get("period") == {"start": "2026-07", "end": "2026-09"}
 
 
 def test_pipeline_drops_a_date_the_note_does_not_state(tmp_path: Path) -> None:
@@ -1886,7 +1919,11 @@ def test_pipeline_drops_a_date_the_note_does_not_state(tmp_path: Path) -> None:
     from stock_ontology.registry import load_registry
 
     data_dir, rel = _kappa_note(tmp_path)
-    invented = {"event_type": "news", "event_date": "2026-10-15", "period_start": "2026-07-01"}
+    invented = {
+        "event_type": "news",
+        "event_date": "2026-10-15",
+        "period": {"start": "2026-07-01", "end": "2026-09-30"},
+    }
     with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM) as db:
         report = IngestionPipeline(
             db, _SchemaBreakingFakeLLM([invented]), data_dir, registry=load_registry(SHIPPED_REGISTRY)).run()
@@ -1894,7 +1931,8 @@ def test_pipeline_drops_a_date_the_note_does_not_state(tmp_path: Path) -> None:
         assert report.invalid_facets_dropped == {"event_date": 1}
         [event] = [n for n in db.list_all_nodes() if n.node_type == "event"]
         assert "event_date" not in event.facets
-        assert event.facets["period_start"] == "2026-07-01", "a fiscal period is not checked: notes name its quarter"
+        assert event.facets["period"] == {"start": "2026-07-01", "end": "2026-09-30"}, (
+            "a fiscal period is not checked: notes name its quarter")
 
 
 def test_pipeline_does_not_regenerate_for_non_schema_failures(tmp_path: Path) -> None:
