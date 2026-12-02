@@ -1,8 +1,8 @@
 ---
 proposal_id: "dated-relationships"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "eeaa9ea @ worktree/observation-wrong-metric-a1bd45"
+candidate: "b7f03b5 @ worktree/observation-wrong-metric-a1bd45"
 ---
 
 # Proposal: Dated Relationships
@@ -186,7 +186,79 @@ Candidate: `1a51569 @ worktree/observation-wrong-metric-a1bd45` (branch `claude/
 
 ## Build
 
-Not started.
+Candidate: `b7f03b5 @ worktree/observation-wrong-metric-a1bd45` (branch `claude/dated-relationships-9ad8d6`, parent `704e60c`)
+
+### Files changed
+
+- `ontology_registry.json`: adds `period: {kind: period, required: false}` to `facet_schema.relation` for `BUY`, `COMPETE`, `OWNS` and `WORKS_AT` only. Serves the primary claim, where the stored edge carries the registry `period`.
+- `src/stock_ontology/registry.py`:
+  - New `OntologyRegistry.edge_identity(relation, facets, *ends)`. It is the one helper that decides "same edge": the ends the caller compares (and the source doc, when the comparison is inside one note), the relation, and each of the relation's registry `text` and `period` facets. Text is case-folded with spaces collapsed.
+  - `check_note_edge(existing=…)` now takes the note's edge rows and refuses only a row with the same identity.
+  - Serves the primary claim and the O2 guardrail.
+- `src/stock_ontology/db/storage.py`: limited to edge identity and the display merges, as the Frame requires.
+  - `upsert_edge` merges only into a same-note edge with the same `edge_identity`. It computes the identity from `migrate_facets`, and `check_facets` stays where it was. The docstring is updated (listed under Invariants changed).
+  - The `related_map`/`dup_rel` merge and the `traverse_bfs` `edges_by_key` merge key on `edge_identity` without a source doc, so edges from two notes still merge for display.
+  - Serves the primary claim and the display obligation.
+- `src/stock_ontology/repair.py`: `_delete_duplicate_edges` takes the registry and groups by `edge_identity`. The docstring is updated. Serves the repair guardrail.
+- `src/stock_ontology/services/corrections.py`: passes the note's other non-pending edge rows as `existing`. Serves the O2 guardrail.
+- `src/stock_ontology/pipeline.py`: in the edge write, a mapped relation that declares no `period` has `period` dropped. Other undeclared facets stay free-form. A reversed period goes through the existing regenerate-then-drop path. Serves the primary claim's invalid-period case.
+- `src/stock_ontology/llm/prompts.py`: a new `_RELATIONSHIP_RULES` block goes into the one-shot and the staged entity prompts. It asks for:
+  - a `period` given as `{"start","end"}`, each end `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, at the level the note states;
+  - "since" closed at the note's own date;
+  - `period` left out when an end is unknown;
+  - separate edges for each different scope or period;
+  - no relationship the note denies.
+  This serves the prompt guardrail.
+- `src/stock_ontology/web/shared.py`: `format_facet_value` renders `{start, end}` as `start – end`. Serves the display obligation.
+- `src/stock_ontology/web/ontology/views.py` and `src/stock_ontology/web/templates/partials/ontology_registry.html`: each relationship gets `shown_facets` (formatted values), and the table renders those. `editable_facets` stays raw for the editor. Serves "a reader of either end sees it".
+- `src/stock_ontology/web/static/editor.js`: `facetValue` parses kind `period` from `start/end`, and an empty field still returns null, which clears the period. The editor prefills a period as `start/end`. Serves the O2 editor obligation.
+- `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: new label `facet.period`.
+- `README.md`: one Ingestion Constraints entry saying to decide edge sameness only with `OntologyRegistry.edge_identity`, with its Why and Guarded-by lines.
+- `tests/test_relation_facets.py`: new tests appended after the protected lines:
+  - `edge_identity` cases: period; role; case only; no facets; enum not in identity; `EXPOSED_TO` unchanged;
+  - two notes kept apart;
+  - `period` declared only on the four relations;
+  - prompt-text assertions.
+- `tests/test_relationships.py`:
+  - New `test_entity_page_and_neighborhood_keep_relationships_apart_by_period_and_scope`.
+  - In the existing `test_check_note_edge_is_the_one_edge_rule_for_corrections`, one call is updated to the new `existing` row shape. The assertion is the same.
+- `tests/test_vocab.py`: new `test_period_facet_displays_as_start_to_end`.
+- `tests/test_web_ontology.py`: new `test_relationship_editor_reads_a_period_as_start_slash_end_and_clears_it_when_empty` (a static script check), appended.
+- Protected witness lines: the committed `704e60c` content of both witness files is a byte-for-byte prefix of the new files. Lines were only appended, none changed. Their blob hashes differ from Proof's because of the appended tests.
+
+### Unit evidence
+
+- `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"` on `704e60c`: RED, 9 failed as Proof recorded.
+- `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_vocab.py tests/test_relationships.py tests/test_web_ontology.py -k "edge_identity or period_is_a_relation or entity_prompts or period_facet_displays or keep_relationships_apart_by_period or period_as_start_slash or one_edge_rule"` before implementation: RED, 17 failed. The failures were the missing `edge_identity`, the missing registry period, the missing prompt text, raw JSON for a period, the display merge collapsing CFO and CEO, and no period parsing in `editor.js`.
+- `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_vocab.py tests/test_relationships.py tests/test_web_ontology.py`: GREEN for every supporting test. The one failure is the disputed witness case below.
+
+### Green evidence
+
+- Decisive witness: `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"`: 21 passed, 1 failed. The failure is `[add-other-role]`, the deviation below.
+- Gate: `uv run pytest -q -p no:cacheprovider`: 1811 passed, 1 failed (the same `[add-other-role]` case).
+- Gate: `uv run pyright`: 0 errors, 0 warnings.
+- Not verified:
+  - the `editor.js` period field in a real browser (only a static script check);
+  - live LLM behaviour against the new prompt rules (tests are offline with fakes, by rule);
+  - the `demo-data-model.md` contract wording, which was already applied in `eeaa9ea` and not touched.
+
+### Intervention record
+
+- None. The repository has no intervention ledger for this change, and the user-facing outcome is covered by the witnesses.
+
+### Deviations
+
+- The protected witness `tests/test_web_ontology.py::test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently_dated_edge[add-other-role]` appears wrong. Build did not edit it.
+  - At line 1068 it seeds `add-other-role` with an **undated** CFO edge, `{"basis": "extracted", "role": "CFO"}`, because `add-other-role` is not in `{"clear-period", "add-other-period", "add-identical"}`.
+  - It then adds a CEO edge dated 2019–2024 and expects the note to hold `[("CEO", 2019–2024), ("CFO", 2019–2024)]`.
+  - The add request never touches the CFO edge, so correct behaviour stores `[("CEO", 2019–2024), ("CFO", None)]`, and that is what the candidate stores.
+  - The only way to pass would be to change an existing edge the request didn't name, which would be wrong.
+  - Likely fix for the Proof owner: add `"add-other-role"` to the dated-start set on line 1068, or expect `("CFO", None)`.
+  - Proof's RED evidence never reached this assertion: the probe stopped at the 409.
+  - This blocks Audit-ready status until the Proof owner or the human resolves it. All other witness cases pass.
+- Scope note, not an expansion request:
+  - `tests/test_vocab.py` holds the existing `format_facet_value` test, which the Proof's supporting test plan names as "the existing web/shared tests". I added one test there.
+  - `src/stock_ontology/locales/*.json` (a new label only) and `README.md` (the one constraint entry the skill allows) are both covered by the Frame or the skill.
 
 ## Audit
 
