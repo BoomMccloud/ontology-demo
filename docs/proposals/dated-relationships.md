@@ -1,8 +1,8 @@
 ---
 proposal_id: "dated-relationships"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "b7f03b5 @ worktree/observation-wrong-metric-a1bd45"
+candidate: "e6d8e4d @ worktree/observation-wrong-metric-a1bd45"
 ---
 
 # Proposal: Dated Relationships
@@ -209,7 +209,75 @@ Candidate: `e2910da @ worktree/observation-wrong-metric-a1bd45` (branch `claude/
 
 ## Build
 
-Cleared by the Proof rerun on 2026-12-02 (witness correction). Code is unchanged at `b7f03b5`. Build is refreshed after this Proof.
+Candidate: `e6d8e4d @ worktree/observation-wrong-metric-a1bd45` (branch `claude/dated-relationships-9ad8d6`). The code was built in `b7f03b5`. The commits after it change only `docs/proposals/dated-relationships.md` and one witness line in `tests/test_web_ontology.py` (33ebbc9 adds `"add-other-role"` to the dated-start set). Re-verification needed no code changes, so I made no new commit.
+
+### Files changed
+
+- `ontology_registry.json`: adds `period: {kind: period, required: false}` to `facet_schema.relation` for `BUY`, `COMPETE`, `OWNS` and `WORKS_AT` only. This serves the primary claim, where a stored edge carries the registry `period`.
+- `src/stock_ontology/registry.py`:
+  - New `OntologyRegistry.edge_identity(relation, facets, *ends)` is the one helper that decides whether two edges are the same edge. It compares:
+    - the ends, plus the source doc when the comparison is inside one note;
+    - the relation;
+    - each of the relation's registry `text` and `period` facets, with text case-folded and spaces collapsed.
+  - `check_note_edge(existing=…)` now takes the note's edge rows and refuses only a row with the same identity.
+  - This serves the primary claim and the O2 guardrail.
+- `src/stock_ontology/db/storage.py`: changes are limited to edge identity and the two display merges.
+  - `upsert_edge` merges only into a same-note edge with the same identity. It computes the identity from `migrate_facets`, and the `check_facets` calls stay where they were. The docstring is updated.
+  - The `related_map`/`dup_rel` merge and the `traverse_bfs` `edges_by_key` merge use `edge_identity` without the source doc, so the same edge from two notes still shows once.
+  - This serves the primary claim and the display obligation.
+- `src/stock_ontology/repair.py`: `_delete_duplicate_edges` takes the registry and groups duplicates by `edge_identity`. The docstring is updated. This serves the repair guardrail.
+- `src/stock_ontology/services/corrections.py`: passes the note's other non-pending edge rows as `existing`. This serves the O2 guardrail.
+- `src/stock_ontology/pipeline.py`: for a mapped relation that declares no `period`, the edge write drops `period`. A reversed period still goes through the existing regenerate-then-drop path. This serves the primary claim's invalid-period case.
+- `src/stock_ontology/llm/prompts.py`: a new `_RELATIONSHIP_RULES` block is added to the one-shot prompt and the staged entity prompt. It asks the model to:
+  - give `period` as `{"start","end"}`, each end `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, at the level the note states;
+  - close "since" at the note's own date;
+  - omit `period` when an end is unknown;
+  - emit a separate edge for each period or scope;
+  - never emit a relationship the note denies.
+  This serves the prompt guardrail.
+- `src/stock_ontology/web/shared.py`: `format_facet_value` renders a period as `start – end`. This serves the display obligation.
+- `src/stock_ontology/web/ontology/views.py` and `src/stock_ontology/web/templates/partials/ontology_registry.html`: each relationship gets formatted `shown_facets` for the table, and `editable_facets` stays raw for the editor. This serves "a reader of either end's page sees it".
+- `src/stock_ontology/web/static/editor.js`: `facetValue` parses kind `period` from `start/end`, and an empty field returns null, which clears the period. A stored period is prefilled as `start/end`. This serves the O2 editor obligation.
+- `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: new `facet.period` label.
+- `README.md`: one Ingestion Constraints entry saying to decide edge sameness only with `OntologyRegistry.edge_identity`, with its Why and Guarded-by lines.
+- Tests, all following the supporting test plan:
+  - `tests/test_relation_facets.py`: tests appended after the protected lines:
+    - `edge_identity` cases: period, role, case only, no facets, an enum that is not part of identity, `EXPOSED_TO` unchanged;
+    - two notes kept apart;
+    - `period` declared only on the four relations;
+    - prompt-text assertions.
+  - `tests/test_relationships.py`:
+    - New display-merge test, `test_entity_page_and_neighborhood_keep_relationships_apart_by_period_and_scope`.
+    - One existing call is updated to the new `existing` row shape, with the same assertion.
+  - `tests/test_vocab.py`: period display test.
+  - `tests/test_web_ontology.py`: static `editor.js` period test, appended.
+
+  Build appended to the protected witness files and changed none of their existing lines.
+
+### Unit evidence
+
+- `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"` on `704e60c`: RED, 9 failed, matching Proof.
+- The supporting tests, run before implementation: RED, 17 failed on missing behaviour.
+- The same supporting tests after implementation: GREEN. They are included in the full-suite run below.
+
+### Green evidence
+
+All runs are on `e6d8e4d`.
+
+- Decisive witness: `uv run pytest -q -p no:cacheprovider tests/test_relation_facets.py tests/test_web_ontology.py -k "period or one_note_keeps or repair_does_not_merge or differently_dated"`: pass, 22 passed and 41 deselected.
+- Gate: `uv run pytest -q -p no:cacheprovider`: pass, 1812 passed.
+- Gate: `uv run pyright`: pass, 0 errors and 0 warnings.
+- Not verified:
+  - the `editor.js` period field in a real browser (only a static script check);
+  - live LLM behaviour under the new prompt rules (tests run offline with fakes).
+
+### Intervention record
+
+- `None`: this change has no separate user-facing outcome to measure beyond what the witnesses check.
+
+### Deviations
+
+- None. The earlier `[add-other-role]` witness deviation was resolved by the Proof rerun in `33ebbc9`, and that case now passes.
 
 ## Audit
 
