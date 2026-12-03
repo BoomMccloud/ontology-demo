@@ -959,5 +959,19 @@
   "thesis.unlink": "Eliminar",
   "thesis.add_catalyst": "Añadir un catalizador",
   "thesis.remove_catalyst": "Eliminar catalizador",
-  "thesis.confirm_remove_catalyst": "¿Eliminar este catalizador de la tesis?"
+  "thesis.confirm_remove_catalyst": "¿Eliminar este catalizador de la tesis?",
+  "entity.house_view": "Visión de la casa",
+  "entity.house_view_hint": "Registros vinculados a tesis no rechazadas, cada uno contado una vez, por sentimiento.",
+  "entity.house_view_empty": "No hay registros vinculados a una tesis no rechazada.",
+  "entity.house_view_no_sentiment": "Sin sentimiento",
+  "consensus.evidence_heading": "Evidencia del consenso de mercado",
+  "consensus.evidence_empty": "Ningún registro apoya ni contradice un consenso de mercado.",
+  "consensus.col_record": "Registro",
+  "consensus.col_side": "Efecto en el consenso",
+  "consensus.col_our_links": "Vinculado a nuestras tesis",
+  "consensus.prediction_link": "Predicción: {outcome}",
+  "thesis.col_evidence_for": "Evidencia a favor",
+  "thesis.col_evidence_against": "Evidencia en contra",
+  "thesis.col_graded": "Predicciones calificadas",
+  "thesis.graded_count": "{graded} de {total}"
 }

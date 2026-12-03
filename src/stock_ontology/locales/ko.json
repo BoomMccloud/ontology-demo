@@ -959,5 +959,19 @@
   "thesis.unlink": "삭제",
   "thesis.add_catalyst": "촉매 추가",
   "thesis.remove_catalyst": "촉매 삭제",
-  "thesis.confirm_remove_catalyst": "이 촉매를 논지에서 삭제할까요?"
+  "thesis.confirm_remove_catalyst": "이 촉매를 논지에서 삭제할까요?",
+  "entity.house_view": "하우스 뷰",
+  "entity.house_view_hint": "기각되지 않은 논지에 연결된 기록을 심리별로 한 번씩 셉니다.",
+  "entity.house_view_empty": "기각되지 않은 논지에 연결된 기록이 없습니다.",
+  "entity.house_view_no_sentiment": "심리 없음",
+  "consensus.evidence_heading": "시장 컨센서스 근거",
+  "consensus.evidence_empty": "시장 컨센서스를 지지하거나 반박하는 기록이 없습니다.",
+  "consensus.col_record": "기록",
+  "consensus.col_side": "컨센서스에 대한 영향",
+  "consensus.col_our_links": "우리 논지와의 연결",
+  "consensus.prediction_link": "예측: {outcome}",
+  "thesis.col_evidence_for": "지지 근거",
+  "thesis.col_evidence_against": "반대 근거",
+  "thesis.col_graded": "판정된 예측",
+  "thesis.graded_count": "{total}개 중 {graded}개"
 }

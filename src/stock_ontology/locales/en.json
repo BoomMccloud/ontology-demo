@@ -959,5 +959,19 @@
   "thesis.unlink": "Remove",
   "thesis.add_catalyst": "Add a catalyst",
   "thesis.remove_catalyst": "Remove catalyst",
-  "thesis.confirm_remove_catalyst": "Remove this catalyst from the thesis?"
+  "thesis.confirm_remove_catalyst": "Remove this catalyst from the thesis?",
+  "entity.house_view": "House view",
+  "entity.house_view_hint": "Records linked to theses that aren't rejected, each counted once, by sentiment.",
+  "entity.house_view_empty": "No records are linked to a thesis that isn't rejected.",
+  "entity.house_view_no_sentiment": "No sentiment",
+  "consensus.evidence_heading": "Market consensus evidence",
+  "consensus.evidence_empty": "No record supports or contradicts a market consensus.",
+  "consensus.col_record": "Record",
+  "consensus.col_side": "Effect on the consensus",
+  "consensus.col_our_links": "Linked to our theses",
+  "consensus.prediction_link": "Prediction: {outcome}",
+  "thesis.col_evidence_for": "Evidence for",
+  "thesis.col_evidence_against": "Evidence against",
+  "thesis.col_graded": "Predictions graded",
+  "thesis.graded_count": "{graded} of {total}"
 }

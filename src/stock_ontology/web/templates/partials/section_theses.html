@@ -10,6 +10,9 @@
         <th>{{ t('thesis.heading') }}</th>
         <th>{{ t('thesis.theme') }}</th>
         <th>{{ t('thesis.col_status') }}</th>
+        <th>{{ t('thesis.col_evidence_for') }}</th>
+        <th>{{ t('thesis.col_evidence_against') }}</th>
+        <th>{{ t('thesis.col_graded') }}</th>
         <th>{{ t('thesis.catalysts') }}</th>
       </tr>
     </thead>
@@ -24,6 +27,9 @@
             {% if row.reason %}<div class="entry-meta">{{ row.reason }}</div>{% endif %}
             {% for polarity in row.new_evidence %}<div><span class="badge badge-warn">{{ t('thesis.new_' ~ polarity) }}</span></div>{% endfor %}
           </td>
+          <td class="mono" data-evidence-for>{{ row.evidence_for }}</td>
+          <td class="mono" data-evidence-against>{{ row.evidence_against }}</td>
+          <td class="mono" data-predictions-graded>{{ t('thesis.graded_count', graded=row.graded, total=row.predictions) }}</td>
           <td>
             {% if row.catalysts %}
               <ul class="u-m-0 u-pl-18px">

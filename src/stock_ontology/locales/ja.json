@@ -959,5 +959,19 @@
   "thesis.unlink": "削除",
   "thesis.add_catalyst": "カタリストを追加",
   "thesis.remove_catalyst": "カタリストを削除",
-  "thesis.confirm_remove_catalyst": "このカタリストをテーゼから削除しますか？"
+  "thesis.confirm_remove_catalyst": "このカタリストをテーゼから削除しますか？",
+  "entity.house_view": "ハウスビュー",
+  "entity.house_view_hint": "却下されていないテーゼに紐づく記録を、センチメント別に1件ずつ数えています。",
+  "entity.house_view_empty": "却下されていないテーゼに紐づく記録はありません。",
+  "entity.house_view_no_sentiment": "センチメントなし",
+  "consensus.evidence_heading": "市場コンセンサスの根拠",
+  "consensus.evidence_empty": "市場コンセンサスを支持または否定する記録はありません。",
+  "consensus.col_record": "記録",
+  "consensus.col_side": "コンセンサスへの影響",
+  "consensus.col_our_links": "当社のテーゼとの紐づけ",
+  "consensus.prediction_link": "予測: {outcome}",
+  "thesis.col_evidence_for": "支持する根拠",
+  "thesis.col_evidence_against": "反する根拠",
+  "thesis.col_graded": "判定済みの予測",
+  "thesis.graded_count": "{total}件中{graded}件"
 }

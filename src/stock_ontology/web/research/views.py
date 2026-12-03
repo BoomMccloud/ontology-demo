@@ -520,6 +520,47 @@ class CompanyThesisRow:
     theme_name: str
     new_evidence: tuple[str, ...]
     catalysts: tuple[CatalystRow, ...]
+    # Computed: distinct records for and against (a link that supports a detracting outcome counts against),
+    # and how many of its predictions are graded out of all of them.
+    evidence_for: int = 0
+    evidence_against: int = 0
+    graded: int = 0
+    predictions: int = 0
+
+
+@dataclass(frozen=True)
+class HouseViewCount:
+    """How many distinct records linked to the company's theses that aren't rejected show one sentiment.
+    `sentiment` is None for a record with none stored."""
+
+    sentiment: str | None
+    count: int
+
+
+@dataclass(frozen=True)
+class ConsensusEvidenceLink:
+    """One link a consensus evidence record has to our theses: the thesis itself, or one of its predictions."""
+
+    thesis_id: str
+    statement: str
+    catalyst_id: str | None
+    outcome: str | None
+    polarity: str
+
+
+@dataclass(frozen=True)
+class ConsensusEvidenceRow:
+    """A record that SUPPORTS or CONTRADICTS the active market consensus, and its links to our theses."""
+
+    id: str
+    name: str
+    date: str | None
+    node_type: str
+    kind: str | None
+    side: str
+    sentiment: str | None
+    source: SourceCitation
+    links: tuple[ConsensusEvidenceLink, ...]
 
 
 @dataclass(frozen=True)
@@ -921,9 +962,82 @@ def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
     ]
 
 
-def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisRow]:
-    theses = db.claims.company_theses(company_id)
-    nodes = _claim_nodes(db, theses)
+_FLIP = {"supports": "contradicts", "contradicts": "supports"}
+HOUSE_VIEW_ORDER = ("positive", "negative", "mixed", "neutral", None)
+
+
+def _evidence_sides(thesis: dict[str, Any]) -> dict[str, set[str]]:
+    """The distinct records for (`supports`) and against (`contradicts`) a thesis, from its own links and its
+    predictions'. On a detracting prediction the sides flip."""
+    sides: dict[str, set[str]] = {"supports": set(), "contradicts": set()}
+    for row in (thesis, *thesis["catalysts"]):
+        flip = row.get("polarity") == "detract"
+        for e in row["evidence"]:
+            sides[_FLIP[e["polarity"]] if flip else e["polarity"]].add(e["node_id"])
+    return sides
+
+
+def _record_sentiments(overview: dict[str, Any]) -> dict[str, str | None]:
+    """The sentiment the page shows for each event and view row: the company edge's, then the record's."""
+    return {str(item["id"]): item.get("effective_sentiment") for item in (*overview["events"], *overview["views"])}
+
+
+def _house_view(
+    theses: list[dict[str, Any]], nodes: dict[str, Any], sentiments: dict[str, str | None]
+) -> list[HouseViewCount]:
+    """Distinct records linked to theses that aren't rejected, counted once each by sentiment."""
+    records = {e["node_id"] for t in theses if t["status"] != "reject" for row in (t, *t["catalysts"])
+               for e in row["evidence"]}
+    counts: dict[str | None, int] = {}
+    for node_id in records:
+        if node_id in sentiments:
+            sentiment = sentiments[node_id]
+        else:
+            node = nodes.get(node_id)
+            sentiment = resolve_item_sentiment(node.facets)[0] if node is not None else None
+        counts[sentiment] = counts.get(sentiment, 0) + 1
+    return [HouseViewCount(s, counts[s]) for s in HOUSE_VIEW_ORDER if s in counts]
+
+
+def _consensus_evidence(
+    db: GraphStore, consensus_id: str, theses: list[dict[str, Any]], sentiments: dict[str, str | None],
+    data_dir: Path | None,
+) -> list[ConsensusEvidenceRow]:
+    """Every event and view that SUPPORTS or CONTRADICTS the consensus, except a `pm_view`, newest first and
+    undated last, each with its links to our theses and predictions."""
+    links: dict[str, list[ConsensusEvidenceLink]] = {}
+    for t in theses:
+        for row in (t, *t["catalysts"]):
+            catalyst_id = None if row is t else str(row["id"])
+            for e in row["evidence"]:
+                links.setdefault(e["node_id"], []).append(ConsensusEvidenceLink(
+                    thesis_id=str(t["id"]), statement=str(t["statement"]), catalyst_id=catalyst_id,
+                    outcome=None if catalyst_id is None else str(row["outcome"]), polarity=str(e["polarity"]),
+                ))
+    rows: dict[tuple[str, str], ConsensusEvidenceRow] = {}
+    for item in db.get_incident_edges(consensus_id):
+        node, relation = item["neighbor"], item["relation"]
+        facets = node["facets"]
+        if (item["direction"] != "incoming" or relation not in ("SUPPORTS", "CONTRADICTS")
+                or node["node_type"] not in ("event", "view") or facets.get("view_type") == "pm_view"):
+            continue
+        node_id = str(node["id"])
+        is_event = node["node_type"] == "event"
+        sentiment = sentiments[node_id] if node_id in sentiments else resolve_item_sentiment(facets)[0]
+        rows[(node_id, relation)] = ConsensusEvidenceRow(
+            id=node_id, name=str(node["name"]),
+            date=_text(facets.get("event_date" if is_event else "as_of")),
+            node_type=str(node["node_type"]), kind=_text(facets.get("event_type" if is_event else "view_type")),
+            side=relation.lower(), sentiment=sentiment, source=_source_citation(facets, data_dir),
+            links=tuple(links.get(node_id, ())),
+        )
+    out = sorted(rows.values(), key=lambda r: (r.date or "", r.name.casefold()), reverse=True)
+    return [r for r in out if r.date] + [r for r in out if not r.date]
+
+
+def _company_thesis_rows(
+    db: GraphStore, theses: list[dict[str, Any]], nodes: dict[str, Any]
+) -> list[CompanyThesisRow]:
     marks = event_marks(db, nodes)
     theme_names = {node.id: node.name for node in db.get_nodes([str(t["theme_id"]) for t in theses])}
     return [
@@ -936,8 +1050,11 @@ def _company_thesis_rows(db: GraphStore, company_id: str) -> list[CompanyThesisR
             theme_id=str(t["theme_id"]),
             theme_name=theme_names.get(str(t["theme_id"]), str(t["theme_id"])),
             new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes, marks)),
+            evidence_for=len(sides["supports"]), evidence_against=len(sides["contradicts"]),
+            graded=sum(c["followed"] != "open" for c in t["catalysts"]), predictions=len(t["catalysts"]),
         )
         for t in theses
+        for sides in (_evidence_sides(t),)
     ]
 
 
@@ -1052,6 +1169,9 @@ def build_entity_context(
         key=lambda vw: str(vw.get("facets", {}).get("as_of", "") or ""),
         reverse=True,
     )
+    theses = db.claims.company_theses(entity_id)
+    claim_nodes = _claim_nodes(db, theses)
+    sentiments = _record_sentiments(overview)
 
     return {
         "entity": _entity_header(entity, entity_type),
@@ -1068,7 +1188,10 @@ def build_entity_context(
         "views": [_view_row(vw, data_dir) for vw in views],
         "themes": [_theme_link_row(thm) for thm in overview["themes"]],
         "related_entities": [_related_entity_row(rel) for rel in overview["related_entities"]],
-        "theses": _company_thesis_rows(db, entity_id),
+        "theses": _company_thesis_rows(db, theses, claim_nodes),
+        "house_view": _house_view(theses, claim_nodes, sentiments),
+        "consensus_evidence": _consensus_evidence(db, str(cons_raw["id"]), theses, sentiments, data_dir)
+        if cons_raw is not None else [],
         "page_context": translate(
             "page_context.entity",
             lang=lang,
