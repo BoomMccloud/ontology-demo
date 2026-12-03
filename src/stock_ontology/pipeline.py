@@ -755,6 +755,9 @@ class IngestionPipeline:
             # `basis` is set by code, never taken from the LLM.
             canon_facets["basis"] = "extracted"
             canon_facets = clean(None, canon_facets, canon.relation if canon.matched else None)
+            # A period goes only on a relation that declares one (BUY, COMPETE, OWNS, WORKS_AT).
+            if canon.matched and "period" not in self.registry.edge_facet_keys(canon.relation):
+                canon_facets.pop("period", None)
             # Unknown relations, and known ones between endpoints they do not allow, wait for approval.
             if not canon.matched or not canon.endpoints_ok:
                 self.db.insert_pending_edge(

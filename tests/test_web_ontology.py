@@ -1043,3 +1043,71 @@ def test_schema_tab_shows_the_event_pair_of_supersedes(tmp_path: Path) -> None:
         shown = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
         assert "View → View Event → Event" in shown, params
     assert "Event &rarr; Event" not in client.get("/ontology", params={"tab": "schema", "relation": "ABOUT"}).text
+
+
+@pytest.mark.parametrize("case", ["set-period", "clear-period", "add-other-period", "add-other-role", "add-identical"])
+def test_relationship_correction_sets_and_clears_a_period_and_adds_a_differently_dated_edge(
+    tmp_path: Path, case: str,
+) -> None:
+    """O2: a PM can set or clear a relationship's period, and add one that differs from the note's edge only in
+    period or scope; an identical one is still refused as already recorded."""
+    settings = Settings(db_path=tmp_path / "graph.db", registry_path=tmp_path / "registry.json",
+                        data_dir=tmp_path, embedding_dim=DIM)
+    registry = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
+    save_registry(registry, settings.registry_path)
+    content = "Robin Lee was CFO of NVIDIA from 2019 to 2024.\n"
+    (tmp_path / "note.md").write_text(content, encoding="utf-8")
+    dated = {"basis": "extracted", "role": "CFO", "period": {"start": "2019", "end": "2024"}}
+    with OntologyDB(settings.db_path, embedding_dim=DIM, registry=registry) as db:
+        db.upsert_node(Node(id="person", name="Robin Lee", summary="", node_type="entity",
+                            facets={"entity_type": "person", "role": "CFO", "organization": "NVIDIA"}))
+        db.upsert_node(Node(id="company", name="NVIDIA", summary="", node_type="entity",
+                            facets={"entity_type": "company", "ticker": "NVDA", "sector": "Semiconductors"}))
+        db.upsert_ingestion_log("note.md", "doc-0", hashlib.sha256(content.encode()).hexdigest(),
+                                entity_ids=("person", "company"))
+        start = dated if case in {"clear-period", "add-other-period", "add-other-role", "add-identical"} else {"basis": "extracted", "role": "CFO"}
+        insert_legacy_edge(db, Edge(id="employment", from_id="person", to_id="company", relation="WORKS_AT",
+                                    source_doc_id="doc-0", facets=start))
+        db.record_registry_adoption(registry, from_revision=None, plan="fixture")
+
+    client = TestClient(create_app(settings, llm=FakeWebLLM(), note_actions=True))
+    ends = {"from_id": "person", "to_id": "company", "relation": "WORKS_AT"}
+    edit: dict[str, Any] = {
+        "set-period": {"kind": "relationship", "edge_id": "employment",
+                       "changes": {"facets": {"period": {"start": "2019", "end": "2024"}}}},
+        "clear-period": {"kind": "relationship", "edge_id": "employment", "changes": {"facets": {"period": None}}},
+        "add-other-period": {"kind": "relationship_add", "record": "person",
+                             "changes": {**ends, "facets": {"role": "CFO", "period": {"start": "2010", "end": "2012"}}}},
+        "add-other-role": {"kind": "relationship_add", "record": "person",
+                           "changes": {**ends, "facets": {"role": "CEO", "period": {"start": "2019", "end": "2024"}}}},
+        "add-identical": {"kind": "relationship_add", "record": "person",
+                          "changes": {**ends, "facets": {"role": "CFO", "period": {"start": "2019", "end": "2024"}}}},
+    }[case]
+    review = client.post("/api/ontology/corrections/preview", json={**edit, "file": "note.md"})
+    if case == "add-identical":
+        assert review.status_code == 409, review.text
+        return
+    assert review.status_code == 200, review.text
+    _finish_registry_edit_job(client, settings, client.post(
+        "/api/ontology/corrections/confirm", json={"confirmation": review.json()["confirmation"]}))
+
+    with OntologyDB(settings.db_path, embedding_dim=DIM, read_only=True) as db:
+        stored = sorted(((row["facets"].get("role"), row["facets"].get("period"))
+                         for row in db.list_note_edges("doc-0")), key=str)
+    expected = {
+        "set-period": [("CFO", {"start": "2019", "end": "2024"})],
+        "clear-period": [("CFO", None)],
+        "add-other-period": [("CFO", {"start": "2010", "end": "2012"}), ("CFO", {"start": "2019", "end": "2024"})],
+        "add-other-role": [("CEO", {"start": "2019", "end": "2024"}), ("CFO", {"start": "2019", "end": "2024"})],
+    }[case]
+    assert stored == sorted(expected, key=str)
+
+
+def test_relationship_editor_reads_a_period_as_start_slash_end_and_clears_it_when_empty() -> None:
+    """O2 editor: a period field is shown and typed as `start/end`; an empty field clears the period."""
+    script = (Path(stock_ontology.web.__file__).parent / "static" / "editor.js").read_text(encoding="utf-8")
+    facet_value = script[script.index("function facetValue"):script.index("function nodePicker")]
+    assert facet_value.index("if (!text) return null;") < facet_value.index('input.dataset.kind === "period"')
+    assert 'const [start, end] = text.split("/").map((part) => part.trim());' in facet_value
+    assert "return { start, end };" in facet_value
+    assert 'field.kind === "period" && prior ? `${prior.start}/${prior.end}`' in script

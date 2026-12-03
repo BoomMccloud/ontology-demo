@@ -653,6 +653,10 @@
         "role": {
           "kind": "text",
           "required": false
+        },
+        "period": {
+          "kind": "period",
+          "required": false
         }
       },
       "BUY": {
@@ -663,17 +667,29 @@
         "product_type": {
           "kind": "text",
           "required": false
+        },
+        "period": {
+          "kind": "period",
+          "required": false
         }
       },
       "COMPETE": {
         "area": {
           "kind": "text",
           "required": false
+        },
+        "period": {
+          "kind": "period",
+          "required": false
         }
       },
       "OWNS": {
         "transaction_value": {
           "kind": "money",
+          "required": false
+        },
+        "period": {
+          "kind": "period",
           "required": false
         }
       }

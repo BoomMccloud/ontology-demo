@@ -66,9 +66,9 @@
                 <td>
                   {{ edge.start }} <strong>{{ edge.relation_label }}</strong>
                   {% if edge.symmetric %}&harr;{% else %}&rarr;{% endif %} {{ edge.end }}
-                  {% if edge.editable_facets %}
+                  {% if edge.shown_facets %}
                     <dl class="ontology-fields">
-                      {% for field, value in edge.editable_facets.items() %}
+                      {% for field, value in edge.shown_facets.items() %}
                         <dt>{{ t('facet.' ~ field) }}</dt><dd>{{ value }}</dd>
                       {% endfor %}
                     </dl>

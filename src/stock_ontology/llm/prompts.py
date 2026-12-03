@@ -29,6 +29,14 @@ _PUBLISH_DATE_RULES = """Publish date of the document (not of an event or view):
 - When the document says it's internal or private, use null.
 """
 
+_RELATIONSHIP_RULES = """Relationship periods and denials (`BUY`, `COMPETE`, `OWNS`, `WORKS_AT`):
+- When the document states when a relationship held, put it in a `period` facet as `{"start": ..., "end": ...}`. Write each end as `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, at the level the document states it. Never guess a month or a day.
+- "Since 2019" or "from 2019" ends at the note's own date when the document states one, such as `{"start": "2019", "end": "2026-11-30"}`.
+- When the document doesn't give both ends, omit `period`. Never write an open-ended period.
+- A relationship that differs in period, `role`, `area` or `product_type` is a separate edge: a CFO who later became CEO is two `WORKS_AT` edges.
+- Never emit a relationship the document denies. "A doesn't compete with B" is no `COMPETE` edge.
+"""
+
 _OBSERVATION_RULES = """Observations (numbers for a listed metric):
 - In `observations`, return every number the document states for a metric listed under "Metrics" at the end of the catalog. Return an empty list when there is none or no metric is listed. Other numbers, growth rates and changes aren't observations.
 - `metric`: the listed name, exactly. `company_ref`: the company's ID, as in edges. Only for a company the metric covers.
@@ -76,6 +84,7 @@ Resolution & linking rules:
   - Entity -> Entity: `buyer --BUY--> seller` (use `BUY` for all supply-chain/customer links, never `SUPPLIES_TO`/`CUSTOMER_OF`), `company --COMPETE--> company`, `parent --OWNS--> child/institution`, `person --WORKS_AT--> company/institution`.
   - Entity -> Theme: `entity --EXPOSED_TO--> theme` with a `sentiment` facet ({_SENTIMENTS}) instead of emitting `BENEFITS_FROM`, `HURT_BY`, or duplicate `RELATES_TO`.
 
+{_RELATIONSHIP_RULES}
 {_PUBLISH_DATE_RULES}
 {_OBSERVATION_RULES}"""
 
@@ -118,6 +127,7 @@ Edges (use only these relations in this run):
 - `company --COMPETE--> company`.
 - `entity --EXPOSED_TO--> theme` with a `sentiment` facet ({_SENTIMENTS}), instead of `BENEFITS_FROM`, `HURT_BY` or `RELATES_TO`.
 
+{_RELATIONSHIP_RULES}
 {_STAGE_LINKING}"""
 
 EVENT_STAGE_PROMPT = f"""You are an investment research ontology extractor for a stock fund.

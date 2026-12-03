@@ -719,3 +719,9 @@ def test_no_model_outside_the_shared_types_module_restates_a_period() -> None:
     )
     assert restated == [], f"models restate a period instead of using stock_ontology.types.Period: {restated}"
     _shared_period()
+
+
+def test_period_facet_displays_as_start_to_end() -> None:
+    from stock_ontology.web.shared import format_facet_value
+
+    assert format_facet_value({"start": "2019", "end": "2024-03"}) == "2019 – 2024-03"

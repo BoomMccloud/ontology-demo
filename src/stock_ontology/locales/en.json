@@ -457,6 +457,7 @@
   "facet.market_cap": "Market Cap",
   "facet.headquarters": "Headquarters",
   "facet.role": "Role",
+  "facet.period": "Period",
   "facet.organization": "Organization",
   "facet.credibility": "Credibility",
   "facet.accuracy": "Accuracy",

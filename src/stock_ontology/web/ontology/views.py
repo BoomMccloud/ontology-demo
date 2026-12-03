@@ -249,6 +249,10 @@ def _registry_relationships(
             reader_file == file or resolve_safe_note_path(data_dir, reader_file) == source_path
         )
         relation = db.registry.resolve_relation(edge["relation"])
+        editable = {
+            key: value for key, value in edge["facets"].items()
+            if key in db.registry.edge_facet_keys(edge["relation"]) - {"basis"}
+        }
         relationships.append({
             "start": start,
             "end": end,
@@ -260,10 +264,8 @@ def _registry_relationships(
             "edge_id": edge["edge_id"],
             "from_id": node.id if outgoing else edge["neighbor"]["id"],
             "to_id": edge["neighbor"]["id"] if outgoing else node.id,
-            "editable_facets": {
-                key: value for key, value in edge["facets"].items()
-                if key in db.registry.edge_facet_keys(edge["relation"]) - {"basis"}
-            },
+            "editable_facets": editable,
+            "shown_facets": {key: format_facet_value(value, lang=lang) for key, value in editable.items()},
         })
     research_links = [
         {"name": node.name, "href": resolve_result_href(db, node)} for node in nodes.values()

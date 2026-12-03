@@ -38,6 +38,11 @@ window.StockEditor = (() => {
     if (input.dataset.kind === "list") return text.split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
     if (input.dataset.kind === "number") return Number(text);
     if (input.dataset.kind === "money" && text.startsWith("{")) return JSON.parse(text);
+    if (input.dataset.kind === "period") {
+      // Typed as `start/end`, each YYYY, YYYY-MM or YYYY-MM-DD; the server checks the period.
+      const [start, end] = text.split("/").map((part) => part.trim());
+      return { start, end };
+    }
     return text;
   }
 
@@ -154,7 +159,9 @@ window.StockEditor = (() => {
         input.dataset.kind = field.kind;
         input.required = field.required;
         const prior = relation.value === initial.relation ? initial.facets?.[field.name] : undefined;
-        const value = Array.isArray(prior) ? prior.join(", ") : prior && typeof prior === "object" ? JSON.stringify(prior) : prior;
+        const value = Array.isArray(prior) ? prior.join(", ")
+          : field.kind === "period" && prior ? `${prior.start}/${prior.end}`
+          : prior && typeof prior === "object" ? JSON.stringify(prior) : prior;
         if (field.options.length) {
           choices(input, field.options, value, model.placeholders.none);
         } else {

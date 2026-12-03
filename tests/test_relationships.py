@@ -1012,7 +1012,8 @@ def test_check_note_edge_is_the_one_edge_rule_for_corrections() -> None:
     assert rejected("BUY", a, None) == ("invalid", "service_error.choose_two_endpoints")
     assert rejected("BUY", a, a) == ("invalid", "service_error.choose_two_endpoints")
     assert rejected("BUY", event, b) == ("invalid", "service_error.relationship_not_allowed")
-    assert rejected("BUY", a, b, existing=[("a", "b", "BUY")]) == ("conflict", "service_error.relationship_exists")
+    assert rejected("BUY", a, b, existing=[{"from_id": "a", "to_id": "b", "relation": "BUY", "facets": {"basis": "extracted"}}]) == (
+        "conflict", "service_error.relationship_exists")
     with pytest.raises(FacetSchemaError, match="sentiment"):
         registry.check_note_edge("EXPOSED_TO", from_node=a, to_node=theme, base_facets=None)
     # An inverse alias is stored canonically: "b SUPPLIES_TO a" is "a BUY b".
@@ -1027,3 +1028,27 @@ def test_check_note_edge_is_the_one_edge_rule_for_corrections() -> None:
     # The Ontology review and the note relink both judge an edge by `check_note_edge`, never on their own.
     for function in (corrections._review_edge, IngestionPipeline._canonical_note_edge):
         assert "check_note_edge" in calls(function) and "canonicalize_edge" not in calls(function), function
+
+
+def test_entity_page_and_neighborhood_keep_relationships_apart_by_period_and_scope(tmp_path: Path) -> None:
+    """The display merges use the one edge identity, without the note: one note's CFO and CEO links stay two,
+    and the same dated link from two notes is still shown once."""
+    registry = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
+    with OntologyDB(tmp_path / "o.db", embedding_dim=8, registry=registry) as db:
+        db.upsert_node(Node(id="p", node_type="entity", name="Jo Lee", summary="",
+                            facets={"entity_type": "person", "role": "CEO", "organization": "Acme"}))
+        db.upsert_node(Node(id="c", node_type="entity", name="Acme", summary="",
+                            facets={"entity_type": "company", "sector": "Tech"}))
+        for edge_id, doc, role, start, end in (
+            ("e1", "doc_1", "CFO", "2019", "2024"),
+            ("e2", "doc_1", "CEO", "2024", "2026"),
+            ("e3", "doc_2", "cfo", "2019", "2024"),
+        ):
+            insert_legacy_edge(db, Edge(id=edge_id, from_id="p", to_id="c", relation="WORKS_AT", source_doc_id=doc,
+                                        facets={"basis": "extracted", "role": role,
+                                                "period": {"start": start, "end": end}}))
+        [peer] = db.get_entity_overview("p")["related_entities"]
+        shown = sorted((r["facets"]["role"].upper(), r["facets"]["period"]["start"]) for r in peer["relationships"])
+        assert shown == [("CEO", "2024"), ("CFO", "2019")]
+        edges = db.traverse_bfs("p", max_hops=1)["edges"]
+        assert sorted((e["facets"]["role"].upper(), e["facets"]["period"]["start"]) for e in edges) == shown
