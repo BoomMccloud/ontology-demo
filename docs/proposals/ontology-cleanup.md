@@ -1,8 +1,8 @@
 ---
 proposal_id: "ontology-cleanup"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "a561e38 @ main checkout, branch ontology-cleanup"
+candidate: "c558025 @ main checkout, branch ontology-cleanup"
 ---
 
 # Proposal: Ontology cleanup before the front end and MCP
@@ -181,6 +181,69 @@ Candidate: `a561e38 @ /Users/jasonbxu/Documents/GitHub/stock_ontology (branch on
 - Already done by the first Build, recorded so Audit can check them: vocab members, aliases and the `news` fallback (`tests/test_vocab.py`), and the schema and prompts naming only the new vocabulary (`tests/test_staged_extraction.py` / `tests/test_llm_router.py`).
 
 ## Build
+
+Candidate: `c558025 @ /Users/jasonbxu/Documents/GitHub/stock_ontology, branch ontology-cleanup`
+
+c558025 sits on top of `fd6e8fa`, and the source is the first Build `9561bb3` plus this rerun. Nothing was pushed or merged, the ledger was not edited, and `ontology.db` was not touched.
+
+### Files changed
+
+First Build, `9561bb3` (unchanged in this rerun):
+- `ontology_registry.json`:
+  - `ABOUT` is removed. `RELATES_TO` now links `event|view` to `entity|theme`, with aliases `ABOUT` and `RELATED_TO`.
+  - `fact`, `catalyst`, `channel_check` and view `stance` are removed. The `event_type` fallback is `news`.
+  - The rating aliases move to `sentiment`.
+  - In the suggestion records, `consensus_stance` is renamed `consensus_sentiment`, as the human kept it.
+  - Satisfies the primary claim and guardrail 1.
+- `src/stock_ontology/vocab.py`: the same vocabulary changes. `STANCE` is gone, and `fold_cautious_conviction` now reads `sentiment`. Satisfies the primary claim and guardrail 1.
+- `src/stock_ontology/registry.py`: a relation name or alias claimed twice is refused. The minimal registry folds `ABOUT` into `RELATES_TO`, and the suggestion field is renamed. Satisfies the registry-refusal claim.
+- `src/stock_ontology/models.py`: `ExtractedEvent.event_type` defaults to `news`. There is no `stance` field, and `ConsensusSynthesis` carries `sentiment`. The stance-derived sentiment fallback is removed.
+- `src/stock_ontology/pipeline.py`: an omitted event type is stored as `news`, and an unknown one still regenerates. Views and consensus no longer store `stance`.
+- Readers now follow `RELATES_TO` and `sentiment`, and the `stance` search filter is removed (guardrails 2 and 3). Files: `src/stock_ontology/db/storage.py`, `db/claims.py`, `search.py`, `services/graph.py`, `audit.py`, `cli.py`, `agent.py`, `llm/prompts.py`, `web/{research,ontology,notes,search}/*.py`, and the templates.
+- The six locale files changed consistently.
+- `AGENTS.md` and `README.md` lines 27, 28 and 30 were updated. One README constraint was added: never declare a relation name or alias twice.
+- `docs/prototypes/demo-data-model.md`: the Nodes, Event types, View types and Relations sections.
+- Tests and `tests/fixtures/typed_registry_baseline_graph.json` follow the vocabulary.
+
+This rerun, `c558025`:
+- `tests/test_claim_contract.py`: the records are retyped under the human's rule of 2026-12-03, as listed under Invariants changed.
+  - `CHECK_T`, `CHECK` and `V_CUT` (private channel or supplier information) become `meeting`.
+  - `SURVEY` and `BATTERY` (sourced data) become `news`.
+  - `FACT` stays `meeting` (a private measurement at a customer site).
+  - Trace 3 is rewritten. The lab test is now offered in `cat_battery`'s match form and matched before the by date. After that it is never Past due, the prediction question is asked, and the thesis evidence is unchanged.
+  - In `test_a_grade_is_asked_again_only_for_a_new_event_against_it`, the "new view against it, not asked" record is now `REPORT`. `CHECK` is an event now, so it would ask.
+  - The Trace 2 evidence sets are unchanged and pass.
+- `docs/prototypes/demo-data-model.md`, worked traces:
+  - Records retyped: `ev_retail_check`, `ev_tsmc_ramp` and `ev_groq_channel` become `event:meeting`; `ev_cirp_survey` and `ev_battery_test` become `event:news`.
+  - Needs review now opens with three items: Past due on `cat_battery`, plus a Prediction on `cat_holiday` under each of its two linked events. It becomes five once iOS event-match suggestions exist.
+  - Trace 2: both events ask the prediction question, and neither asks again after one agreeing grade.
+  - Trace 3: the lab test can resolve `cat_battery`. Eight events are eligible and three are already matched. The PM either matches it or chooses Did not occur.
+- `README.md:176`: adds the exception the human approved. An omitted `event_type` is stored as `news`, and an out-of-vocabulary one still regenerates. `test_an_event_the_model_gives_no_type_is_stored_as_news` is added to the entry's Guarded by line.
+
+### Unit evidence
+
+- Builder-owned decisive witness: n/a. The route is `independent`, and RED is recorded in Proof (`proof-red.log` and `proof2-prebuild-red.log`).
+- `uv run pytest -q tests/test_claim_contract.py tests/test_vocab.py`: GREEN, 181 passed. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/build2-unit.log`
+  - After the records were first retyped, `test_claim_contract.py` failed 7 times, as expected: Trace 3's old "lab test can't be matched" refusal, and the re-ask test's `CHECK`, now an event. Both were then rewritten as described above.
+
+### Green evidence
+
+- Decisive witnesses: `uv run pytest -vv tests/test_pipeline.py tests/test_canonical_vocabulary.py -k "old_vocabulary or no_type or through_relates_to or removed_member or rating_word or channel_check_is_a_meeting"`: 14 passed. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/build2-witness.log`
+- Protected witness integrity: `git diff --quiet a561e38 -- tests/test_pipeline.py tests/test_canonical_vocabulary.py` showed no difference.
+- Gate: `uv run pytest -q`: 1826 passed. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/build2-green.log`
+- Gate: `uv run ruff check src tests`: passed. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/build2-ruff.log`
+- Not run, by instruction: rebuilding the local mock `ontology.db`. That is the operator step after Audit.
+
+### Intervention record
+
+- None. This is an ontology and contract cleanup with no user-facing outcome to measure.
+
+### Deviations
+
+- None blocking.
+- Not verified:
+  - The demo-data-model Needs review counts (three, then five) and "eight events eligible" were derived by hand from the contract's rules. No test counts them, and `validate_claim_connections.py` is out of scope and still uses the old types.
+  - The doc renames `vw_retail_check`, `vw_tsmc_ramp` and `vw_groq_channel` to `ev_*`, because they are events now. The out-of-scope prototype files (`groq-run.json`, `*.js`, `*.html`) still use the old IDs and types, which the human left for the front-end step.
 
 ## Audit
 
