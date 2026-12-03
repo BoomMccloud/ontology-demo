@@ -94,6 +94,10 @@ plain run.
    revision is recorded with it. A failed refresh keeps the previous consensus
    and marks the refresh `failed`.
 
+The evidence suggestions a logged note queues are C6 links (see
+[claims.md](claims.md)). Nothing suggests C4 event matches yet, so people match
+events by hand.
+
 `watch(interval_seconds)` reruns `run` on a timer; the CLI's `watch` now runs
 the worker loop instead. `reembed_all_nodes`
 rebuilds every embedding, for example after switching embedding models.
@@ -103,6 +107,20 @@ governance may not import the LLM layer.
 
 Folder names don't decide which company a note is about. The note's relative
 path is stored as provenance in `facets.source`.
+
+## Corrections
+
+A correction changes only what extraction wrote, never a `synthesized` edge.
+
+- **Relationship correction**: add, change or delete an `extracted` edge. The
+  endpoints and relation must be ones the registry allows, for example a
+  `SUPPORTS` or `CONTRADICTS` onto a `view:rumor`, or an `EXPOSED_TO.sentiment`.
+  A PM can add and remove an event `SUPERSEDES` mark, in the newer event's note.
+  An event can't replace itself, and replacements can't form a loop. A PM can set
+  or clear the `period` of a `BUY`, `COMPETE`, `OWNS` or `WORKS_AT` edge.
+- **Person correction**: set an `entity:person`'s `accuracy` (`high`, `medium` or
+  `low`), `role` and `organization`. Accuracy is never set on a source document
+  or an institution.
 
 ## Depends on
 

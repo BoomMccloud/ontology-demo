@@ -965,7 +965,7 @@ def _claim_nodes(db: GraphStore, theses: list[dict[str, Any]]) -> dict[str, Any]
 def _evidence_rows(
     row: dict[str, Any], nodes: dict[str, Any], marks: dict[str, tuple[EventMark, ...]]
 ) -> tuple[EvidenceRow, ...]:
-    """The evidence on one thesis, or on one catalyst of it."""
+    """The evidence on one thesis or catalyst, with new links first."""
     agrees = AGREES.get(row.get("followed", ""))
     return tuple(
         EvidenceRow(
@@ -973,7 +973,7 @@ def _evidence_rows(
             date=_record_date(nodes.get(e["node_id"])), polarity=e["polarity"], basis=e["basis"],
             confirmable=e["basis"] == "suggested" and e["polarity"] == agrees, marks=marks.get(e["node_id"], ()),
         )
-        for e in row["evidence"]
+        for e in sorted(row["evidence"], key=lambda link: link["basis"] != "suggested")
     )
 
 

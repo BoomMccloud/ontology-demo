@@ -362,7 +362,7 @@ _FIXED_WORDS = {
     "thesis.followed_open": "Waiting", "thesis.followed_followed": "Came true",
     "thesis.followed_did_not_follow": "Did not come true",
     "thesis.evidence_supports": "Supports", "thesis.evidence_contradicts": "Contradicts",
-    "thesis.basis_suggested": "New", "thesis.basis_confirmed": "Considered",
+    "thesis.basis_suggested": "New", "thesis.basis_confirmed": "Acknowledged",
     "thesis.past_due": "Past due", "thesis.by_hand": "Graded by hand, no record",
     "thesis.new_supports": "New evidence for", "thesis.new_contradicts": "New evidence against",
     "thesis.keep_followed": "Keep Came true", "thesis.keep_did_not_follow": "Keep Did not come true",

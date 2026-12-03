@@ -16,7 +16,7 @@ Numbers can be compared without rereading notes. A PM can tell when a note becam
 
 It also replaces the Ontology Map epic, which exists only on `proposal/sector-hierarchy`. The plan's "Merged from the Ontology Map" section says what was kept.
 
-[demo-data-model.md](../../prototypes/demo-data-model.md) is the contract. It's updated before each step is built. Each step keeps its own ledger and needs its own approval.
+The contract is [ontology.md](../../architecture/ontology.md) Domain rules, [claims.md](../../architecture/claims.md) and [web.md](../../architecture/web.md) What each screen reads. They're updated before each step is built. Each step keeps its own ledger and needs its own approval.
 
 ## Phase 1. Update the ontology
 
@@ -72,6 +72,33 @@ The figures are made up.
 - **Scenarios and stacking** (change 8 and the rest of change 7). They follow this epic. The scenario shape is undecided.
 - **Macro, Product and Financials types.**
 - **Deploying, pushing or opening the server database.** Each needs separate authorization.
+
+## Built and still needed
+
+Moved here from the demo data model on 2026-12-03.
+
+| Part | Today | Needed |
+| --- | --- | --- |
+| Publish date of a note | Built in `ingestion_log` | One date for each note, never on a node. Earlier notes stay empty |
+| Observations | Built in `observations`, with the metric list and reporting currencies in `ontology_registry.json` | Notes ingested before the lists were applied have none |
+| Theses and catalysts (C1, C2, C3, C7) | Built in `claim_theses` and `claim_catalysts`, with the statuses `open`, `accept` and `reject` | Locking. See Parked |
+| Measurable test | Built in `claim_catalysts`, set when the catalyst is added | Locking it with its prediction |
+| Grading (C4, C5) | Built: worker jobs match an event, mark Did not occur and grade, and `settle_by` is required | Nothing |
+| Evidence (C6) | Built in `claim_evidence` | Nothing |
+| Replaced events | Built as the event `SUPERSEDES` mark | Nothing |
+| Relationship periods | `period` on `BUY`, `COMPETE`, `OWNS` and `WORKS_AT` | Notes ingested before it have none |
+| Suggestions for C4 and C6 | C6: built, an LLM job suggests links for a newly logged note. C4: not built | Event-match suggestions. Until then people match events by hand |
+| Reprocessing a note with a matched event | Fails on the foreign key, or aborts the run | The protections in Phase 2 |
+| Screens | Home, company, theme, thesis and note pages | Recently changed and the rumor card (see web.md) |
+
+## Parked
+
+1. **Locking.** Saved catalysts and grades can still be edited or removed, as built. Performance scores need a lock or a history.
+2. **Login,** and who predicted, graded and settled.
+3. **Weak events.** Any occurred event can raise a question about a prediction. How strong an event is isn't stored.
+4. **Company page.** Back to waiting for an answered event or prediction. Predictions, grades and grouped evidence where the PM settles a thesis. Saying how many questions Reject closes.
+5. **Who links evidence to a thesis.** No ontology edge reaches a thesis, so until C4 suggestions exist a record like Q3 reaches nothing unless someone links it.
+6. **Dates and types in ingestion.** Month-only dates aren't stored, an untyped event is stored as `news`, and some outside views are stored as `pm_view`.
 
 ## Branch work before building
 

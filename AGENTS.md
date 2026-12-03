@@ -20,8 +20,11 @@ See `README.md` for architecture, setup, and CLI usage.
 ## Data model
 
 `ontology_registry.json` is the source of truth for types, facets and relations.
-Read `docs/prototypes/demo-data-model.md` before any demo, page or proposal. It
-has the types, the edges, the claim rules and the choices a screen offers.
+Before any demo, page or proposal, read the Domain rules in
+`docs/architecture/ontology.md`, the claim rules in `docs/architecture/claims.md`
+and What each screen reads in `docs/architecture/web.md`. The registry holds the
+lists; these pages hold the rules. No page records data: the demo records are
+only in `docs/prototypes/workflow_seed.py`.
 
 Rules that are easy to get wrong:
 

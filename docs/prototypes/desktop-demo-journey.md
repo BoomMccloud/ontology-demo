@@ -2,7 +2,7 @@
 
 A PM uses Ontalpha for three jobs: settle what the news means for our predictions, add what they read or heard, and write down new ideas so they can be proved wrong. Every path ends in a graded prediction, an accepted or rejected thesis, a new thesis, or a clear answer.
 
-This journey follows [ontolog-signal.html](ontolog-signal.html), built on the node, event, view and edge types in [demo-data-model.md](demo-data-model.md). That file fixes the records, the choices and what each one stores. All data is simulated, including the figures attached to real company names.
+This journey follows [ontolog-signal.html](ontolog-signal.html), built on the types in [ontology.md](../architecture/ontology.md) and the claim rules in [claims.md](../architecture/claims.md). Those pages fix the choices and what each one stores. All data is simulated, including the figures attached to real company names.
 
 The page reads a file, in one of two ways:
 
@@ -89,7 +89,7 @@ All six work in the demo.
 
 ## Catalysts in the demo
 
-[demo-data-model.md](demo-data-model.md) lists them in Part 4, with their dates and starting verdicts.
+[workflow_seed.py](workflow_seed.py) holds them, with their dates and starting verdicts. It is their only copy.
 
 ## Journey 1. Daily review
 
