@@ -1,8 +1,8 @@
 ---
 proposal_id: "home-page"
-state: BUILT
+state: ACCEPTED
 witness: independent
-candidate: "git tree eb64ceba @ worktree/home-page, uncommitted on 0621ab8"
+candidate: "git tree 9a993c7b @ worktree/home-page, uncommitted on fbe2a46"
 ---
 
 # Proposal: Home Page
@@ -280,44 +280,44 @@ Protected witnesses: at HEAD `0621ab8` both blobs equal Proof's (`e242c7bb` and 
 
 ## Audit
 
-Candidate: `git tree 39cf5b4cd4260ed20bfb41c94f2c6ec48bb19347 @ worktree/home-page` (branch `proposal/home-page`): HEAD `79817db` plus the uncommitted changes, from a throwaway index (`git read-tree HEAD`, `git add -A -- src tests docs .env.example`, `git write-tree`). `git diff --stat fb2e65af 39cf5b4` differs only in `docs/proposals/home-page.md`, so the source is Build's tree. `55330e7..79817db` changes only the ledger.
+Candidate: `git tree 9a993c7b8eabed2ae0f369b5c89c3d88fbe6b2ba @ worktree/home-page` (branch `proposal/home-page`): HEAD `fbe2a46` plus the uncommitted changes, from a throwaway index (`git read-tree HEAD`, `git add -A -- src tests docs .env.example README.md`, `git write-tree`). `git diff --stat eb64ceba 9a993c7` differs only in `docs/proposals/home-page.md`, so the source is Build's tree. `55330e7..fbe2a46` changes only the ledger.
 
-Independence: fresh-context. This context wrote none of the proposal, Proof, tests or code, and saw the orchestrator's brief (which named the probes to try), the ledger, the skills and the repository.
+Independence: fresh-context. This context wrote none of the proposal, Proof, tests or code, and saw the orchestrator's brief (which named the probes to run), the ledger, the skills and the repository.
 
-Primary-claim verdict: UNPROVED.
-- Evidence: the protected Home witness passes. In a scratch copy, the tests caught Home using the real day instead of the setting, question 4 on a graded prediction, settled theses leaking in, links on an outcome with a question in New evidence, and question 6 or 7 raised by an agreeing event. A TestClient render of `/` with `ONTOLOGY_TODAY=2027-03-15` showed Needs review count 2, New evidence and Coming up filled, the Browse tables present and no `data-claim-kind` form, and the thesis page offered Did not occur. Unset, the count was 1 with empty states and no Did not occur form.
-- Two parts of the claim have no witness:
-  1. The company and theme pages using the set day. Removing `today=settings.current_day()` from the entity route or the theme route in `web/research/routes.py` fails no test.
-  2. The 30-day windows. `HOME_WINDOW_DAYS` at 29 or 31, exclusive bounds on `by_date` or `settle_by`, and an exclusive New evidence start all pass every test. The tests only bound the window to between 17 and 76 days.
-- Limit: reversed event-group order and `past_due` in place of `did_not_occur` also survive, but those are Proof's declared limits, not the claim.
+Primary-claim verdict: PROVED.
+- Evidence: the protected Home witness passes. Both gaps from the previous audit now have a witness, each RED in a scratch copy of `9a993c7` with one mutation at a time:
+  - `tests/test_claim_contract.py::test_the_demo_day_dates_the_company_and_theme_pages` failed with `today=settings.current_day()` removed from the entity route, and again from the theme route (`[1, 0] == [1, 1]`).
+  - `tests/test_web_research.py::test_home_windows_hold_today_and_thirty_days_either_way_and_not_thirty_one` failed for each of 8 mutations: `HOME_WINDOW_DAYS` at 29 and at 31, and each of the six window comparisons in `_home_claims` made exclusive.
+  - Both pass on the candidate: 2 passed.
+- Production code is unchanged from the previous audited tree: `git diff --stat 39cf5b4 9a993c7 -- src .env.example docs/architecture` is empty, so the earlier render and mutation evidence still applies.
+- Limit: event-group order, Coming up order and `past_due` in place of `did_not_occur` remain untested, as Proof declared. Only English is checked on screen.
 
 Guardrail verdicts:
-- Unset setting behaves as at 076ad73: PROVED. `uv run pytest -q` 1834 passed, `tests/test_claims.py` unchanged, and `tests/test_claim_contract.py` differs from Proof's blob only in its docstring. Making `current_day` ignore the worker clock while unset fails `test_a_passed_date_only_asks_and_did_not_occur_needs_it`. Making Did not occur ignore the setting, or stamping the demo day on Did not occur or every claim job, fails the date-rule witness. Limit: leases aren't checked directly.
-- Home keeps its intro and tables, stays read only and queues no job: PROVED. The witness compares claim and job tables, checks the Browse tables and section order, and finds no `data-claim-kind` form. Limit: the intro is checked only by the unchanged template.
-- The setting can't be set by accident: PROVED. The guard test fails if unset falls back to a default day, if health reports null, or if the strict format check is removed. `ONTOLOGY_TODAY` appears only in config, tests, docs and one commented `.env.example` line. Limit: the production server's `.env` wasn't read.
+- Unset setting behaves as at 076ad73: PROVED. `uv run pytest -q` 1836 passed, `tests/test_claims.py` unchanged, and the previous audit's mutations still apply. Limit: leases aren't checked directly.
+- Home keeps its intro and tables, stays read only and queues no job: PROVED. The protected witness is unchanged and passes. Limit: the intro is checked only through the unchanged template.
+- The setting can't be set by accident: PROVED. `test_the_demo_day_is_set_only_on_purpose_and_health_reports_it` is unchanged and passes, and config, `.env.example` and the deploy files are unchanged since `39cf5b4`. Limit: the production server's `.env` wasn't read.
 
-Scope and duty verdict: scope HELD; duties VIOLATED.
-- Every changed path is in Frame's Include list. The worker diff is the one Did not occur line, nothing under `db/` changed, the six locales each add 17 `home.*` keys only, and the `web.md` and `.env.example` duties are met. `tests/test_web_research.py` only adds lines after 1284, and `tests/test_claim_contract.py` changes only the allowed docstring lines.
-- VIOLATED: no constraint-capture entry for the durable rule behind Frame's rejected alternative: every past-date check on a page and in the worker reads `Settings.current_day()`, while timestamps and leases keep the worker clock. A later page or job using `datetime.now` or the worker clock would offer an answer the worker refuses under a demo day. Build recorded it only in `docs/architecture/web.md`, with no entry carrying **Why:** and **Guarded by:** in `README.md` or `docs/architecture/README.md`.
+Scope and duty verdict: scope HELD; duties HELD.
+- Against `39cf5b4`, only `README.md` (+3), `tests/test_claim_contract.py` (+20), `tests/test_web_research.py` (+46) and the ledger differ.
+- Protected blobs against Proof: `e242c7bb` to `51626502` (`tests/test_web_research.py`) is +133, -0, in one hunk after line 1284. `4c724246` to `47b1d614` (`tests/test_claim_contract.py`) changes only the two allowed docstring passages (6-7 and 33-34) plus one test appended after line 1498. No assertion, fixture or helper changed.
+- The constraint-capture duty is met: the new `README.md` Web UI Constraints entry states the shared-day rule, its **Why:** names proposal `home-page`, 2026-12-03, and its **Guarded by:** names `test_the_demo_day_dates_the_pages_and_the_did_not_occur_check` (`tests/test_claim_contract.py:1450`) and `test_the_demo_day_dates_the_company_and_theme_pages` (`:1502`), both of which exist.
 
-Test homes: `tests/test_web_research.py` (two new tests after the protected one), `tests/test_i18n.py` (`test_settings_today_is_unset_by_default_and_only_an_iso_day`), and `tests/test_claim_contract.py` (docstring only).
+Test homes: `tests/test_claim_contract.py` owns the date rule, `tests/test_web_research.py` owns Home, and `tests/test_i18n.py` holds the settings test.
 
-Full gates: PASS. `uv run pytest -q` 1834 passed; `uv run pyright` 0 errors; `uv run ruff check .` passed; `uv lock --check` consistent. Limit: CI itself didn't run.
+Full gates: PASS. `uv run pytest -q` 1836 passed; `uv run ruff check .` passed; `uv run pyright` 0 errors, 0 warnings. Limit: CI didn't run, and no real browser was used.
 
 Residual risks:
-- Event-group and Coming up order are untested.
+- Event-group order and Coming up order are untested.
 - Only English wording is checked on screen.
-- Question 4 assumes every suggested link is one the thesis page can grade. A link seeded directly through `ClaimStore` could raise a question the thesis page can't answer.
+- Question 4 assumes the thesis page can grade every suggested link. A link seeded directly through `ClaimStore` could raise a question that page can't answer.
 - Leases under a set day weren't checked directly.
 
-Recommendation: REVISE
-Packet: rerun Build, keeping both protected blobs as they are apart from what's already allowed.
-1. Add one new test (appended to `tests/test_claim_contract.py` or `tests/test_web_research.py`) that sets `ONTOLOGY_TODAY` to the day after a catalyst's by date and shows `/entity/{company}` and `/theme/{theme}` mark it past due, shows that unset they don't, and is seen RED when `today=settings.current_day()` is removed from the entity route and from the theme route.
-2. Add one test fixing the window edges, seen RED with `HOME_WINDOW_DAYS` at 29 and at 31 and with each comparison made exclusive: Coming up includes today and today plus 30 and excludes today plus 31; New evidence includes today minus 30 and excludes today minus 31.
-3. Add a constraint entry under `README.md` Web UI Constraints, or in `docs/architecture/README.md` beside the worker claim rules, stating the shared-day rule, with **Why:** naming proposal `home-page` and **Guarded by:** naming `tests/test_claim_contract.py::test_the_demo_day_dates_the_pages_and_the_did_not_occur_check` and the new test from step 1.
-
-Re-audit needs: the new candidate tree, RED results for the new tests, both blob diffs against Proof, and `uv run pytest -q` plus `uv run pyright`.
+Recommendation: ACCEPT
+Packet: none. Merging, deploying and setting `ONTOLOGY_TODAY` on any server remain the human's decisions.
 
 ## Revisions
 
-None.
+### R1 - 2026-12-03 - primary claim parts unwitnessed, and a missing constraint entry
+- Verdict: REVISE - the company and theme pages using the set day had no witness, the 30-day window edges were unpinned, and the shared-day rule had no README constraint entry.
+- Changed: `tests/test_claim_contract.py`, `tests/test_web_research.py`, `README.md` - one test that the entity and theme pages use the set day, one test that pins both windows' edges, and a Web UI Constraints entry with its Why and Guarded by. No production code changed.
+- Re-audit: ACCEPT - both new tests go RED for the named defects and GREEN on the candidate, and all gates pass; candidate `git tree 9a993c7b`
