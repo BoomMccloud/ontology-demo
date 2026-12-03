@@ -2,7 +2,7 @@
 proposal_id: "home-page"
 state: PROVED
 witness: independent
-candidate: "076ad73 @ worktree/home-page"
+candidate: "55330e7 @ worktree/home-page"
 ---
 
 # Proposal: Home Page
