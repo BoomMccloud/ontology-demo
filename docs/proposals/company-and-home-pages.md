@@ -1,8 +1,8 @@
 ---
 proposal_id: "company-and-home-pages"
-state: FRAMED
+state: BUILT
 witness: builder
-candidate: "3b6d63d @ worktree/company-and-home-pages"
+candidate: "git tree d862ba16 @ worktree/company-and-home-pages, uncommitted on 0bfddcb"
 ---
 
 # Proposal: Company Page and Home Page
@@ -152,7 +152,53 @@ Builder route: the decisive witness Frame names in `tests/test_web_research.py` 
 
 ## Build
 
-Not started.
+Candidate: git tree `d862ba163a5443f1c750fc964b77425a2234ad18`, uncommitted on top of `0bfddcb @ worktree/company-and-home-pages` (branch `proposal/company-and-home-pages`)
+
+### Files changed
+
+- `tests/test_web_research.py`: adds the decisive witness `test_the_company_page_counts_house_view_evidence_and_lists_consensus_evidence`, and the unit test `test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting_prediction` for the counting helper on a thesis with links at both the thesis and the catalyst level.
+- `src/stock_ontology/web/research/views.py`:
+  - Three frozen dataclasses: `HouseViewCount`, `ConsensusEvidenceLink` and `ConsensusEvidenceRow`.
+  - Four fields on `CompanyThesisRow`: `evidence_for`, `evidence_against`, `graded` and `predictions`.
+  - Four helpers: `_evidence_sides` counts distinct records per side and flips the sides on a `detract` catalyst; `_record_sentiments` takes the overview's `effective_sentiment` (company edge first, then the node); `_house_view` counts each record once, skipping theses with status `reject`, in the order positive, negative, mixed, neutral, none; `_consensus_evidence` lists incoming SUPPORTS and CONTRADICTS edges from events and views to the active consensus, leaves out `pm_view`, sorts newest first with undated records last, and attaches each record's `claim_evidence` links.
+  - `_company_thesis_rows` now takes the theses and nodes that `build_entity_context` loads once.
+  - Everything is read from `company_theses` and `get_incident_edges`, with no new query in `db/`. Primary claims 1 to 3.
+- `src/stock_ontology/web/templates/partials/section_house_view.html` and `partials/section_consensus_evidence.html` (new): companies only, each with its own empty state. Primary claims 1, 3 and 4.
+- `src/stock_ontology/web/templates/entity.html`: includes the two new partials after the overview and before the theses.
+- `src/stock_ontology/web/templates/partials/section_theses.html`: adds Evidence for, Evidence against and Predictions graded ("n of m"). Primary claim 2.
+- `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: 14 fixed labels in every locale. Supports and contradicts reuse the existing `thesis.evidence_*` keys.
+- `docs/architecture/web.md`: one line naming the new presentation models.
+- No README constraint entry: no durable constraint beyond the tests.
+
+### Unit evidence
+
+- Builder-owned decisive witness: `uv run pytest -q tests/test_web_research.py::test_the_company_page_counts_house_view_evidence_and_lists_consensus_evidence`
+  - RED: 1 failed with `ImportError` (`HouseViewCount` and `ConsensusEvidenceLink` don't exist in `web/research/views.py`), the expected missing behavior. Log: scratchpad `build/red.log`.
+- `uv run pytest -q tests/test_web_research.py::test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting_prediction`: GREEN. No separate RED, since it was written after `_evidence_sides` and the decisive witness's RED covered that behavior.
+
+### Green evidence
+
+- Decisive witness, same command: 1 passed. It asserts:
+  - House view: positive 2, negative 1, no sentiment 1. A record on both theses counts once, a record reachable only through the rejected thesis isn't counted, and a company edge override wins over the node's sentiment.
+  - Per thesis: open thesis for 2, against 2, graded 1 of 2 (support on the detract catalyst counts against); rejected thesis 1, 1, 0 of 0.
+  - Consensus evidence lists the event and the view with ids, dates, kinds and thesis links, and leaves out the `pm_view`.
+  - A company with no thesis and no consensus shows both empty states; a person shows neither section.
+  - Every list is dataclasses and `raw_facet_paths` is empty.
+  - `GET /entity/{id}` leaves `claim_theses`, `claim_catalysts`, `claim_evidence` and `jobs` unchanged.
+- Gate: `uv run pytest -q`: 1828 passed, including `test_entity_page_templates_only_see_presentation_models` (unchanged), the theme and thesis page tests, `tests/test_i18n.py` and `tests/test_web_navigation.py`.
+- Gate: `uv run ruff check .`: all checks passed.
+- Gate: `uv run pyright`, as in `.github/workflows/checks.yml`: 0 errors.
+- Render check, TestClient on `seed_web_db`: `/entity/ent_nvda` in en and ja returned 200 with the consensus evidence list (2 records with thesis links), the House view counts and the new thesis columns. `/entity/ent_tsmc` in en and ja returned 200 with both empty states.
+- Orchestrator recheck: `uv run pytest -q tests/test_web_research.py tests/test_i18n.py`: 29 passed. No existing line of `tests/test_web_research.py` was removed.
+
+### Intervention record
+
+- None: a read-only display change with no user-facing outcome to measure.
+
+### Deviations
+
+- None.
+- Note: the existing theses table is still hidden for a company with no theses, as before. For that company the empty state appears in the House view section.
 
 ## Audit
 
