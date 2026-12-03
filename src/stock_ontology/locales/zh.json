@@ -973,5 +973,22 @@
   "thesis.col_evidence_for": "支持证据",
   "thesis.col_evidence_against": "反对证据",
   "thesis.col_graded": "已判定的预测",
-  "thesis.graded_count": "{total} 项中 {graded} 项"
+  "thesis.graded_count": "{total} 项中 {graded} 项",
+  "home.needs_review": "待审阅",
+  "home.needs_review_empty": "没有需要审阅的事项。",
+  "home.dates_passed": "已过日期",
+  "home.question_2": "日期已过。我们的某条记录是这个事件吗？",
+  "home.question_3": "日期已过，我们没有相关记录。标记为未发生？",
+  "home.question_4": "这是否表明我们的预测已实现？",
+  "home.question_5": "判定期限已过。我们的预测实现了吗？",
+  "home.question_6": "我们判定为已实现，但一个新事件与之相悖。要更改判定吗？",
+  "home.question_7": "我们判定为未实现，但一个新事件支持它。要更改判定吗？",
+  "home.new_evidence": "新证据",
+  "home.new_evidence_empty": "过去 30 天没有新证据。",
+  "home.rumor_supports": "支持者",
+  "home.rumor_contradicts": "反驳者",
+  "home.coming_up": "即将到来",
+  "home.coming_up_empty": "未来 30 天没有到期事项。",
+  "home.date_by_date": "期限",
+  "home.date_settle_by": "判定期限"
 }

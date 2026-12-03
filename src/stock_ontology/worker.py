@@ -819,7 +819,7 @@ class Worker:
         if kind == "claim.event.did_not_occur":
             thesis, catalyst = self._open_catalyst(db, params["catalyst_id"])
             self._waiting(catalyst)
-            if now[:10] <= catalyst["by_date"]:
+            if self.settings.current_day(now[:10]) <= catalyst["by_date"]:
                 raise ServiceError("invalid", f"The by date {catalyst['by_date']} hasn't passed.")
             claims.set_occurred(catalyst["id"], "did_not_occur", None, now)
             return {"catalyst_id": catalyst["id"], "thesis_id": thesis["id"]}

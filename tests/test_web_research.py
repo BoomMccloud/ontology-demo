@@ -1010,3 +1010,408 @@ def test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting
         ],
     }
     assert _evidence_sides(thesis) == {"supports": {"a", "e"}, "contradicts": {"b", "c", "d"}}
+
+
+# --- Home: Needs review, New evidence and Coming up (proposal home-page)
+#
+# Interface this witness fixes. The demo and test day is the environment variable `ONTOLOGY_TODAY`
+# (an ISO day), read by `Settings.from_env`; unset, the day is the real UTC day. On `GET /`, above the
+# Companies and Themes tables, three sections in this order, each with `data-home-empty` inside when it
+# has nothing:
+#   - `id="home-needs-review"`: `data-question-count="<n>"` beside its heading. An event heading carries
+#     `data-event-group="<event node id>"`; each question line carries `data-question="<2..7>"` and
+#     `data-catalyst-id`, an event-raised one also `data-event-id`, and links `/thesis/<id>`. Date
+#     questions (2, 3, 5) come after every event group.
+#   - `id="home-new-evidence"`: one row per record, `data-new-evidence="<node id>"`, holding the record's
+#     name and date and a `/thesis/<id>` link for each Undecided thesis it bears on. A rumor's row holds
+#     `data-rumor-link="<node id>"` with `data-side="supports"` or `"contradicts"` per record that backs or
+#     contradicts it.
+#   - `id="home-coming-up"`: one row per catalyst date, `data-coming-up="<catalyst id>"` with
+#     `data-date-kind="by_date"` or `"settle_by"`, holding the date and a `/thesis/<id>` link.
+
+_HOME_DAY = "2027-03-15"
+_VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+_HOME_MARKS = ("data-event-group", "data-question", "data-new-evidence", "data-rumor-link", "data-coming-up")
+_QUESTION_TEXT = {
+    2: "The date has passed. Is one of our records the event?",
+    3: "The date has passed and we have no record of it. Mark it Did not occur?",
+    4: "Does this show our prediction came true?",
+    5: "The settle by date has passed. Did our prediction come true?",
+    6: "We graded this Came true, and a new event contradicts it. Change the grade?",
+    7: "We graded this Did not come true, and a new event supports it. Change the grade?",
+}
+
+
+class _MarkedParser(HTMLParser):
+    """Each element carrying one of `_HOME_MARKS`, in document order: its attributes, its text and the
+    hrefs inside it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: list[dict[str, Any]] = []
+        self._open: list[tuple[int, dict[str, Any]]] = []
+        self._depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {k: v or "" for k, v in attrs}
+        for _, item in self._open:
+            if "href" in values:
+                item["hrefs"].append(values["href"])
+        if tag in _VOID_TAGS:
+            return
+        self._depth += 1
+        if any(mark in values for mark in _HOME_MARKS):
+            item = {"attrs": values, "text": "", "hrefs": [values["href"]] if "href" in values else []}
+            self.found.append(item)
+            self._open.append((self._depth, item))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _VOID_TAGS:
+            return
+        while self._open and self._open[-1][0] >= self._depth:
+            self._open.pop()
+        self._depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        for _, item in self._open:
+            item["text"] += data
+
+
+def _home_section(page: str, section_id: str) -> str:
+    assert f'id="{section_id}"' in page, f"Home has no {section_id} section"
+    return page.split(f'id="{section_id}"', 1)[1].split("</section>", 1)[0]
+
+
+def _marked(section: str) -> list[dict[str, Any]]:
+    parser = _MarkedParser()
+    parser.feed(section)
+    return parser.found
+
+
+def _home_client(monkeypatch: Any, tmp_path: Path, db_path: Path, day: str | None) -> TestClient:
+    """The app as an operator starts it, with `ONTOLOGY_TODAY` set to `day` or unset."""
+    env_file = tmp_path / "empty.env"
+    env_file.write_text("", encoding="utf-8")
+    monkeypatch.setenv("EMBEDDING_DIM", str(DIM))
+    if day is None:
+        monkeypatch.delenv("ONTOLOGY_TODAY", raising=False)
+    else:
+        monkeypatch.setenv("ONTOLOGY_TODAY", day)
+    settings = Settings.from_env(db_path=db_path, data_dir=tmp_path, env_file=env_file)
+    return TestClient(create_app(settings, llm=FakeWebLLM()))
+
+
+def _home_sections(client: TestClient) -> tuple[str, dict[str, str]]:
+    response = client.get("/")
+    assert response.status_code == 200
+    page = html.unescape(response.text)
+    return page, {key: _home_section(page, f"home-{key}") for key in ("needs-review", "new-evidence", "coming-up")}
+
+
+def test_home_lists_what_needs_review_new_evidence_and_what_is_coming_up(monkeypatch: Any, tmp_path: Path) -> None:
+    import sqlite3
+    from datetime import UTC, datetime
+
+    db_path = tmp_path / "home.db"
+    made = "2027-01-05T00:00:00+00:00"
+    records = [
+        # (id, type, name, facets, companies it is about)
+        ("evt_watch", "event", "Alpha reports Q4", {"event_type": "earnings", "event_date": "2027-02-10"}, ["ent_alpha"]),
+        ("evt_link1", "event", "Alpha wins a hyperscaler", {"event_type": "news", "event_date": "2027-03-05"}, ["ent_alpha"]),
+        ("evt_link2", "event", "Alpha guides lower", {"event_type": "earnings", "event_date": "2027-03-10"}, ["ent_alpha"]),
+        ("evt_against", "event", "Alpha loses a customer", {"event_type": "news", "event_date": "2027-03-12"}, ["ent_alpha"]),
+        ("vw_link", "view", "Broker on the hyperscaler win", {"view_type": "analyst_report", "as_of": "2027-03-08"}, ["ent_alpha"]),
+        ("evt_recent", "event", "Alpha and Beta sign a supply deal", {"event_type": "news", "event_date": "2027-03-08"},
+         ["ent_alpha", "ent_beta"]),
+        ("vw_rumor", "view", "Chat says Alpha cut an order", {"view_type": "rumor", "as_of": "2027-03-11"}, ["ent_alpha"]),
+        ("evt_backer", "event", "A supplier confirms the cut", {"event_type": "news", "event_date": "2027-03-12"}, ["ent_alpha"]),
+        ("vw_doubter", "view", "Broker doubts the cut", {"view_type": "analyst_report", "as_of": "2027-03-13"}, ["ent_alpha"]),
+        ("vw_outcome", "view", "Broker on Alpha margins", {"view_type": "analyst_report", "as_of": "2027-03-12"}, ["ent_alpha"]),
+        ("vw_old", "view", "Broker's old Alpha note", {"view_type": "analyst_report", "as_of": "2026-12-20"}, ["ent_alpha"]),
+        ("evt_confirmed", "event", "Alpha opens a plant", {"event_type": "news", "event_date": "2027-03-09"}, ["ent_alpha"]),
+        ("evt_settled_only", "event", "Alpha settles a suit", {"event_type": "news", "event_date": "2027-03-10"}, ["ent_alpha"]),
+    ]
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=False) as db:
+        db.upsert_node(Node(id="thm_x", node_type="theme", name="Rack Power", summary="s", facets={"stage": "emerging"}),
+                       embedding=unit_vec(0))
+        for idx, (company, name, ticker) in enumerate((("ent_alpha", "Alpha Chips", "ALC"), ("ent_beta", "Beta Grid", "BTG"))):
+            db.upsert_node(Node(id=company, node_type="entity", name=name, summary="s",
+                                facets={"entity_type": "company", "ticker": ticker}), embedding=unit_vec(idx + 1))
+        for idx, (node_id, node_type, name, facets, about) in enumerate(records, start=3):
+            full = {**facets, "status": "occurred"} if node_type == "event" else facets
+            db.upsert_node(Node(id=node_id, node_type=node_type, name=name, summary="s", facets=full),
+                           embedding=unit_vec(idx))
+            for company in about:
+                db.upsert_edge(Edge(id=f"about_{node_id}_{company}", from_id=node_id, to_id=company,
+                                    relation="RELATES_TO", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="back_rumor", from_id="evt_backer", to_id="vw_rumor", relation="SUPPORTS",
+                            facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="doubt_rumor", from_id="vw_doubter", to_id="vw_rumor", relation="CONTRADICTS",
+                            facets={"basis": "extracted"}))
+
+    # No thesis yet: each section shows its empty state, and the tables Home shows today stay.
+    page, sections = _home_sections(_home_client(monkeypatch, tmp_path, db_path, _HOME_DAY))
+    for key, section in sections.items():
+        assert "data-home-empty" in section and not _marked(section), key
+    browse = page.index('aria-label="Browse by Company"')
+    assert page.index('id="home-needs-review"') < page.index('id="home-new-evidence"') < page.index(
+        'id="home-coming-up"') < browse
+    assert 'href="/entity/ent_alpha"' in page[browse:] and 'aria-label="Browse by Investment Theme"' in page
+
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=False) as db:
+        claims = db.claims
+        bull, settled = (claims.add_theses("thm_x", ["ent_alpha"], s, "positive", made)[0]
+                         for s in ("Alpha takes the hyperscalers", "Alpha keeps its margins"))
+        (beta,) = claims.add_theses("thm_x", ["ent_beta"], "Beta grows with Alpha", "positive", made)
+
+        def catalyst(thesis: str, event: str, by: str, settle: str, outcome: str) -> str:
+            return claims.add_catalyst(thesis, event=event, by_date=by, polarity="support", outcome=outcome,
+                                       settle_by=settle, reason="R", now=made)
+
+        # By and settle by dates around 2027-03-15: past, inside the next 30 days, and beyond them.
+        due_some = catalyst(bull, "Alpha reports Q4 results", "2027-03-01", "2027-03-20", "Q4 revenue beats")
+        due_none = catalyst(bull, "Alpha announces a buyback", "2027-01-20", "2027-06-30", "Buyback lifts EPS")
+        two_links = catalyst(bull, "Alpha's Q4 call", "2027-03-01", "2027-06-30", "Hyperscaler orders grow")
+        settle_passed = catalyst(bull, "Alpha's Q4 margins", "2027-02-28", "2027-03-10", "Gross margin expands")
+        graded_against = catalyst(bull, "Alpha's Q4 mix", "2027-03-01", "2027-03-30", "Data center mix rises")
+        graded_not = catalyst(bull, "Alpha's Q4 pricing", "2027-03-01", "2027-08-01", "Prices fall")
+        waiting_soon = catalyst(bull, "Alpha's investor day", "2027-03-25", "2027-06-30", "New roadmap lands")
+        settle_soon = catalyst(bull, "Alpha's Q4 opex", "2027-03-01", "2027-04-01", "Opex stays flat")
+        far = catalyst(bull, "Alpha's Q1 report", "2027-05-30", "2027-07-30", "Q1 beats")
+        s_due = catalyst(settled, "Settled: Q4 results", "2027-03-01", "2027-03-20", "Settled: revenue beats")
+        s_occurred = catalyst(settled, "Settled: Q4 call", "2027-03-01", "2027-03-25", "Settled: orders grow")
+        s_soon = catalyst(settled, "Settled: investor day", "2027-03-25", "2027-06-30", "Settled: roadmap lands")
+        with db.transaction():
+            for occurred in (two_links, settle_passed, graded_against, graded_not, settle_soon, s_occurred):
+                claims.set_occurred(occurred, "occurred", "evt_watch", made)
+            claims.set_followed(graded_against, "followed", made)
+            claims.set_followed(graded_not, "did_not_follow", made)
+            claims.set_thesis_status(settled, "accept", "The case is made.", made)
+            claims.add_evidence([
+                (bull, two_links, "evt_link1", "supports"),
+                (bull, two_links, "evt_link2", "contradicts"),
+                (bull, two_links, "vw_link", "supports"),  # a view raises no question
+                (bull, graded_not, "evt_link1", "supports"),  # against Did not come true
+                (bull, graded_against, "evt_against", "contradicts"),  # against Came true
+                (bull, settle_soon, "vw_outcome", "supports"),  # an outcome with no question
+                (bull, None, "evt_recent", "supports"),
+                (bull, None, "vw_rumor", "contradicts"),
+                (bull, None, "vw_old", "supports"),  # older than 30 days
+                (beta, None, "evt_recent", "supports"),
+                (settled, None, "evt_recent", "contradicts"),
+                (settled, None, "evt_settled_only", "supports"),
+                (settled, s_occurred, "evt_link1", "supports"),
+            ], "suggested")
+            claims.add_evidence([(bull, None, "evt_confirmed", "supports")], "confirmed")
+
+    def snapshot() -> list[Any]:
+        conn = sqlite3.connect(db_path)
+        try:
+            return [conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()  # noqa: S608
+                    for table in ("claim_theses", "claim_catalysts", "claim_evidence", "jobs")]
+        finally:
+            conn.close()
+
+    before = snapshot()
+    page, sections = _home_sections(_home_client(monkeypatch, tmp_path, db_path, _HOME_DAY))
+    assert snapshot() == before, "Home writes nothing and queues no job"
+    main = page.split('<main class="portal-pane">', 1)[1].split("</main>", 1)[0]
+    assert "data-claim-kind" not in main, "Home offers no answer; the PM answers on the thesis page"
+    assert settled not in "".join(sections.values()), "a settled thesis raises and lists nothing"
+    for catalyst_id in (s_due, s_occurred, s_soon, far):
+        assert catalyst_id not in "".join(sections.values()), catalyst_id
+
+    # 1. Needs review: each linked event is its own question, grouped by event; date questions last.
+    review = sections["needs-review"]
+    assert "data-home-empty" not in review
+    assert re.search(r'data-question-count="7"', review), "a count of the waiting questions"
+    assert 'data-question="1"' not in review and "Is this the event we watch for?" not in review
+    group, asked = None, []
+    for item in _marked(review):
+        attrs = item["attrs"]
+        if "data-event-group" in attrs:
+            group = attrs["data-event-group"]
+            continue
+        if "data-question" not in attrs:
+            continue
+        number, catalyst_id = int(attrs["data-question"]), attrs["data-catalyst-id"]
+        event = attrs.get("data-event-id")
+        asked.append((number, catalyst_id, event, group if event else None))
+        assert _QUESTION_TEXT[number] in item["text"], (number, item["text"])
+        assert f"/thesis/{bull}" in item["hrefs"], (number, item["hrefs"])
+        assert "Alpha takes the hyperscalers" in item["text"], (number, item["text"])
+    event_raised = [q for q in asked if q[2]]
+    assert sorted(event_raised) == sorted([
+        (4, two_links, "evt_link1", "evt_link1"), (4, two_links, "evt_link2", "evt_link2"),
+        (7, graded_not, "evt_link1", "evt_link1"), (6, graded_against, "evt_against", "evt_against"),
+    ]), "event-raised questions, each under its own event's heading"
+    assert sorted(q[:2] for q in asked[len(event_raised):]) == sorted([
+        (2, due_some), (3, due_none), (5, settle_passed)]), "date questions come after every event group"
+    assert all(q[2] is None for q in asked[len(event_raised):])
+
+    # 2. New evidence: one row per record, every Undecided thesis or outcome it bears on; a rumor's backers.
+    rows: dict[str, dict[str, Any]] = {}
+    for item in _marked(sections["new-evidence"]):
+        if "data-new-evidence" in item["attrs"]:
+            node_id = item["attrs"]["data-new-evidence"]
+            assert node_id not in rows, f"one row per record: {node_id}"
+            rows[node_id] = item
+    assert set(rows) == {"evt_recent", "vw_rumor", "vw_outcome"}, (
+        "no record older than 30 days, no confirmed link, nothing only on a settled thesis, and no link on an "
+        "outcome with a question")
+    assert {h for h in rows["evt_recent"]["hrefs"] if h.startswith("/thesis/")} == {f"/thesis/{bull}", f"/thesis/{beta}"}
+    assert {h for h in rows["vw_outcome"]["hrefs"] if h.startswith("/thesis/")} == {f"/thesis/{bull}"}
+    for node_id, name, day in (("evt_recent", "Alpha and Beta sign a supply deal", "2027-03-08"),
+                               ("vw_rumor", "Chat says Alpha cut an order", "2027-03-11")):
+        assert name in rows[node_id]["text"] and day in rows[node_id]["text"], node_id
+    backers = {(m["attrs"]["data-rumor-link"], m["attrs"].get("data-side")) for m in _marked(sections["new-evidence"])
+               if "data-rumor-link" in m["attrs"]}
+    assert backers == {("evt_backer", "supports"), ("vw_doubter", "contradicts")}
+
+    # 3. Coming up: the next 30 days of a Waiting event's by date and an occurred, Waiting prediction's settle by.
+    coming = {(m["attrs"]["data-coming-up"], m["attrs"].get("data-date-kind")): m for m in _marked(sections["coming-up"])
+              if "data-coming-up" in m["attrs"]}
+    assert set(coming) == {(waiting_soon, "by_date"), (settle_soon, "settle_by")}
+    assert "2027-03-25" in coming[(waiting_soon, "by_date")]["text"]
+    assert "2027-04-01" in coming[(settle_soon, "settle_by")]["text"]
+    assert all(f"/thesis/{bull}" in m["hrefs"] for m in coming.values())
+
+    # 4. Unset, the same database is read on the real day.
+    real_day = datetime.now(UTC).date().isoformat()
+    _, unset = _home_sections(_home_client(monkeypatch, tmp_path, db_path, None))
+    _, on_real_day = _home_sections(_home_client(monkeypatch, tmp_path, db_path, real_day))
+    assert unset == on_real_day
+    assert unset != sections or real_day == _HOME_DAY
+
+
+def test_each_catalyst_state_raises_its_one_home_question_from_the_thesis_page_fields() -> None:
+    from types import SimpleNamespace
+
+    from stock_ontology.web.research.views import CatalystRow, EvidenceRow, RecordOption, _home_questions
+
+    nodes = {"evt_a": SimpleNamespace(node_type="event"), "evt_b": SimpleNamespace(node_type="event"),
+             "vw_a": SimpleNamespace(node_type="view")}
+
+    def link(node_id: str, polarity: str = "supports", basis: str = "suggested") -> EvidenceRow:
+        return EvidenceRow(node_id=node_id, name=node_id, date="2027-03-01", polarity=polarity, basis=basis)
+
+    def row(occurred: str = "open", followed: str = "open", *evidence: EvidenceRow, **flags: Any) -> CatalystRow:
+        fields = {"past_due": False, "past_settle_by": False, "by_hand": False, **flags}
+        return CatalystRow(id="cat", event="E", by_date="2027-03-01", polarity="support", outcome="O",
+                           settle_by="2027-03-20", reason="R", occurred=occurred, followed=followed, event_id=None,
+                           event_name=None, event_date=None, evidence=tuple(evidence), **fields)
+
+    match = (RecordOption(id="evt_a", name="A", date="2027-02-10"),)
+    cases = {
+        "waiting, date ahead": (row(), ()),
+        "past due, an eligible event": (row(past_due=True, did_not_occur=True, matches=match), ((2, None),)),
+        "past due, no eligible event": (row(past_due=True, did_not_occur=True), ((3, None),)),
+        "occurred, two new events and a view": (
+            row("occurred", "open", link("evt_a"), link("evt_b", "contradicts"), link("vw_a")),
+            ((4, "evt_a"), (4, "evt_b"))),
+        "occurred, a considered event only": (row("occurred", "open", link("evt_a", basis="confirmed")), ()),
+        "occurred, past settle by, only a view": (row("occurred", "open", link("vw_a"), past_settle_by=True),
+                                                  ((5, None),)),
+        "came true, a new event against": (
+            row("occurred", "followed", link("evt_a", "contradicts"), link("evt_b"), grade_again=True),
+            ((6, "evt_a"),)),
+        "did not come true, a new event for": (
+            row("occurred", "did_not_follow", link("evt_b", "supports"), grade_again=True), ((7, "evt_b"),)),
+        "graded, nothing against": (row("occurred", "followed", link("evt_a")), ()),
+        "did not occur": (row("did_not_occur", "open"), ()),
+    }
+    for name, (catalyst, expected) in cases.items():
+        assert _home_questions(catalyst, nodes) == expected, name
+
+
+def test_home_context_holds_only_prepared_rows_and_keeps_the_page_on_an_empty_database(tmp_path: Path) -> None:
+    from stock_ontology.web.research.views import (
+        ComingUpRow,
+        HomeEventGroup,
+        HomeQuestion,
+        NewEvidenceRow,
+        build_home_context,
+    )
+
+    db_path = tmp_path / "home_ctx.db"
+    made = "2027-01-05T00:00:00+00:00"
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=False) as db:
+        db.upsert_node(Node(id="thm_x", node_type="theme", name="Rack Power", summary="s", facets={"stage": "emerging"}),
+                       embedding=unit_vec(0))
+        db.upsert_node(Node(id="ent_alpha", node_type="entity", name="Alpha Chips", summary="s",
+                            facets={"entity_type": "company", "ticker": "ALC"}), embedding=unit_vec(1))
+        for idx, (node_id, day) in enumerate((("evt_watch", "2027-02-10"), ("evt_new", "2027-03-05")), start=2):
+            db.upsert_node(Node(id=node_id, node_type="event", name=node_id, summary="s",
+                                facets={"event_type": "news", "event_date": day, "status": "occurred"}),
+                           embedding=unit_vec(idx))
+            db.upsert_edge(Edge(id=f"about_{node_id}", from_id=node_id, to_id="ent_alpha", relation="RELATES_TO",
+                                facets={"basis": "extracted"}))
+        claims = db.claims
+        (bull,) = claims.add_theses("thm_x", ["ent_alpha"], "Alpha wins", "positive", made)
+        due = claims.add_catalyst(bull, event="Q4", by_date="2027-03-01", polarity="support", outcome="Beats",
+                                  settle_by="2027-03-20", reason="R", now=made)
+        linked = claims.add_catalyst(bull, event="Call", by_date="2027-03-01", polarity="support", outcome="Grows",
+                                     settle_by="2027-04-01", reason="R", now=made)
+        with db.transaction():
+            claims.set_occurred(linked, "occurred", "evt_watch", made)
+            claims.add_evidence([(bull, linked, "evt_new", "supports"), (bull, None, "evt_new", "supports")],
+                                "suggested")
+
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as db:
+        ctx = build_home_context(db, lang="en", today="2027-03-15")
+    home = {key: ctx[key] for key in ("question_count", "question_groups", "date_questions", "new_evidence", "coming_up")}
+    assert raw_facet_paths(home) == []
+    assert ctx["question_count"] == 2
+    assert [type(g) for g in ctx["question_groups"]] == [HomeEventGroup]
+    assert all(type(q) is HomeQuestion for g in ctx["question_groups"] for q in g.questions)
+    assert [(q.number, q.catalyst_id) for q in ctx["date_questions"]] == [(2, due)]
+    assert [(type(r), r.node_id) for r in ctx["new_evidence"]] == [(NewEvidenceRow, "evt_new")]
+    assert [(type(r), r.date_kind) for r in ctx["coming_up"]] == [(ComingUpRow, "settle_by")]
+    for value in (*ctx["question_groups"], *ctx["date_questions"], *ctx["new_evidence"], *ctx["coming_up"]):
+        assert dataclasses.is_dataclass(value) and type(value).__dataclass_params__.frozen  # type: ignore[attr-defined]
+
+
+def test_home_windows_hold_today_and_thirty_days_either_way_and_not_thirty_one(monkeypatch: Any, tmp_path: Path) -> None:
+    """Coming up holds today through today plus 30; New evidence holds today minus 30 through today."""
+    from datetime import date, timedelta
+
+    def day(offset: int) -> str:
+        return (date.fromisoformat(_HOME_DAY) + timedelta(days=offset)).isoformat()
+
+    db_path = tmp_path / "home_window.db"
+    made = "2027-01-05T00:00:00+00:00"
+    records = {"evt_watch": day(-40), "evt_today": day(0), "evt_back_30": day(-30), "evt_back_31": day(-31)}
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=False) as db:
+        db.upsert_node(Node(id="thm_x", node_type="theme", name="Rack Power", summary="s", facets={"stage": "emerging"}),
+                       embedding=unit_vec(0))
+        db.upsert_node(Node(id="ent_alpha", node_type="entity", name="Alpha Chips", summary="s",
+                            facets={"entity_type": "company", "ticker": "ALC"}), embedding=unit_vec(1))
+        for idx, (node_id, when) in enumerate(records.items(), start=2):
+            db.upsert_node(Node(id=node_id, node_type="event", name=node_id, summary="s",
+                                facets={"event_type": "news", "event_date": when, "status": "occurred"}),
+                           embedding=unit_vec(idx))
+            db.upsert_edge(Edge(id=f"about_{node_id}", from_id=node_id, to_id="ent_alpha", relation="RELATES_TO",
+                                facets={"basis": "extracted"}))
+        claims = db.claims
+        (bull,) = claims.add_theses("thm_x", ["ent_alpha"], "Alpha wins", "positive", made)
+
+        def catalyst(name: str, by: str, settle: str) -> str:
+            return claims.add_catalyst(bull, event=f"{name} event", by_date=by, polarity="support",
+                                       outcome=f"{name} outcome", settle_by=settle, reason="R", now=made)
+
+        by = {offset: catalyst(f"by {offset}", day(offset), day(90)) for offset in (0, 30, 31)}
+        settle = {offset: catalyst(f"settle {offset}", day(-41), day(offset)) for offset in (0, 30, 31)}
+        with db.transaction():
+            for catalyst_id in settle.values():
+                claims.set_occurred(catalyst_id, "occurred", "evt_watch", made)
+            claims.add_evidence([(bull, None, node_id, "supports")
+                                 for node_id in ("evt_today", "evt_back_30", "evt_back_31")], "suggested")
+
+    _, sections = _home_sections(_home_client(monkeypatch, tmp_path, db_path, _HOME_DAY))
+    coming = {(m["attrs"]["data-coming-up"], m["attrs"].get("data-date-kind")) for m in _marked(sections["coming-up"])
+              if "data-coming-up" in m["attrs"]}
+    assert coming == {(by[0], "by_date"), (by[30], "by_date"), (settle[0], "settle_by"), (settle[30], "settle_by")}, (
+        "Coming up holds today and today plus 30, and not today plus 31")
+    evidence = {m["attrs"]["data-new-evidence"] for m in _marked(sections["new-evidence"])
+                if "data-new-evidence" in m["attrs"]}
+    assert evidence == {"evt_today", "evt_back_30"}, "New evidence holds today and today minus 30, not minus 31"

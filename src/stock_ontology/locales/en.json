@@ -973,5 +973,22 @@
   "thesis.col_evidence_for": "Evidence for",
   "thesis.col_evidence_against": "Evidence against",
   "thesis.col_graded": "Predictions graded",
-  "thesis.graded_count": "{graded} of {total}"
+  "thesis.graded_count": "{graded} of {total}",
+  "home.needs_review": "Needs review",
+  "home.needs_review_empty": "Nothing needs review.",
+  "home.dates_passed": "Dates passed",
+  "home.question_2": "The date has passed. Is one of our records the event?",
+  "home.question_3": "The date has passed and we have no record of it. Mark it Did not occur?",
+  "home.question_4": "Does this show our prediction came true?",
+  "home.question_5": "The settle by date has passed. Did our prediction come true?",
+  "home.question_6": "We graded this Came true, and a new event contradicts it. Change the grade?",
+  "home.question_7": "We graded this Did not come true, and a new event supports it. Change the grade?",
+  "home.new_evidence": "New evidence",
+  "home.new_evidence_empty": "No new evidence in the last 30 days.",
+  "home.rumor_supports": "Backed by",
+  "home.rumor_contradicts": "Contradicted by",
+  "home.coming_up": "Coming up",
+  "home.coming_up_empty": "Nothing is due in the next 30 days.",
+  "home.date_by_date": "By",
+  "home.date_settle_by": "Settle by"
 }

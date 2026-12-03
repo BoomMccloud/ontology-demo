@@ -151,6 +151,7 @@ def create_app(
                 "status": "ok",
                 "read_only": True,
                 "default_language": settings.default_language,
+                "today": settings.today.isoformat() if settings.today is not None else None,
                 "supported_languages": list(SUPPORTED_LANGUAGE_CODES),
                 "stats": stats,
                 "llm": llm_info,

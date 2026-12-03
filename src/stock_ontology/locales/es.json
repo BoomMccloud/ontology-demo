@@ -973,5 +973,22 @@
   "thesis.col_evidence_for": "Evidencia a favor",
   "thesis.col_evidence_against": "Evidencia en contra",
   "thesis.col_graded": "Predicciones calificadas",
-  "thesis.graded_count": "{graded} de {total}"
+  "thesis.graded_count": "{graded} de {total}",
+  "home.needs_review": "Pendiente de revisión",
+  "home.needs_review_empty": "Nada pendiente de revisión.",
+  "home.dates_passed": "Fechas vencidas",
+  "home.question_2": "La fecha ya pasó. ¿Alguno de nuestros registros es el evento?",
+  "home.question_3": "La fecha ya pasó y no tenemos registro. ¿Marcarlo como No ocurrió?",
+  "home.question_4": "¿Muestra esto que nuestra predicción se cumplió?",
+  "home.question_5": "La fecha para resolver ya pasó. ¿Se cumplió nuestra predicción?",
+  "home.question_6": "La calificamos como Se cumplió y un evento nuevo la contradice. ¿Cambiar la calificación?",
+  "home.question_7": "La calificamos como No se cumplió y un evento nuevo la apoya. ¿Cambiar la calificación?",
+  "home.new_evidence": "Evidencia nueva",
+  "home.new_evidence_empty": "No hay evidencia nueva en los últimos 30 días.",
+  "home.rumor_supports": "Respaldado por",
+  "home.rumor_contradicts": "Contradicho por",
+  "home.coming_up": "Próximamente",
+  "home.coming_up_empty": "Nada vence en los próximos 30 días.",
+  "home.date_by_date": "Antes del",
+  "home.date_settle_by": "Resolver antes del"
 }

@@ -3,8 +3,8 @@
 Ledger: docs/proposals/claim-contract.md. The contract is Part 2 of the data-model blob and the
 questions blob its Frame names. A thesis holds catalysts. Each has one watched event (C4), one
 expected outcome (C5) and evidence (C6). Everything here runs through the worker with a fake LLM and
-reads back through read-only contexts and `GET /thesis/{id}`. Page dates use the real day, so a date
-in 2025 has passed on a page and one in 2999 has not.
+reads back through read-only contexts and `GET /thesis/{id}`. Page dates use the real day unless the demo and
+test day `ONTOLOGY_TODAY` is set, then that day; unset, a date in 2025 has passed on a page and one in 2999 has not.
 
 Interface these witnesses fix:
   - The only claim kinds, through `ProcessingService.submit_claim`:
@@ -30,7 +30,8 @@ Interface these witnesses fix:
       `claim.evidence.confirm` / `claim.evidence.remove` {thesis_id, catalyst_id, node_id}
     A refused write raises `ServiceError` at submission or fails its job, as `invalid` or `not_found`,
     and leaves every claim row as it was. Days are the worker clock's: a catalyst's `created_at` is its
-    time, and a date has passed on the day after it.
+    time, and a date has passed on the day after it. Did not occur reads `ONTOLOGY_TODAY` when set; timestamps
+    stay the worker clock's.
   - Tables `claim_theses` (main's columns plus `sentiment`), `claim_catalysts` (main's plus `settle_by` and the test) and
     `claim_evidence(thesis_id, catalyst_id, node_id, polarity, basis)`, and no other `claim_*` table.
   - LLM: `suggest_evidence(*, theses, records, **context) -> EvidenceSuggestions`, in place of
@@ -1416,3 +1417,103 @@ def test_opening_old_claim_tables_that_hold_a_row_refuses_and_drops_nothing(
         with OntologyDB(desk.settings.db_path, embedding_dim=DIM, read_only=False):
             pass
     assert _claim_dump(desk.settings.db_path) == held
+
+
+# --- The demo and test day (proposal home-page)
+#
+# `ONTOLOGY_TODAY` (an ISO day), read only by `Settings.from_env`, is the day pages and the Did not occur
+# check use when set; unset, pages use the real day and the worker its clock, as before. Timestamps and
+# leases keep the worker clock. `/api/health` reports it as `today`, null when unset.
+
+DEMO_BY = "2999-06-30"
+DEMO_DAY = "2999-07-01"
+
+
+def _from_env(desk: _Desk, monkeypatch: pytest.MonkeyPatch, day: str | None) -> Settings:
+    """The desk's settings as an operator's environment gives them, with `ONTOLOGY_TODAY` set to `day` or unset."""
+    env_file = desk.settings.data_dir.parent / "empty.env"
+    env_file.write_text("", encoding="utf-8")
+    monkeypatch.setenv("EMBEDDING_DIM", str(DIM))
+    if day is None:
+        monkeypatch.delenv("ONTOLOGY_TODAY", raising=False)
+    else:
+        monkeypatch.setenv("ONTOLOGY_TODAY", day)
+    return Settings.from_env(db_path=desk.settings.db_path, data_dir=desk.settings.data_dir,
+                             registry_path=desk.settings.registry_path, env_file=env_file)
+
+
+def _use(desk: _Desk, settings: Settings) -> None:
+    desk.settings = settings
+    desk.jobs = ProcessingService(settings)
+
+
+def test_the_demo_day_dates_the_pages_and_the_did_not_occur_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = _Desk(tmp_path)
+    bull = desk.thesis()
+    due = desk.catalyst(bull, "Outcome due", by=DEMO_BY, settle=FAR)
+
+    # Unset: the by date is ahead on the page and on the worker clock, as before.
+    _use(desk, _from_env(desk, monkeypatch, None))
+    assert desk.row(bull, due).past_due is False
+    assert not _forms(desk.page(bull), "event.did_not_occur", due)
+    desk.refused("event.did_not_occur", catalyst_id=due)
+
+    # Set to the day after the by date: the page asks, offers Did not occur, and the worker accepts it.
+    _use(desk, _from_env(desk, monkeypatch, DEMO_DAY))
+    page = desk.page(bull)
+    assert "data-past-due" in _catalyst_tag(page, due)
+    assert _forms(page, "event.did_not_occur", due)
+    stamp = desk.clock.now
+    desk.claim("event.did_not_occur", catalyst_id=due)
+    row = desk.row(bull, due)
+    assert (row.occurred, row.followed, row.event_id, row.past_due) == ("did_not_occur", "open", None, False)
+    with desk.read() as db:
+        (updated,) = db.conn.execute("SELECT updated_at FROM claim_catalysts WHERE id = ?", (due,)).fetchone()
+    assert str(updated)[:10] == (stamp + timedelta(minutes=1)).date().isoformat(), "timestamps keep the worker clock"
+
+    # Set to the by date itself: it hasn't passed.
+    other = desk.catalyst(bull, "Outcome other", by=DEMO_BY, settle=FAR)
+    _use(desk, _from_env(desk, monkeypatch, DEMO_BY))
+    assert not _forms(desk.page(bull), "event.did_not_occur", other)
+    desk.refused("event.did_not_occur", catalyst_id=other)
+
+
+def test_the_demo_day_is_set_only_on_purpose_and_health_reports_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = _Desk(tmp_path)
+
+    for day, reported in ((None, None), (DEMO_DAY, DEMO_DAY)):
+        settings = _from_env(desk, monkeypatch, day)
+        health = TestClient(create_app(settings, llm=desk.llm, agent_model=FakeWebLLM().model)).get("/api/health")
+        assert health.status_code == 200
+        assert health.json().get("today", "missing") == reported, day
+
+    for bad in ("tomorrow", "2999-13-01", "2999-7-1", "2999-07-01T00:00:00", "07/01/2999"):
+        with pytest.raises(ValueError, match="ONTOLOGY_TODAY"):
+            _from_env(desk, monkeypatch, bad)
+
+    root = Path(__file__).resolve().parents[1]
+    deploy = [root / "deploy.sh", root / ".deploy.env.example", *sorted((root / ".github" / "workflows").glob("*"))]
+    for path in deploy:
+        assert "ONTOLOGY_TODAY" not in path.read_text(encoding="utf-8"), path
+    for line in (root / ".env.example").read_text(encoding="utf-8").splitlines():
+        assert "ONTOLOGY_TODAY" not in line or line.lstrip().startswith("#"), line
+
+
+def test_the_demo_day_dates_the_company_and_theme_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The company and theme pages mark a Waiting catalyst past due on the demo day, as the thesis page does."""
+    desk = _Desk(tmp_path)
+    bull = desk.thesis()
+    desk.catalyst(bull, "Outcome due", by=DEMO_BY, settle=FAR)
+    pages = (f"/entity/{desk.node_id(NVDA)}", f"/theme/{desk.node_id(THEME)}")
+
+    def past_due_marks(path: str) -> int:
+        response = desk.client().get(path)
+        assert response.status_code == 200, path
+        page = html.unescape(response.text)
+        assert "Outcome due" in page, path
+        return page.count("Waiting · Past due")
+
+    _use(desk, _from_env(desk, monkeypatch, None))
+    assert [past_due_marks(path) for path in pages] == [0, 0], "unset, a by date in 2999 is ahead"
+    _use(desk, _from_env(desk, monkeypatch, DEMO_DAY))
+    assert [past_due_marks(path) for path in pages] == [1, 1], "the day after the by date, both pages mark it"

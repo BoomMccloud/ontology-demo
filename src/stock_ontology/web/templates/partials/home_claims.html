@@ -1,0 +1,91 @@
+{# Home: Needs review, New evidence and Coming up. Read only: every row opens its thesis, where the PM answers. #}
+{% set polarity_badge = {'support': 'positive', 'detract': 'negative', 'supports': 'positive', 'contradicts': 'negative'} %}
+{% macro question_line(q) %}
+  <li data-question="{{ q.number }}" data-catalyst-id="{{ q.catalyst_id }}"{% if q.event_id %} data-event-id="{{ q.event_id }}"{% endif %}>
+    <strong>{{ t('home.question_' ~ q.number) }}</strong>
+    <div><a href="/thesis/{{ q.thesis_id }}">{{ q.statement }}</a> <span class="source-cite">({{ q.company }})</span></div>
+    <div class="entry-meta">
+      <span class="badge badge-{{ polarity_badge[q.polarity] }}">{{ t('thesis.polarity_' ~ q.polarity) }}</span>
+      {% if q.number in (2, 3) %}{{ t('thesis.dated_summary', text=q.subject, date=q.date) }}{% else %}{{ t('thesis.settle_summary', text=q.subject, date=q.date) }}{% endif %}
+    </div>
+  </li>
+{% endmacro %}
+
+<section id="home-needs-review" class="section-block" aria-label="{{ t('home.needs_review') }}">
+  <h2>{{ t('home.needs_review') }} <span class="badge badge-warn" data-question-count="{{ question_count }}">{{ question_count }}</span></h2>
+  {% if question_count %}
+    {% for group in question_groups %}
+      <h3 data-event-group="{{ group.event_id }}">
+        {{ group.name }}
+        <span class="source-cite">{% if group.companies %}{{ group.companies | join(', ') }} &middot; {% endif %}{% if group.event_type %}{{ t_enum('event_type', group.event_type) }}{% endif %}{% if group.date %} &middot; {{ group.date }}{% endif %}</span>
+      </h3>
+      <ul class="u-pl-18px">
+        {% for q in group.questions %}{{ question_line(q) }}{% endfor %}
+      </ul>
+    {% endfor %}
+    {% if date_questions %}
+      <h3>{{ t('home.dates_passed') }}</h3>
+      <ul class="u-pl-18px">
+        {% for q in date_questions %}{{ question_line(q) }}{% endfor %}
+      </ul>
+    {% endif %}
+  {% else %}
+    <p data-home-empty>{{ t('home.needs_review_empty') }}</p>
+  {% endif %}
+</section>
+
+<section id="home-new-evidence" class="section-block" aria-label="{{ t('home.new_evidence') }}">
+  <h2>{{ t('home.new_evidence') }}</h2>
+  {% if new_evidence %}
+    <ul class="u-pl-18px">
+      {% for row in new_evidence %}
+        <li data-new-evidence="{{ row.node_id }}">
+          <span class="mono">{{ row.date }}</span>
+          {% if row.kind %}<span class="source-cite">{{ t_enum(row.node_type ~ '_type', row.kind) }}</span>{% endif %}
+          <strong>{{ row.name }}</strong>
+          <ul class="u-pl-18px">
+            {% for target in row.targets %}
+              <li>
+                <span class="badge badge-{{ polarity_badge[target.polarity] }}">{{ t('thesis.evidence_' ~ target.polarity) }}</span>
+                <a href="/thesis/{{ target.thesis_id }}">{{ target.statement }}</a>
+                {% if target.outcome %}<span class="source-cite">{{ t('thesis.outcome') }}: {{ target.outcome }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+          {% if row.rumor_links %}
+            <ul class="u-pl-18px">
+              {% for link in row.rumor_links %}
+                <li data-rumor-link="{{ link.node_id }}" data-side="{{ link.side }}">
+                  <span class="entry-meta">{{ t('home.rumor_' ~ link.side) }}</span> {{ link.name }}{% if link.date %} <span class="mono">({{ link.date }})</span>{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p data-home-empty>{{ t('home.new_evidence_empty') }}</p>
+  {% endif %}
+</section>
+
+<section id="home-coming-up" class="section-block" aria-label="{{ t('home.coming_up') }}">
+  <h2>{{ t('home.coming_up') }}</h2>
+  {% if coming_up %}
+    <table class="catalog-table">
+      <tbody>
+        {% for row in coming_up %}
+          <tr data-coming-up="{{ row.catalyst_id }}" data-date-kind="{{ row.date_kind }}">
+            <td class="mono">{{ row.date }}</td>
+            <td>{{ t('home.date_' ~ row.date_kind) }}</td>
+            <td>{{ row.company }}</td>
+            <td><span class="badge badge-{{ polarity_badge[row.polarity] }}">{{ t('thesis.polarity_' ~ row.polarity) }}</span> {{ row.text }}</td>
+            <td><a href="/thesis/{{ row.thesis_id }}">{{ row.statement }}</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p data-home-empty>{{ t('home.coming_up_empty') }}</p>
+  {% endif %}
+</section>

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -144,13 +144,17 @@ def _load_themes_list(db: GraphStore) -> list[dict[str, Any]]:
     return themes
 
 
-def build_home_context(db: GraphStore, lang: str = DEFAULT_LANGUAGE) -> dict[str, Any]:
-    """Prepare curated 1997 Reading Room home page data."""
+def build_home_context(
+    db: GraphStore, lang: str = DEFAULT_LANGUAGE, today: str | None = None
+) -> dict[str, Any]:
+    """Prepare curated 1997 Reading Room home page data, with what needs review, new evidence and what is
+    coming up on Undecided theses as of `today` (the real UTC day by default)."""
     stats = db.get_stats()
     companies, other_entities = _load_entities_split(db)
     themes = _load_themes_list(db)
 
     return {
+        **_home_claims(db, [str(c["id"]) for c in companies], today or _real_day()),
         "stats": stats,
         "companies": companies,
         "other_entities": other_entities,
@@ -571,6 +575,83 @@ class CompanyOption:
     name: str
 
 
+@dataclass(frozen=True)
+class HomeQuestion:
+    """One question Home asks about a catalyst (questions.md 2 to 7). `subject` is the watched event (2, 3)
+    or the predicted outcome (4 to 7), and `date` its by date or settle by. `event_id` is the linked event
+    that raised it (4, 6, 7). The PM answers it on the thesis page."""
+
+    number: int
+    catalyst_id: str
+    thesis_id: str
+    statement: str
+    company: str
+    subject: str
+    date: str
+    polarity: str
+    event_id: str | None = None
+
+
+@dataclass(frozen=True)
+class HomeEventGroup:
+    """An event that raised questions, with the companies it is about."""
+
+    event_id: str
+    name: str
+    event_type: str | None
+    date: str | None
+    companies: tuple[str, ...]
+    questions: tuple[HomeQuestion, ...]
+
+
+@dataclass(frozen=True)
+class NewEvidenceTarget:
+    """An Undecided thesis, or an outcome of one (`outcome`), that a New evidence record bears on."""
+
+    thesis_id: str
+    statement: str
+    outcome: str | None
+    polarity: str
+
+
+@dataclass(frozen=True)
+class RumorLink:
+    """A record that backs (`supports`) or contradicts a rumor."""
+
+    node_id: str
+    name: str
+    date: str | None
+    side: str
+
+
+@dataclass(frozen=True)
+class NewEvidenceRow:
+    """One record suggested as evidence in the last 30 days, with everything it bears on."""
+
+    node_id: str
+    name: str
+    date: str
+    node_type: str
+    kind: str | None
+    targets: tuple[NewEvidenceTarget, ...]
+    rumor_links: tuple[RumorLink, ...] = ()
+
+
+@dataclass(frozen=True)
+class ComingUpRow:
+    """A Waiting event's by date (`by_date`) or an occurred, Waiting prediction's settle by (`settle_by`)
+    in the next 30 days. `text` is the event or the outcome."""
+
+    catalyst_id: str
+    thesis_id: str
+    statement: str
+    company: str
+    date: str
+    date_kind: str
+    text: str
+    polarity: str
+
+
 def _text(value: Any) -> str | None:
     """Return a non-empty facet value as text, or None."""
     return str(value) if value else None
@@ -896,10 +977,14 @@ def _evidence_rows(
     )
 
 
+def _real_day() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+
 def _catalyst_rows(
-    thesis: dict[str, Any], nodes: dict[str, Any], marks: dict[str, tuple[EventMark, ...]]
+    thesis: dict[str, Any], nodes: dict[str, Any], marks: dict[str, tuple[EventMark, ...]], today: str
 ) -> list[CatalystRow]:
-    today = datetime.now(UTC).date().isoformat()
+    """`today` decides `past_due` and `past_settle_by`: a date has passed on the day after it."""
     rows = []
     for c in thesis["catalysts"]:
         event = nodes.get(c["event_id"])
@@ -946,7 +1031,7 @@ def _company_options(db: GraphStore) -> list[CompanyOption]:
     )
 
 
-def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
+def _thesis_link_rows(db: GraphStore, theme_id: str, today: str) -> list[ThesisLinkRow]:
     theses = db.claims.list_theses(theme_id)
     nodes = _claim_nodes(db, theses)
     marks = event_marks(db, nodes)
@@ -956,7 +1041,7 @@ def _thesis_link_rows(db: GraphStore, theme_id: str) -> list[ThesisLinkRow]:
             id=str(t["id"]), statement=str(t["statement"]), company_id=str(t["company_id"]),
             company=companies[str(t["company_id"])], sentiment=str(t["sentiment"]), status=str(t["status"]),
             reason=str(t["reason"]),
-            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes, marks)),
+            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes, marks, today)),
         )
         for t in theses
     ]
@@ -1036,7 +1121,7 @@ def _consensus_evidence(
 
 
 def _company_thesis_rows(
-    db: GraphStore, theses: list[dict[str, Any]], nodes: dict[str, Any]
+    db: GraphStore, theses: list[dict[str, Any]], nodes: dict[str, Any], today: str
 ) -> list[CompanyThesisRow]:
     marks = event_marks(db, nodes)
     theme_names = {node.id: node.name for node in db.get_nodes([str(t["theme_id"]) for t in theses])}
@@ -1049,7 +1134,7 @@ def _company_thesis_rows(
             reason=str(t["reason"]),
             theme_id=str(t["theme_id"]),
             theme_name=theme_names.get(str(t["theme_id"]), str(t["theme_id"])),
-            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes, marks)),
+            new_evidence=_new_evidence(t), catalysts=tuple(_catalyst_rows(t, nodes, marks, today)),
             evidence_for=len(sides["supports"]), evidence_against=len(sides["contradicts"]),
             graded=sum(c["followed"] != "open" for c in t["catalysts"]), predictions=len(t["catalysts"]),
         )
@@ -1092,6 +1177,7 @@ def build_thesis_context(
     *,
     data_dir: Path | None = None,
     lang: str = DEFAULT_LANGUAGE,
+    today: str | None = None,
 ) -> dict[str, Any]:
     """Prepare a thesis page: the thesis, its one company, its own evidence, and its catalysts, with the
     actions each state allows.
@@ -1120,7 +1206,7 @@ def build_thesis_context(
         "catalysts": [
             replace(_with_actions(db, thesis, row, catalyst, nodes),
                     test=_prediction_test(catalyst, observations, data_dir))
-            for row, catalyst in zip(_catalyst_rows(thesis, nodes, marks), thesis["catalysts"], strict=True)
+            for row, catalyst in zip(_catalyst_rows(thesis, nodes, marks, today or _real_day()), thesis["catalysts"], strict=True)
         ],
         "evidence": evidence,
         "test_choices": TestChoices(
@@ -1139,6 +1225,7 @@ def build_entity_context(
     *,
     data_dir: Path | None = None,
     lang: str = DEFAULT_LANGUAGE,
+    today: str | None = None,
 ) -> dict[str, Any]:
     """Prepare dynamic facet-driven context for any entity (company, person, etc.)."""
     overview = db.get_entity_overview(entity_id)
@@ -1188,7 +1275,7 @@ def build_entity_context(
         "views": [_view_row(vw, data_dir) for vw in views],
         "themes": [_theme_link_row(thm) for thm in overview["themes"]],
         "related_entities": [_related_entity_row(rel) for rel in overview["related_entities"]],
-        "theses": _company_thesis_rows(db, theses, claim_nodes),
+        "theses": _company_thesis_rows(db, theses, claim_nodes, today or _real_day()),
         "house_view": _house_view(theses, claim_nodes, sentiments),
         "consensus_evidence": _consensus_evidence(db, str(cons_raw["id"]), theses, sentiments, data_dir)
         if cons_raw is not None else [],
@@ -1208,6 +1295,7 @@ def build_theme_context(
     data_dir: Path | None = None,
     company_id: str = "",
     lang: str = DEFAULT_LANGUAGE,
+    today: str | None = None,
 ) -> dict[str, Any]:
     """Prepare context for an investment theme catalog page.
 
@@ -1256,7 +1344,7 @@ def build_theme_context(
         "theme": _theme_header(theme),
         "stage": facets.get("stage", ""),
         "extra_facets": format_facet_pairs(facets, extra_keys, lang=lang),
-        "theses": _thesis_link_rows(db, theme_id),
+        "theses": _thesis_link_rows(db, theme_id, today or _real_day()),
         "company_options": options,
         "selected_company": company_id if any(option.id == company_id for option in options) else "",
         "exposed_companies": [row for row in company_rows if row.is_exposed],
@@ -1269,3 +1357,115 @@ def build_theme_context(
             name=theme["name"],
         ),
     }
+
+
+# --- Home: Needs review, New evidence and Coming up
+
+HOME_WINDOW_DAYS = 30
+
+
+def _new_events(row: CatalystRow, nodes: dict[str, Any]) -> list[EvidenceRow]:
+    """The catalyst's New (`suggested`) links to an event."""
+    return [e for e in row.evidence
+            if e.basis == "suggested" and e.node_id in nodes and nodes[e.node_id].node_type == "event"]
+
+
+def _home_questions(row: CatalystRow, nodes: dict[str, Any]) -> tuple[tuple[int, str | None], ...]:
+    """The questions one catalyst of an Undecided thesis raises, as (questions.md number, raising event ID),
+    read from the fields the thesis page offers their answers from (`_with_actions`)."""
+    if row.did_not_occur:
+        return ((2 if row.matches else 3, None),)
+    if row.occurred == "occurred" and row.followed == "open":
+        if new := _new_events(row, nodes):
+            return tuple((4, e.node_id) for e in new)
+        return ((5, None),) if row.past_settle_by else ()
+    if row.grade_again:
+        number = 6 if row.followed == "followed" else 7
+        return tuple((number, e.node_id) for e in _new_events(row, nodes) if e.polarity != AGREES[row.followed])
+    return ()
+
+
+def _home_claims(db: GraphStore, company_ids: list[str], today: str) -> dict[str, Any]:
+    """Home's three sections over the Undecided theses of these companies, as of `today`."""
+    theses = db.claims.open_theses(company_ids) if company_ids else []
+    nodes = _claim_nodes(db, theses)
+    companies = _company_headers(db, sorted({str(t["company_id"]) for t in theses}))
+    day = date.fromisoformat(today)
+    since = (day - timedelta(days=HOME_WINDOW_DAYS)).isoformat()
+    until = (day + timedelta(days=HOME_WINDOW_DAYS)).isoformat()
+
+    by_event: dict[str, list[HomeQuestion]] = {}
+    dated: list[HomeQuestion] = []
+    evidence: dict[str, list[NewEvidenceTarget]] = {}
+    coming: list[ComingUpRow] = []
+    for t in theses:
+        thesis_id, statement = str(t["id"]), str(t["statement"])
+        company = companies[str(t["company_id"])].name
+        asked: set[str] = set()
+        for row, catalyst in zip(_catalyst_rows(t, nodes, {}, today), t["catalysts"], strict=True):
+            row = _with_actions(db, t, row, catalyst, nodes)
+            for number, event_id in _home_questions(row, nodes):
+                asked.add(row.id)
+                subject, when = (row.event, row.by_date) if number in (2, 3) else (row.outcome, row.settle_by)
+                question = HomeQuestion(number=number, catalyst_id=row.id, thesis_id=thesis_id, statement=statement,
+                                        company=company, subject=subject, date=when, polarity=row.polarity,
+                                        event_id=event_id)
+                (by_event.setdefault(event_id, []) if event_id else dated).append(question)
+            if row.occurred == "open" and today <= row.by_date <= until:
+                coming.append(ComingUpRow(row.id, thesis_id, statement, company, row.by_date, "by_date", row.event,
+                                          row.polarity))
+            elif row.occurred == "occurred" and row.followed == "open" and today <= row.settle_by <= until:
+                coming.append(ComingUpRow(row.id, thesis_id, statement, company, row.settle_by, "settle_by",
+                                          row.outcome, row.polarity))
+        for row in (t, *t["catalysts"]):
+            outcome = None if row is t else str(row["outcome"])
+            if row is not t and row["id"] in asked:
+                continue
+            for e in row["evidence"]:
+                record_day = _record_date(nodes.get(e["node_id"]))
+                if e["basis"] == "suggested" and record_day and since <= record_day <= today:
+                    evidence.setdefault(e["node_id"], []).append(
+                        NewEvidenceTarget(thesis_id, statement, outcome, str(e["polarity"])))
+
+    about = sorted(db.claims.about_pairs(by_event))
+    names = _company_headers(db, sorted({company_id for _, company_id in about}))
+    groups = []
+    for event_id, questions in by_event.items():
+        node = nodes[event_id]
+        groups.append(HomeEventGroup(
+            event_id=event_id, name=node.name, event_type=_text(node.facets.get("event_type")),
+            date=_record_date(node), companies=tuple(names[c].name for e, c in about if e == event_id),
+            questions=tuple(questions),
+        ))
+    groups.sort(key=lambda g: (g.date or "", g.name), reverse=True)
+    dated.sort(key=lambda q: (q.date, q.number, q.statement))
+
+    rows = [_new_evidence_row(db, nodes[node_id], targets) for node_id, targets in evidence.items()]
+    rows.sort(key=lambda r: (r.date, r.name), reverse=True)
+    coming.sort(key=lambda r: (r.date, r.company, r.text))
+    return {
+        "question_count": sum(len(g.questions) for g in groups) + len(dated),
+        "question_groups": groups,
+        "date_questions": dated,
+        "new_evidence": rows,
+        "coming_up": coming,
+    }
+
+
+def _new_evidence_row(db: GraphStore, node: Any, targets: list[NewEvidenceTarget]) -> NewEvidenceRow:
+    is_event = node.node_type == "event"
+    kind = _text(node.facets.get("event_type" if is_event else "view_type"))
+    rumor_links = []
+    if kind == "rumor":
+        for item in db.get_incident_edges(node.id):
+            neighbor, relation = item["neighbor"], item["relation"]
+            if item["direction"] == "incoming" and relation in ("SUPPORTS", "CONTRADICTS"):
+                rumor_links.append(RumorLink(
+                    node_id=str(neighbor["id"]), name=str(neighbor["name"]),
+                    date=_text(neighbor["facets"].get("event_date" if neighbor["node_type"] == "event" else "as_of")),
+                    side=relation.lower(),
+                ))
+    return NewEvidenceRow(
+        node_id=node.id, name=node.name, date=str(_record_date(node)), node_type=node.node_type, kind=kind,
+        targets=tuple(targets), rumor_links=tuple(sorted(rumor_links, key=lambda r: (r.side, r.date or "", r.name))),
+    )
