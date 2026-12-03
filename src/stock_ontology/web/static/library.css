@@ -533,6 +533,25 @@ code,
   background: var(--hover-tint);
 }
 
+.claim-evidence-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.claim-evidence-list > li + li {
+  border-top: 1px solid var(--border-rule);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.claim-evidence-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
 /* Ask Clippy dock (lower right on every page) */
 .clippy-dock {
   position: fixed;

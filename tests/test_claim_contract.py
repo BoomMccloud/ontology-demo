@@ -677,6 +677,11 @@ def test_a_link_is_confirmed_only_when_it_agrees_with_the_grade_and_removed_only
     desk.link(bull, catalyst, RUMOR, "supports")
     page = desk.page(bull)
     assert len(_forms(page, "evidence.confirm", catalyst)) == 1, "only the New link that agrees can be confirmed"
+    new_tag = _evidence_tags(page, desk.node_id(CHECK))[0]
+    acknowledged_tag = _evidence_tags(page, desk.node_id(E_CUT))[0]
+    assert page.index(new_tag) < page.index(acknowledged_tag)
+    acknowledged_item = page.split(acknowledged_tag, 1)[1].split("</li>", 1)[0]
+    assert acknowledged_item.index("<strong>") < acknowledged_item.index("<time") < acknowledged_item.index("Acknowledged")
     desk.refused("evidence.confirm", **on(RUMOR))
     desk.claim("evidence.confirm", **on(CHECK))
     assert desk.evidence(bull, catalyst) == {
@@ -751,7 +756,7 @@ def test_a_prediction_is_graded_after_its_event_with_records_or_by_hand(tmp_path
     desk.grade(detract, "followed", E_CUT)
     assert desk.status(bull) == ("open", ""), "no grade moves a thesis"
     page = desk.page(bull)
-    for text in ("Came true", "Did not come true", "Considered"):
+    for text in ("Came true", "Did not come true", "Acknowledged", "Prediction evidence", "Thesis evidence"):
         assert text in page, text
     assert 'data-followed="did_not_follow"' in _catalyst_tag(page, missed)
 

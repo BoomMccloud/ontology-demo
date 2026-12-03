@@ -69,12 +69,15 @@
 {% macro evidence_list(rows, catalyst_id) %}
   {% set evidence_badge = {'supports': 'positive', 'contradicts': 'negative'} %}
   {% if rows %}
-    <ul class="u-m-0 u-pl-18px">
+    <ul class="claim-evidence-list" role="list">
       {% for item in rows %}
         <li data-evidence-node="{{ item.node_id }}" data-polarity="{{ item.polarity }}" data-basis="{{ item.basis }}">
-          <span class="badge badge-{{ evidence_badge[item.polarity] }}">{{ t('thesis.evidence_' ~ item.polarity) }}</span>
-          <span class="badge badge-neutral">{{ t('thesis.basis_' ~ item.basis) }}</span>
-          {{ item.name }}{% if item.date %} ({{ item.date }}){% endif %}
+          <strong>{{ item.name }}</strong>
+          <div class="entry-meta claim-evidence-meta">
+            {% if item.date %}<time datetime="{{ item.date }}">{{ item.date }}</time>{% endif %}
+            <span class="badge badge-{{ evidence_badge[item.polarity] }}">{{ t('thesis.evidence_' ~ item.polarity) }}</span>
+            <span{% if item.basis == 'suggested' %} class="badge badge-warn"{% endif %}>{{ t('thesis.basis_' ~ item.basis) }}</span>
+          </div>
           {{ event_marks(item.marks, t) }}
           {% if claim_actions and item.confirmable %}
             <form class="note-form" data-claim-kind="claim.evidence.confirm">
@@ -194,7 +197,7 @@
       <tr>
         <th>{{ t('thesis.event') }}</th>
         <th>{{ t('thesis.outcome') }}</th>
-        <th>{{ t('thesis.evidence') }}</th>
+        <th>{{ t('thesis.catalyst_evidence') }}</th>
       </tr>
     </thead>
     <tbody>

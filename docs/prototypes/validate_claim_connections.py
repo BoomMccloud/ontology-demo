@@ -472,8 +472,8 @@ def review(table):
         out += ["Needs " + {"event": "an event", "records": "one or more records", "reason": "a reason"}[ch["need"]]] if "need" in ch else []
         out += [f"{'This record' if ch.get('record') else 'Records'}: {w['evidence'][ch['link']]}"] if "link" in ch else []
         out += ["No record"] if "suffix" in ch else []
-        out += ["New evidence: Considered"] if "take" in ch else []
-        out += ["Link: Considered"] if ch.get("set", {}).get("basis") else []
+        out += [f"New evidence: {w['basis']['confirmed']}"] if "take" in ch else []
+        out += [f"Link: {w['basis'][ch['set']['basis']]}"] if ch.get("set", {}).get("basis") else []
         out += ["Link: Removed"] if ch.get("delete") else []
         return ". ".join(out) or "Nothing changes"
     md = ["# Every question and its states", "", "Generated from the `connections` table in `ontolog-signal.html` by `validate_claim_connections.py --write`. Don't edit by hand.", "", "## Needs review", "",

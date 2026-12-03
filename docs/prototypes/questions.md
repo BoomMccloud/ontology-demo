@@ -48,8 +48,8 @@ A question is asked only in its state. Each possible state asks one question or 
 
 | Button | State it leads to |
 | --- | --- |
-| Yes, it came true | Prediction: Came true. This record: Supports. New evidence: Considered |
-| No, it did not | Prediction: Did not come true. This record: Contradicts. New evidence: Considered |
+| Yes, it came true | Prediction: Came true. This record: Supports. New evidence: Acknowledged |
+| No, it did not | Prediction: Did not come true. This record: Contradicts. New evidence: Acknowledged |
 | Leave waiting | Nothing changes |
 
 ### 5. The settle by date has passed. Did our prediction come true?
@@ -60,8 +60,8 @@ A question is asked only in its state. Each possible state asks one question or 
 
 | Button | State it leads to |
 | --- | --- |
-| Came true (only if an eligible record exists) | Prediction: Came true. Needs one or more records. Records: Supports. New evidence: Considered |
-| Did not come true (only if an eligible record exists) | Prediction: Did not come true. Needs one or more records. Records: Contradicts. New evidence: Considered |
+| Came true (only if an eligible record exists) | Prediction: Came true. Needs one or more records. Records: Supports. New evidence: Acknowledged |
+| Did not come true (only if an eligible record exists) | Prediction: Did not come true. Needs one or more records. Records: Contradicts. New evidence: Acknowledged |
 | Came true, by hand (only if no record is linked) | Prediction: Came true. No record |
 | Did not come true, by hand (only if no record is linked) | Prediction: Did not come true. No record |
 | Leave waiting | Nothing changes |
@@ -74,9 +74,9 @@ A question is asked only in its state. Each possible state asks one question or 
 
 | Button | State it leads to |
 | --- | --- |
-| Keep Came true | Prediction: Came true. New evidence: Considered |
-| Change to Did not come true | Prediction: Did not come true. New evidence: Considered |
-| Back to waiting | Prediction: Waiting. New evidence: Considered |
+| Keep Came true | Prediction: Came true. New evidence: Acknowledged |
+| Change to Did not come true | Prediction: Did not come true. New evidence: Acknowledged |
+| Back to waiting | Prediction: Waiting. New evidence: Acknowledged |
 
 ### 7. We graded this Did not come true, and a new event supports it. Change the grade?
 
@@ -86,9 +86,9 @@ A question is asked only in its state. Each possible state asks one question or 
 
 | Button | State it leads to |
 | --- | --- |
-| Keep Did not come true | Prediction: Did not come true. New evidence: Considered |
-| Change to Came true | Prediction: Came true. New evidence: Considered |
-| Back to waiting | Prediction: Waiting. New evidence: Considered |
+| Keep Did not come true | Prediction: Did not come true. New evidence: Acknowledged |
+| Change to Came true | Prediction: Came true. New evidence: Acknowledged |
+| Back to waiting | Prediction: Waiting. New evidence: Acknowledged |
 
 ## Company page
 
@@ -112,8 +112,8 @@ Actions a person starts. Nothing raises them.
 
 | Button | State it leads to |
 | --- | --- |
-| Came true (only if an eligible record exists) | Prediction: Came true. Needs one or more records. Records: Supports. New evidence: Considered |
-| Did not come true (only if an eligible record exists) | Prediction: Did not come true. Needs one or more records. Records: Contradicts. New evidence: Considered |
+| Came true (only if an eligible record exists) | Prediction: Came true. Needs one or more records. Records: Supports. New evidence: Acknowledged |
+| Did not come true (only if an eligible record exists) | Prediction: Did not come true. Needs one or more records. Records: Contradicts. New evidence: Acknowledged |
 | Came true, by hand (only if no record is linked) | Prediction: Came true. No record |
 | Did not come true, by hand (only if no record is linked) | Prediction: Did not come true. No record |
 
@@ -125,8 +125,8 @@ Actions a person starts. Nothing raises them.
 
 | Button | State it leads to |
 | --- | --- |
-| Accept | Thesis: Accept. Needs a reason. New evidence: Considered |
-| Reject | Thesis: Reject. Needs a reason. New evidence: Considered |
+| Accept | Thesis: Accept. Needs a reason. New evidence: Acknowledged |
+| Reject | Thesis: Reject. Needs a reason. New evidence: Acknowledged |
 
 ### 4. Reopen this thesis?
 
@@ -146,7 +146,7 @@ Actions a person starts. Nothing raises them.
 
 | Button | State it leads to |
 | --- | --- |
-| Confirm (only if the link agrees with the grade) | Link: Considered |
+| Confirm (only if the link agrees with the grade) | Link: Acknowledged |
 | Remove | Link: Removed |
 
 ## States that ask nothing
