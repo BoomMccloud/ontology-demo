@@ -2891,3 +2891,218 @@ def test_company_with_only_a_pm_view_ends_with_no_consensus_and_no_call(tmp_path
         assert prior is not None and prior.facets["status"] == "superseded"
         assert db.get_entity_consensus("solo") is None
         assert [v["id"] for v in db.get_entity_overview("solo")["views"]] == ["vw_desk"]
+
+
+# ---------------------------------------------------------------------------
+# Ontology cleanup (docs/proposals/ontology-cleanup.md): one link relation, three event types,
+# no channel_check view, sentiment without stance.
+# ---------------------------------------------------------------------------
+
+_CLEAN_DAY = "2026-11-21"
+_CLEAN_NOTE = f"{_CLEAN_DAY}_acme.md"
+_CLEAN_COMPANY = {"entity_type": "company", "facets": [{"key": "sector", "value": "Industrials"}]}
+
+
+class _RawExtractionFakeLLM(FakePipelineLLM):
+    """Answers each extraction call with the next raw model answer (the last one repeats), read the way a
+    provider's JSON is read, so a key the models no longer declare is ignored rather than refused."""
+
+    def __init__(self, answers: list[dict[str, Any]]) -> None:
+        super().__init__()
+        self.answers = answers
+
+    def extract_document(self, *, text, source_meta, existing_catalog, known_facets) -> ExtractionResult:
+        self.extract_calls.append(source_meta["file_path"])
+        return ExtractionResult.model_validate(self.answers[min(len(self.extract_calls), len(self.answers)) - 1])
+
+    def synthesize_consensus(self, *, company: Node, events: list[Node], **_: Any) -> ConsensusSynthesis:
+        return ConsensusSynthesis.model_validate(
+            {
+                "stance": "bullish",
+                "sentiment": "positive",
+                "support_strength": "moderate",
+                "conviction": "medium",
+                "summary": f"Consensus on {company.name}.",
+                "supporting_node_ids": [n.id for n in events],
+            }
+        )
+
+
+def _ingest_clean(tmp_path: Path, answers: list[dict[str, Any]]) -> tuple[OntologyDB, Any]:
+    from stock_ontology.registry import load_registry
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / _CLEAN_NOTE).write_text("Acme note.", encoding="utf-8")
+    registry = load_registry(SHIPPED_REGISTRY)
+    db = OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM, registry=registry)
+    report = IngestionPipeline(db, _RawExtractionFakeLLM(answers), data_dir, registry=registry).run()
+    return db, report
+
+
+def _named(db: OntologyDB, name: str) -> Node:
+    (found,) = [n for n in db.list_all_nodes() if n.name == name]
+    return found
+
+
+def _links(db: OntologyDB) -> set[tuple[str, str, str]]:
+    return {
+        (str(r["a"]), str(r["relation"]), str(r["b"]))
+        for r in db.conn.execute(
+            "SELECT a.name AS a, e.relation, b.name AS b FROM edges e "
+            "JOIN nodes a ON a.id = e.from_id JOIN nodes b ON b.id = e.to_id"
+        ).fetchall()
+    }
+
+
+def test_a_note_in_the_old_vocabulary_stores_only_the_cleaned_ontology(tmp_path: Path) -> None:
+    """Decisive witness. A model answer still naming ABOUT, `fact`, `catalyst`, `channel_check` and `stance`
+    is ingested into a fresh database (if the pipeline regenerates, the next answer leaves out the items whose
+    type no longer exists, as a model told the new schema would). The stored graph holds RELATES_TO links to
+    the entity and the theme, no ABOUT edge, only news|earnings|meeting events, no channel_check view, and views
+    with sentiment and no stance."""
+    old_items = {
+        "events": [
+            {"temp_id": "ev_fact", "name": "Acme Ships Robots", "summary": "Shipped.", "event_type": "fact",
+             "event_date": _CLEAN_DAY, "status": "occurred"},
+            {"temp_id": "ev_cat", "name": "Acme Investor Day", "summary": "Coming.", "event_type": "catalyst",
+             "event_date": "2026-12-15", "status": "upcoming"},
+        ],
+        "views": [
+            {"temp_id": "vw_cc", "name": "Suppliers See Acme Pull-in", "summary": "Channel says orders rose.",
+             "view_type": "channel_check", "stance": "bullish", "sentiment": "positive", "as_of": _CLEAN_DAY},
+        ],
+    }
+    kept = {
+        "events": [
+            {"temp_id": "ev_news", "name": "Acme Wins Order", "summary": "Large order.", "event_type": "news",
+             "event_date": _CLEAN_DAY, "status": "occurred", "sentiment": "positive"},
+        ],
+        "views": [
+            {"temp_id": "vw_bull", "name": "Desk Hears Acme Order", "summary": "Desk is bullish.",
+             "view_type": "rumor", "stance": "bullish", "sentiment": "positive", "as_of": _CLEAN_DAY},
+        ],
+    }
+
+    def answer(with_old: bool) -> dict[str, Any]:
+        refs = ["ev_news", "vw_bull"] + (["ev_fact", "ev_cat", "vw_cc"] if with_old else [])
+        return {
+            "entities": [{"temp_id": "e_acme", "name": "Acme Robotics", "summary": "Robots.", **_CLEAN_COMPANY}],
+            "themes": [{"temp_id": "t_auto", "name": "Warehouse Automation", "summary": "Robots.", "stage": "emerging"}],
+            "events": kept["events"] + (old_items["events"] if with_old else []),
+            "views": kept["views"] + (old_items["views"] if with_old else []),
+            "edges": [{"from_ref": r, "to_ref": "e_acme", "relation": "ABOUT"} for r in refs]
+            + [
+                {"from_ref": "ev_news", "to_ref": "t_auto", "relation": "ABOUT"},
+                {"from_ref": "vw_bull", "to_ref": "t_auto", "relation": "RELATES_TO"},
+            ],
+        }
+
+    db, report = _ingest_clean(tmp_path, [answer(with_old=True), answer(with_old=False)])
+    with db:
+        assert report.errors == []
+        nodes = db.list_all_nodes()
+        links = _links(db)
+        observed = {
+            "ABOUT edges": sorted(link for link in links if link[1] == "ABOUT"),
+            "note links": {
+                link for link in links
+                if link[0] in ("Acme Wins Order", "Desk Hears Acme Order")
+                and link[2] in ("Acme Robotics", "Warehouse Automation")
+            },
+            "event types": sorted({n.facets.get("event_type") for n in nodes if n.node_type == "event"} - {
+                "news", "earnings", "meeting"}),
+            "channel_check views": sorted(
+                n.name for n in nodes if n.node_type == "view" and n.facets.get("view_type") == "channel_check"),
+            "views with stance": sorted(n.name for n in nodes if n.node_type == "view" and "stance" in n.facets),
+            "rumor sentiment": _named(db, "Desk Hears Acme Order").facets.get("sentiment"),
+        }
+        assert observed == {
+            "ABOUT edges": [],
+            "note links": {
+                ("Acme Wins Order", "RELATES_TO", "Acme Robotics"),
+                ("Acme Wins Order", "RELATES_TO", "Warehouse Automation"),
+                ("Desk Hears Acme Order", "RELATES_TO", "Acme Robotics"),
+                ("Desk Hears Acme Order", "RELATES_TO", "Warehouse Automation"),
+            },
+            "event types": [],
+            "channel_check views": [],
+            "views with stance": [],
+            "rumor sentiment": "positive",
+        }
+
+
+def test_an_event_the_model_gives_no_type_is_stored_as_news(tmp_path: Path) -> None:
+    """The human's decision of 2026-12-03: an untyped event becomes `news` instead of refusing the note."""
+    answer = {
+        "entities": [{"temp_id": "e_acme", "name": "Acme Robotics", "summary": "Robots.", **_CLEAN_COMPANY}],
+        "events": [{"temp_id": "ev1", "name": "Acme Opens A Plant", "summary": "Opened.", "event_date": _CLEAN_DAY}],
+        "edges": [{"from_ref": "ev1", "to_ref": "e_acme", "relation": "RELATES_TO"}],
+    }
+    db, report = _ingest_clean(tmp_path, [answer])
+    with db:
+        assert report.errors == []
+        assert _named(db, "Acme Opens A Plant").facets.get("event_type") == "news"
+
+
+def test_overrides_consensus_overview_and_catalyst_matching_work_through_relates_to(tmp_path: Path) -> None:
+    """Guardrails: per-company sentiment overrides, the consensus link, the overview and the events a
+    catalyst can be matched to all follow RELATES_TO links to a company, as they followed ABOUT."""
+    from stock_ontology.search import SearchFilters, search_ontology
+
+    answer = {
+        "entities": [
+            {"temp_id": "e_acme", "name": "Acme Robotics", "summary": "Robots.", **_CLEAN_COMPANY},
+            {"temp_id": "e_beta", "name": "Beta Motion", "summary": "Actuators.", **_CLEAN_COMPANY},
+        ],
+        "events": [
+            {"temp_id": "ev1", "name": "Acme Takes Beta's Order", "summary": "Order moves from Beta to Acme.",
+             "event_type": "news", "event_date": _CLEAN_DAY, "status": "occurred", "sentiment": "mixed"},
+        ],
+        "views": [
+            {"temp_id": "vw1", "name": "Broker Likes Acme", "summary": "Broker is positive.",
+             "view_type": "analyst_report", "sentiment": "positive", "as_of": _CLEAN_DAY},
+        ],
+        "edges": [
+            {"from_ref": "ev1", "to_ref": "e_acme", "relation": "RELATES_TO",
+             "facets": [{"key": "sentiment", "value": "positive"}]},
+            {"from_ref": "ev1", "to_ref": "e_beta", "relation": "RELATES_TO",
+             "facets": [{"key": "sentiment", "value": "negative"}]},
+            {"from_ref": "vw1", "to_ref": "e_acme", "relation": "RELATES_TO"},
+        ],
+    }
+    db, report = _ingest_clean(tmp_path, [answer])
+    with db:
+        assert report.errors == []
+        acme, beta = _named(db, "Acme Robotics").id, _named(db, "Beta Motion").id
+        event = _named(db, "Acme Takes Beta's Order").id
+
+        def overview_sentiment(company: str) -> Any:
+            events = db.get_entity_overview(company)["events"]
+            return {e["id"]: e["effective_sentiment"] for e in events}.get(event)
+
+        def searched(company: str, sentiment: str) -> bool:
+            filters = SearchFilters.from_raw(entity_id=company, sentiment=sentiment)
+            return event in {h.node.id for h in search_ontology(db, None, "", filters=filters, limit=50).signals}
+
+        consensus = db.get_entity_consensus(acme)
+        observed = {
+            "overview sentiment": (overview_sentiment(acme), overview_sentiment(beta)),
+            "agent signals": (
+                event in {i["id"] for i in db.query_entity_signals(acme, sentiments=["positive"])["items"]},
+                event in {i["id"] for i in db.query_entity_signals(beta, sentiments=["negative"])["items"]},
+            ),
+            "web search": (searched(acme, "positive"), searched(beta, "negative")),
+            "consensus link": None if consensus is None else sorted(
+                r["relation"] for r in db.conn.execute(
+                    "SELECT relation FROM edges WHERE from_id = ? AND to_id = ?", (consensus.id, acme)).fetchall()
+            ),
+            "catalyst match events": [r["id"] for r in db.claims.trigger_events(acme, "2026-11-01", "2026-11-30")],
+        }
+        assert observed == {
+            "overview sentiment": ("positive", "negative"),
+            "agent signals": (True, True),
+            "web search": (True, True),
+            "consensus link": ["RELATES_TO"],
+            "catalyst match events": [event],
+        }

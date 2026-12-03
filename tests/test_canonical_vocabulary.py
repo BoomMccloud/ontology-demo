@@ -484,3 +484,102 @@ def test_agent_and_web_signal_filters_return_identical_items(tmp_path: Path) -> 
         # Sanity: the grid exercises non-empty matches for the rumor rule.
         rumor = db.query_entity_signals("ent_acme", categories=["rumor"])
         assert {i["id"] for i in rumor["items"]} == {"evt_rum", "vw_rum"}
+
+
+# ---------------------------------------------------------------------------
+# Ontology cleanup (docs/proposals/ontology-cleanup.md)
+# ---------------------------------------------------------------------------
+
+import copy  # noqa: E402
+
+import pytest  # noqa: E402
+
+from stock_ontology.registry import load_registry  # noqa: E402
+
+_SHIPPED_REGISTRY = Path(__file__).resolve().parents[1] / "ontology_registry.json"
+_OLD_ABOUT = {
+    "name": "ABOUT",
+    "description": "Connects an event or view to the entity or theme it concerns.",
+    "from_types": ["event", "view"],
+    "to_types": ["entity", "theme"],
+    "aliases": [],
+    "inverse_aliases": [],
+    "alias_facets": {},
+    "symmetric": False,
+    "traversal_group": "core",
+}
+_OLD_STANCE = {
+    "members": {
+        "bullish": "Expects the price or fundamentals to improve, including a buy rating.",
+        "bearish": "Expects the price or fundamentals to worsen, including a sell rating.",
+        "neutral": "No directional call, including a hold rating.",
+    },
+    "aliases": {},
+    "fallback": "neutral",
+}
+
+
+def _declare_event_type(reg: dict[str, Any], member: str) -> None:
+    reg["facet_vocabularies"]["node"]["event"]["event_type"]["members"].setdefault(member, "A removed event type.")
+
+
+def _declare_channel_check(reg: dict[str, Any]) -> None:
+    reg["facet_vocabularies"]["node"]["view"]["view_type"]["members"].setdefault("channel_check", "A removed view type.")
+
+
+def _declare_stance(reg: dict[str, Any]) -> None:
+    reg["facet_vocabularies"]["node"]["view"].setdefault("stance", copy.deepcopy(_OLD_STANCE))
+    reg["facet_schema"]["node"]["view"].setdefault("stance", {"kind": "enum", "required": False})
+
+
+def _declare_about(reg: dict[str, Any]) -> None:
+    if not any(rel["name"] == "ABOUT" for rel in reg["relations"]):
+        reg["relations"].append(copy.deepcopy(_OLD_ABOUT))
+
+
+@pytest.mark.parametrize(
+    "declare",
+    [
+        pytest.param(lambda reg: _declare_event_type(reg, "fact"), id="event_type-fact"),
+        pytest.param(lambda reg: _declare_event_type(reg, "catalyst"), id="event_type-catalyst"),
+        pytest.param(_declare_channel_check, id="view_type-channel_check"),
+        pytest.param(_declare_stance, id="view-facet-stance"),
+        pytest.param(_declare_about, id="relation-ABOUT"),
+    ],
+)
+def test_loading_a_registry_that_still_declares_a_removed_member_or_relation_is_refused(
+    tmp_path: Path, declare: Any
+) -> None:
+    reg = json.loads(_SHIPPED_REGISTRY.read_text(encoding="utf-8"))
+    declare(reg)
+    path = tmp_path / "ontology_registry.json"
+    path.write_text(json.dumps(reg), encoding="utf-8")
+    with pytest.raises(ValueError):  # noqa: PT011 - any refusal; pydantic's ValidationError is a ValueError
+        load_registry(path)
+
+
+@pytest.mark.parametrize(
+    ("rating", "sentiment", "conviction"),
+    [
+        ("Buy", "positive", "medium"),
+        ("outperform", "positive", "medium"),
+        ("hold", "neutral", "medium"),
+        ("SELL", "negative", "medium"),
+        ("cautious", "negative", "low"),
+    ],
+)
+def test_a_rating_word_the_model_gives_lands_in_the_views_sentiment(
+    tmp_path: Path, rating: str, sentiment: str, conviction: str
+) -> None:
+    extraction = ExtractionResult.model_validate(
+        {
+            "entities": [{"temp_id": "e_acme", "name": "Acme Robotics", "summary": "Robots.", "entity_type": "company"}],
+            "views": [
+                {"temp_id": "vw1", "name": "Broker Rates Acme", "summary": "A rating.", "view_type": "analyst_report",
+                 "sentiment": rating, "as_of": "2026-11-21"},
+            ],
+        }
+    )
+    with _ingest(tmp_path, extraction) as db:
+        view = _one(db, "Broker Rates Acme", "view")
+        assert _facets(view, "sentiment", "conviction") == {"sentiment": sentiment, "conviction": conviction}
