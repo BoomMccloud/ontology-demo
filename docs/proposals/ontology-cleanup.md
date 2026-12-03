@@ -1,8 +1,8 @@
 ---
 proposal_id: "ontology-cleanup"
-state: FRAMED
+state: PROVED
 witness: independent
-candidate: "0233572 @ main checkout, branch ontology-cleanup"
+candidate: "a561e38 @ main checkout, branch ontology-cleanup"
 ---
 
 # Proposal: Ontology cleanup before the front end and MCP
@@ -111,6 +111,74 @@ Candidate: `638ecce @ /Users/jasonbxu/Documents/GitHub/stock_ontology (branch on
   - The other Build deviations were taken as the orchestrator proposed, without objection: fix the protected witness's note text in Proof, add the README exception, keep the suggestions rename, leave the prototype scripts for the front-end step.
 
 ## Proof
+
+Candidate: `a561e38 @ /Users/jasonbxu/Documents/GitHub/stock_ontology (branch ontology-cleanup)`. This is one test-only commit on top of `1ba8bf2`, and its source tree is the first Build `9561bb3`. Every protected witness is GREEN on this tree. The RED for this proposal was observed earlier at `c8346d7` on source `666e8d5` (log `proof-red.log` below). This rerun observed RED again on the pre-Build source `666e8d5` for the fixed guardrail and the new witness.
+
+**Protected witness**
+- Primary claim: a fresh-database ingest of an old-vocabulary note stores only `RELATES_TO`, only `news|earnings|meeting` events, no `channel_check` view, and `sentiment` without `stance`. Owner: `tests/test_pipeline.py` / `test_a_note_in_the_old_vocabulary_stores_only_the_cleaned_ontology`. Unchanged from `c8346d7`.
+  - Defect and boundary: the registry and vocab accepted `ABOUT`, `fact`, `catalyst`, `channel_check` and `stance`. Boundary: raw model JSON → `IngestionPipeline` with the shipped registry → stored nodes and edges.
+  - Assertion: no `ABOUT` edge. Each note record has `RELATES_TO` to the company and the theme. No event type outside `news|earnings|meeting`. No `channel_check` view. No view has `stance`. The rumor's sentiment is `positive`. `report.errors == []`. Proves the primary claim.
+  - Limit: one note with fake LLM and embeddings. It does not prove the prompts or pages stopped naming the removed values.
+  - Status: GREEN on this tree. Was RED at `c8346d7`.
+- Primary claim, untyped event (human decision 2026-12-03). Owner: `tests/test_pipeline.py` / `test_an_event_the_model_gives_no_type_is_stored_as_news`. Unchanged.
+  - Defect and boundary: an omitted `event_type` made the note fail. Boundary: pipeline → stored node.
+  - Assertion: the note ingests with no error, and the event is stored with `event_type == "news"`.
+  - Limit: shipped registry only.
+  - Status: GREEN on this tree. Was RED at `c8346d7`.
+- Primary claim, registry refusal. Owner: `tests/test_canonical_vocabulary.py` / `test_loading_a_registry_that_still_declares_a_removed_member_or_relation_is_refused[event_type-fact|event_type-catalyst|view_type-channel_check|view-facet-stance|relation-ABOUT]`. Unchanged.
+  - Defect and boundary: `load_registry` accepted a registry that declares removed items. Boundary: registry file → `load_registry`.
+  - Assertion: a shipped-registry copy that declares one removed item again raises `ValueError`.
+  - Limit: the error message is not checked.
+  - Status: GREEN on this tree. Was RED (5× `DID NOT RAISE`) at `c8346d7`.
+- Guardrail 1: a rating word lands in `sentiment`. Owner: `tests/test_canonical_vocabulary.py` / `test_a_rating_word_the_model_gives_lands_in_the_views_sentiment[Buy|outperform|hold|SELL|cautious]`. Unchanged.
+  - Defect and boundary: rating aliases lived only on STANCE. Boundary: model answer → pipeline → stored view facets.
+  - Assertion: the stored sentiment and conviction are positive/medium, positive/medium, neutral/medium, negative/medium and negative/low.
+  - Limit: covers only a rating given in the `sentiment` key.
+  - Status: GREEN on this tree. `hold` was never RED (it is a regression guard). The other four were RED at `c8346d7`.
+- Guardrails 2 and 3: overrides, consensus link, overview and catalyst matching through `RELATES_TO`. Owner: `tests/test_pipeline.py` / `test_overrides_consensus_overview_and_catalyst_matching_work_through_relates_to`.
+  - **Fixture defect fixed in this rerun:** `_ingest_clean` now writes the note text `"Acme note, 21 November 2026."` instead of `"Acme note."`. Before, the date rule (`dates.states_day`) dropped `event_date`, so the catalyst-match assertion could never pass. No assertion changed.
+  - Defect and boundary: `RELATES_TO` to an entity was parked as pending, and readers queried `ABOUT`. Boundary: ingest → `get_entity_overview`, `query_entity_signals`, `search_ontology`, `get_entity_consensus` and `claims.trigger_events`.
+  - Assertion: overview sentiment is (positive, negative). Signals and search find the event under each company's override. The consensus link is `["RELATES_TO"]`. `trigger_events(Acme, 2026-11-01..30) == [event]`.
+  - Limit: no web-page rendering. The rule that only occurred `news`, `earnings` or `meeting` events resolve a catalyst ("as today") stays guarded by the existing `tests/test_claim_contract.py::test_only_an_eligible_event_matches_a_waiting_catalyst`, which has no RED.
+  - Status: GREEN on this tree. RED on pre-Build source `666e8d5` with the dated note. All five parts failed, including the catalyst match `[]`, which is now caused by the missing `RELATES_TO` handling and not the date.
+- Amended decision (human, 2026-12-03): a retail channel check is `event:meeting`, and a survey or lab test with a source is `event:news`. Either one, once occurred, can be matched to a catalyst. Owner: `tests/test_pipeline.py` / `test_a_channel_check_is_a_meeting_and_sourced_data_is_news_and_either_can_resolve_a_catalyst` (new).
+  - Defect and boundary: the first Build typed these records as `view:analyst_report` in the contract traces, so they could not resolve a catalyst. Boundary: model answer → pipeline → stored event → `claims.trigger_events`.
+  - Assertion: a dated retail check typed `meeting`, plus a sourced survey and a lab test typed `news`, all linked by `RELATES_TO` to Acme. All three are stored as event nodes with those types, and all three are returned by `trigger_events(Acme, 2026-11-01..30)`. Proves such records are catalyst-matchable events under the human's rule.
+  - Limit: it does not prove the model chooses `meeting` or `news` for real text (prompt guidance for that exists at `llm/prompts.py:62,137`, but the fake LLM can't exercise it). It does not cover the contract doc or the trace records in `test_claim_contract.py`.
+  - Status: **GREEN on arrival** on this tree. The first Build's types, prompt guidance and `RELATES_TO` matching already satisfy this rule at the production boundary. Its RED on `666e8d5` (`set() == {3 ids}`) comes from the `RELATES_TO` defect, not from the channel-check rule. So this witness is a regression guard for the decision, not RED proof of new behavior. The remaining work for the decision is in Build-owned fixtures and docs (see Supporting test plan).
+- Protected paths:
+  - `tests/test_pipeline.py`: the section headed "Ontology cleanup", from `_CLEAN_DAY` to the end of the file, including `_ingest_clean`.
+  - `tests/test_canonical_vocabulary.py`: the section headed "Ontology cleanup", from `_SHIPPED_REGISTRY` to the end of the file.
+- Protected revision: `a561e38`. Compare with `git diff a561e38 -- tests/test_pipeline.py tests/test_canonical_vocabulary.py`, limited to those sections. The only change from `c8346d7` is the note text above plus the new test.
+
+**Red evidence**
+- Original RED at `c8346d7` on source `666e8d5`:
+  - Command: `uv run pytest -vv tests/test_pipeline.py tests/test_canonical_vocabulary.py -k "old_vocabulary or no_type or through_relates_to or removed_member or rating_word"`
+  - Result: 12 failed, 1 passed (`hold`), all from missing behavior.
+  - Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/proof-red.log`
+- This rerun, on pre-Build source `666e8d5`:
+  - Setup: a temporary detached worktree, now removed, with `a561e38`'s `tests/test_pipeline.py` copied in. Run with `PYTHONPATH=<worktree>/src .venv/bin/python -m pytest -q tests/test_pipeline.py -k "through_relates_to or channel_check_is_a_meeting"`.
+  - Result: 2 failed.
+    - Guardrail: overview `(None, None)`, signals and search `(False, False)`, consensus link `None`, catalyst match `[]`.
+    - New witness: `set() == {3 event ids}`.
+  - Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/proof2-prebuild-red.log`
+- This rerun, on candidate `a561e38` (source = Build `9561bb3`):
+  - Witness command: the `-k` command above plus `or channel_check_is_a_meeting`. Result: 14 passed. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/proof2-witness.log`
+  - Full suite: `uv run pytest -q` → 1826 passed, 0 failed. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/proof2-full.log`
+  - Lint: `uv run ruff check tests/test_pipeline.py` passed.
+- The amended decision has no RED of its own at the production boundary. It is GREEN on arrival, as stated above. No other claim is proven unless its command above was observed RED.
+
+**Supporting test plan**
+- Contract trace records under the amended decision → Build: `tests/test_claim_contract.py`. Catches records still typed under the superseded choice.
+  - `CHECK_T` becomes `meeting`, and `SURVEY` and `BATTERY` become `news`, replacing the first Build's `analyst_report`.
+  - Trace 3 must be rewritten: the battery lab test is now an event that can be matched to `cat_battery`, not "a view can't resolve cat_battery".
+  - Decide `CHECK`, `V_CUT` and `FACT` under the same rule.
+  - The Trace 2 evidence and suggestion sets, and the Needs review counts, change to match.
+- `docs/prototypes/demo-data-model.md` worked traces and their Needs review counts → Build (docs, no test owner). Same retyping. Catches the contract and the tests disagreeing.
+- `README.md:176` exception ("except an omitted `event_type`, stored as `news`; an out-of-vocabulary `event_type` still regenerates") → Build (docs).
+  - The behavior is testable and covered: omitted → `news` by `test_an_event_the_model_gives_no_type_is_stored_as_news`; unknown → None/regenerate by Build's `tests/test_vocab.py` checks.
+  - The README wording itself is not testable, so it has no witness.
+- Already done by the first Build, recorded so Audit can check them: vocab members, aliases and the `news` fallback (`tests/test_vocab.py`), and the schema and prompts naming only the new vocabulary (`tests/test_staged_extraction.py` / `tests/test_llm_router.py`).
 
 ## Build
 
