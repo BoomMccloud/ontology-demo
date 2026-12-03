@@ -2933,7 +2933,7 @@ def _ingest_clean(tmp_path: Path, answers: list[dict[str, Any]]) -> tuple[Ontolo
 
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    (data_dir / _CLEAN_NOTE).write_text("Acme note.", encoding="utf-8")
+    (data_dir / _CLEAN_NOTE).write_text("Acme note, 21 November 2026.", encoding="utf-8")
     registry = load_registry(SHIPPED_REGISTRY)
     db = OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM, registry=registry)
     report = IngestionPipeline(db, _RawExtractionFakeLLM(answers), data_dir, registry=registry).run()
@@ -3106,3 +3106,34 @@ def test_overrides_consensus_overview_and_catalyst_matching_work_through_relates
             "consensus link": ["RELATES_TO"],
             "catalyst match events": [event],
         }
+
+
+def test_a_channel_check_is_a_meeting_and_sourced_data_is_news_and_either_can_resolve_a_catalyst(
+    tmp_path: Path,
+) -> None:
+    """The human's rule of 2026-12-03: private channel information is an `event:meeting`, and publicly
+    confirmable data with a source, such as a survey or a lab test, is an `event:news`. Stored that way and
+    occurred, each is an event a catalyst on the company can be matched to."""
+    answer = {
+        "entities": [{"temp_id": "e_acme", "name": "Acme Robotics", "summary": "Robots.", **_CLEAN_COMPANY}],
+        "events": [
+            {"temp_id": "ev_check", "name": "Retail Check Finds Acme Demand Up", "summary": "Store contacts say so.",
+             "event_type": "meeting", "event_date": _CLEAN_DAY, "status": "occurred"},
+            {"temp_id": "ev_survey", "name": "Survey Finds Daily Acme Use", "summary": "A sourced buyer survey.",
+             "event_type": "news", "event_date": _CLEAN_DAY, "status": "occurred"},
+            {"temp_id": "ev_lab", "name": "Lab Measures Acme Battery Drain", "summary": "A sourced lab test.",
+             "event_type": "news", "event_date": _CLEAN_DAY, "status": "occurred"},
+        ],
+        "edges": [
+            {"from_ref": r, "to_ref": "e_acme", "relation": "RELATES_TO"} for r in ("ev_check", "ev_survey", "ev_lab")
+        ],
+    }
+    db, report = _ingest_clean(tmp_path, [answer])
+    with db:
+        assert report.errors == []
+        names = ("Retail Check Finds Acme Demand Up", "Survey Finds Daily Acme Use", "Lab Measures Acme Battery Drain")
+        stored = {name: (_named(db, name).node_type, _named(db, name).facets.get("event_type")) for name in names}
+        assert stored == {names[0]: ("event", "meeting"), names[1]: ("event", "news"), names[2]: ("event", "news")}
+        acme = _named(db, "Acme Robotics").id
+        matchable = {r["id"] for r in db.claims.trigger_events(acme, "2026-11-01", "2026-11-30")}
+        assert matchable == {_named(db, name).id for name in names}
