@@ -318,7 +318,7 @@ Demo date: **1 Feb 2027**. Every thesis is Undecided and every catalyst was adde
 
 The sample idea isn't a record. Saved, it makes one Undecided Apple thesis under Edge AI, and each sample card saved adds one catalyst dated 1 Feb 2027.
 
-**Needs review opens with two items:** Past due on `cat_battery`, and Prediction on `cat_holiday` (from `ev_q1_earnings`). Event match on the two iOS catalysts joins them once suggestions are built, which makes four. **New evidence** opens with four records: the rumor, the battery test, the survey (it contradicts Apple Bull and supports Apple Bear), and Groq's supplier-call report.
+**Needs review opens with three items:** Past due on `cat_battery`, and Prediction on `cat_holiday` twice, once under each event linked to it (`ev_retail_check` and `ev_q1_earnings`). Event match on the two iOS catalysts joins them once suggestions are built, which makes five. **New evidence** opens with four records: the rumor, the battery test, the survey (it contradicts Apple Bull and supports Apple Bear), and Groq's supplier call.
 
 ### Source notes → exact ontology records, edges, and claim roles
 
@@ -331,17 +331,17 @@ The date beside a source note is its record's date, not a stored publish date.
 | Apple iOS 20 beta release notes (`20 Nov 2026`) | `ev_siri_gate`: `event:news` (`occurred`, `20 Nov 2026`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"Apple limits new Siri AI..."` |
 | Carrier holiday promo filings (`12 Dec 2026`) | `ev_carrier_promo`: `event:news` (`occurred`, `12 Dec 2026`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"US carriers launch holiday..."` |
 | EU/China compliance filing (`28 Nov 2026`) | `ev_eu_delay`: `event:news` (`occurred`, `28 Nov 2026`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"Apple confirms a Siri AI delay..."` |
-| **Verizon & Best Buy retail check** (`15 Dec 2026`) | `vw_retail_check`: `view:analyst_report` (`as_of: 15 Dec 2026`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **Catalyst-level C6** (`supports`) on `"US carriers launch holiday..."` (`15 Dec >= 12 Dec`) |
+| **Verizon & Best Buy retail check** (`15 Dec 2026`) | `ev_retail_check`: `event:meeting` (`occurred`, `15 Dec 2026`), private channel information | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **Catalyst-level C6** (`supports`) on `"US carriers launch holiday..."` (`15 Dec >= 12 Dec`). An event, so it also asks the prediction question, and is eligible C4 for `cat_battery` |
 | **Apple Q1 FY27 earnings** (+11% units, 37m age, `28 Jan 2027`) | `ev_q1_earnings`: `event:earnings` (`occurred`, `28 Jan 2027`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI`; `CONTRADICTS -> vw_build_rumor` | **Catalyst-level C6** (`supports`) on `"US carriers launch holiday..."` (`28 Jan >= 12 Dec`), suggested, and the record behind `cat_gate`; also ontology `CONTRADICTS` on rumor |
 | **iOS 20.3 release announcement** (`25 Jan 2027`) | `ev_ios203_default`: `event:news` (`occurred`, `25 Jan 2027`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | Eligible C4 event for `cat_bull_ios` and `cat_bear_ios`, asked separately |
-| **CIRP retention survey** (68% daily standalone AI, `25 Jan 2027`) | `ev_cirp_survey`: `view:analyst_report` (`as_of: 25 Jan 2027`) | `RELATES_TO -> Apple`; `AUTHORED_BY -> CIRP` (`institution`); `RELATES_TO -> Edge AI`; `CONTRADICTS -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`): `contradicts` Apple Bull, `supports` Apple Bear. A view, so it never triggers C4. |
-| **TechInsights A20 Pro battery lab test** (4% drain, `29 Jan 2027`) | `ev_battery_test`: `view:analyst_report` (`as_of: 29 Jan 2027`) | `RELATES_TO -> Apple`; `AUTHORED_BY -> TechInsights` (`institution`); `RELATES_TO -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`, `supports` Apple Bull). Can't attach to `cat_battery` while its event is Waiting. A view, so it never triggers C4. |
+| **CIRP retention survey** (68% daily standalone AI, `25 Jan 2027`) | `ev_cirp_survey`: `event:news` (`occurred`, `25 Jan 2027`), sourced public data | `RELATES_TO -> Apple`; `AUTHORED_BY -> CIRP` (`institution`); `RELATES_TO -> Edge AI`; `CONTRADICTS -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`): `contradicts` Apple Bull, `supports` Apple Bear. Eligible C4 for `cat_battery`; no catalyst has matched it. |
+| **TechInsights A20 Pro battery lab test** (4% drain, `29 Jan 2027`) | `ev_battery_test`: `event:news` (`occurred`, `29 Jan 2027`), sourced public data | `RELATES_TO -> Apple`; `AUTHORED_BY -> TechInsights` (`institution`); `RELATES_TO -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`, `supports` Apple Bull). Eligible C4 for `cat_battery` (Trace 3). Can't attach to `cat_battery` as evidence while its event is Waiting. |
 | **Forwarded chat message** (10% iPhone 18 build cut, `30 Jan 2027`) | `vw_build_rumor`: `view:rumor` (`as_of: 30 Jan 2027`, `sentiment: negative`) | `RELATES_TO -> Apple`; `AUTHORED_BY -> per_unrated_contact` (`accuracy: null`); `RELATES_TO -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`, `contradicts` Apple Bull). Weighted by author `accuracy` and incoming `CONTRADICTS` edges. |
 | **Morgan Stanley supply-chain note** (`31 Jan 2027`) | `vw_ms_note`: `view:analyst_report` (`as_of: 31 Jan 2027`, `sentiment: positive`) | `RELATES_TO -> Apple`; `AUTHORED_BY -> Erik Woodring` (`entity:person`, `accuracy: high`); `CONTRADICTS -> vw_build_rumor` | Ontology challenge to `vw_build_rumor` (`view:analyst_report --CONTRADICTS--> view:rumor`). Visible on Rumor card and Apple Signals. |
 | **Groq background** (`9` and `10 Jan 2027`) | Stored by the pipeline: `event:news` (latency benchmark and a news item) and `view:analyst_report` (broker initiation) | `RELATES_TO -> Groq`. Full edges in [groq-run.json](groq-run.json) | None. Evidence for Market consensus on Groq |
-| **Packaging supplier call on Groq** (about 52% gross margin, `22 Jan 2027`) | Stored by the pipeline: `vw_groq_channel`: `view:analyst_report` (`sentiment: negative`), and an `event:meeting` for the same call | `RELATES_TO -> Groq`. Full edges in [groq-run.json](groq-run.json) | The view is **thesis-level C6** (`catalyst_id = NULL`, `contradicts` Groq Bull). Does **not** trigger C4 or attach to `"Groq guides gross margin below 60%"` while `Waiting`. |
+| **Packaging supplier call on Groq** (about 52% gross margin, `22 Jan 2027`) | Stored by the pipeline: `ev_groq_channel`: `event:meeting` (`occurred`, `22 Jan 2027`, `sentiment: negative`), private channel information | `RELATES_TO -> Groq`. Full edges in [groq-run.json](groq-run.json), stored before this change | **Thesis-level C6** (`catalyst_id = NULL`, `contradicts` Groq Bull). Eligible C4 for `"Groq guides gross margin below 60%"`; the PM matches the earnings instead (Trace 4). Can't attach to that catalyst as evidence while it is `Waiting`. |
 | **Groq Q4 FY26 earnings call** (54% gross margin guidance, 65% target withdrawn, `1 Feb 2027`) | Stored by the pipeline: `event:earnings` (`occurred`), called `ev_groq_q4_earnings` in this file, and two views stored as `pm_view` | `RELATES_TO -> Groq`. Full edges in [groq-run.json](groq-run.json) | Added through Add source. The event is **C4 `event_id`** on `cat_groq_gm`, **and catalyst-level C6** (`1 Feb >= 1 Feb`, `supports` the outcome). The match and the link are set by hand |
-| **TSMC supplier call** (`20 Nov 2026`) | `vw_tsmc_ramp`: `view:analyst_report` (`as_of: 20 Nov 2026`) | `RELATES_TO -> TSMC`; `RELATES_TO -> Edge AI` | None. Evidence for Market consensus on TSMC |
+| **TSMC supplier call** (`20 Nov 2026`) | `ev_tsmc_ramp`: `event:meeting` (`occurred`, `20 Nov 2026`), private channel information | `RELATES_TO -> TSMC`; `RELATES_TO -> Edge AI` | None. Evidence for Market consensus on TSMC |
 | **Cerebras customer pilot** (`18 Nov 2026`) | `ev_cerebras_pilot`: `event:news` (`occurred`, `18 Nov 2026`) | `RELATES_TO -> Cerebras`; `RELATES_TO -> SRAM Latency`; `Cerebras --EXPOSED_TO (positive)--> SRAM Latency` | Uncovered company under `SRAM Latency` (O4 discovery → `Add thesis` / `Leave uncovered`). |
 
 ---
@@ -356,15 +356,15 @@ The date beside a source note is its record's date, not a stored publish date.
 
 #### Trace 2. An outcome, and the thesis beside it
 
-1. `cat_holiday` has occurred. `vw_retail_check` and `ev_q1_earnings` are linked as new evidence. The earnings are an event, so they raise the question. The retail check is a view, listed under it.
-2. The PM chooses Yes, it came true. `followed` is stored, and both links become `confirmed`.
+1. `cat_holiday` has occurred. `ev_retail_check` and `ev_q1_earnings` are linked as new evidence. Both are events, so each raises the prediction question under its own heading.
+2. The PM chooses Yes, it came true. `followed` is stored, and both links become `confirmed`. Both agree with the grade, so neither asks again.
 3. Nothing asks about Apple Bull. Its page shows the grade, and its own evidence: `ev_battery_test` (supports), `ev_cirp_survey` and `vw_build_rumor` (contradicts).
 4. If the PM accepts or rejects it, with a reason, those three links become `confirmed`.
 
-#### Trace 3. Past due, and a view that can't resolve it
+#### Trace 3. Past due, and a lab test that can resolve it
 
-1. `ev_battery_test` is a view, so it can't resolve `cat_battery`. It's linked to Apple Bull.
-2. `by_date` was 31 Jan, so Past due is raised. Five events are eligible, and three are already matched. The PM chooses Did not occur. The outcome is never graded, and the thesis stays Undecided.
+1. `ev_battery_test` is sourced data, so it's an `event:news`, dated 29 Jan 2027, inside `cat_battery`'s window. It can be matched to `cat_battery`, and it's also linked to Apple Bull as new evidence.
+2. `by_date` was 31 Jan, so Past due is raised. Eight events are eligible, and three are already matched. The PM chooses whether the lab test is the event to watch for. Matching it stores `occurred` and `event_id`, ends Past due and raises the prediction question. Choosing Did not occur instead means the outcome is never graded. Either way the thesis stays Undecided.
 
 #### Trace 4. Rejected, then quiet
 
