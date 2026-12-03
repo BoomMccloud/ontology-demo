@@ -1,8 +1,8 @@
 ---
 proposal_id: "ontology-cleanup"
-state: PROVED
+state: BUILT
 witness: independent
-candidate: "c8346d7 @ main checkout, branch ontology-cleanup"
+candidate: "9561bb3 @ main checkout, branch ontology-cleanup"
 ---
 
 # Proposal: Ontology cleanup before the front end and MCP
@@ -146,6 +146,67 @@ Candidate: `c8346d7 @ /Users/jasonbxu/Documents/GitHub/stock_ontology (branch on
 - Frame discrepancy for triage: the Frame says an untyped event "is stored as `fact` today"; observed it is refused (`pipeline.py:178-181`, `_required_subtype`). Build must change that, not only the `ExtractedEvent.event_type` default.
 
 ## Build
+
+Candidate: `9561bb3 @ /Users/jasonbxu/Documents/GitHub/stock_ontology, branch ontology-cleanup` (one commit on top of 11a50d8; nothing pushed or merged; ledger not edited; local `ontology.db` not touched or rebuilt)
+
+### Files changed
+
+- `ontology_registry.json`: removes the `ABOUT` relation. `RELATES_TO` now goes from `event|view` to `entity|theme`, with aliases `ABOUT` and `RELATED_TO`. Removes `fact`, `catalyst` and `channel_check`, and the view `stance` vocabulary and facet_schema entry. `event_type` fallback is now `news`. `sentiment` takes the rating aliases (`buy`, `outperform`, `overweight`, `bullish`, `sell`, `cautious`, `underperform`, `underweight`, `bearish`, `hold`). The definitions for `news`, `meeting` and `sentiment` now carry the public/private and rating wording. The suggestions records' `consensus_stance` is renamed to `consensus_sentiment` (bullish→positive, neutral→neutral, bearish→negative, 26 rows; see Deviations). Satisfies the primary claim and guardrail 1.
+- `src/stock_ontology/vocab.py`: the same vocabulary changes. `STANCE`, `Stance` and `coerce_stance` are gone. `fold_cautious_conviction` reads `sentiment`. `SIGNAL_CATEGORIES` and its aliases drop fact, catalyst and channel_check. Satisfies the primary claim and guardrail 1.
+- `src/stock_ontology/registry.py`: adds a `_relation_names_are_unique` validator, so a relation name or alias claimed twice is refused (this is what refuses a re-declared `ABOUT`). `create_minimal_registry` folds `ABOUT` into `RELATES_TO`. `CompanySuggestion.consensus_stance` becomes `consensus_sentiment`. Satisfies the registry-refusal part of the primary claim.
+- `src/stock_ontology/models.py`: `ExtractedEvent.event_type` defaults to `news`. `ExtractedView.stance` is removed. `ConsensusSynthesis.stance` is replaced by `sentiment`, where an unknown value becomes `neutral`. The stance-derived sentiment fallback is removed (`derive_sentiment_from_stance`, `STANCE_TO_SENTIMENT`, and the `"stance"` sentiment source). Descriptions now name `RELATES_TO`. Satisfies the primary claim and the human's decision.
+- `src/stock_ontology/pipeline.py`: an event's type is now `ev.event_type`. An omitted type becomes `news`; an unknown one stays None, so the write is refused and the extraction regenerates. This replaces `_required_subtype` for events, as Proof noted it must. Views no longer store `stance`. Consensus stores `sentiment`, and its name is now "Consensus: Positive X".
+- `src/stock_ontology/db/storage.py`, `src/stock_ontology/db/claims.py`: the consensus link, `get_entity_consensus`, edge ranking, `_RECORD` and `about_pairs` now use `RELATES_TO`. `_EXTERNAL_VIEW` drops `channel_check`. The theme company map field becomes `consensus_sentiment`. Satisfies guardrails 2 and 3.
+- `src/stock_ontology/search.py`, `web/search/{routes,views}.py`, `templates/search.html`, `templates/partials/search_bar.html`: the `stance` search filter, its select and its badge are removed.
+- `src/stock_ontology/web/research/views.py`, `web/ontology/views.py`, `web/notes/views.py`, `services/graph.py`, `audit.py`, `cli.py`, and templates `home.html`, `companies.html`, `catalog.html`, `ontology.html`, `partials/facet_consensus_card.html`, `partials/section_views.html`: consensus and view badges show `sentiment`, `ABOUT` becomes `RELATES_TO`, and the stance column and badges are removed.
+- `src/stock_ontology/llm/prompts.py`, `src/stock_ontology/agent.py`: the prompts and the agent's tool text name `RELATES_TO` for entity|theme, have no `stance`, list only three event types with the public→news and private→meeting guidance, and drop channel checks.
+- `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`, changed the same way in all six:
+  - removed: `enum.stance.*`, `enum.event_type.fact` and `.catalyst`, `enum.view_type.channel_check`, `enum.relation.ABOUT`, `search.stance_label`, `search.any_stance`, `search.filter_stance`
+  - renamed: `section.views_col_stance` becomes `section.views_col_sentiment`; `cli.stance_line` becomes `cli.consensus_line`
+  - reworded: the events and views headings and the ontology subtitles
+- `docs/prototypes/demo-data-model.md`, as Frame's Invariants changed:
+  - Nodes, Event types, View types and Relations sections updated.
+  - Rule 10 replaced. Parked items 3 and 6 updated. Structural limit 7 updated.
+  - In the traces, `ABOUT` became `RELATES_TO`, `stance` became `sentiment`, and channel_check and fact records were retyped (see Deviations).
+- `README.md`: lines 27, 28 and 30 updated as listed in Invariants changed. One durable-constraint entry added after the canonical-relations rule: fold a duplicate relation in as an alias and never declare a relation name or alias twice. Its Why line names `ontology-cleanup`, 2026-12-03, and it is guarded by `test_loading_a_registry_that_still_declares_a_removed_member_or_relation_is_refused`.
+- `AGENTS.md`: "Facts, views and rumors are evidence" becomes "Views and rumors are evidence".
+- Tests changed only to follow the vocabulary. The protected sections are byte-identical to c8346d7; I checked this with a script.
+  - Files: `tests/fixtures/typed_registry_baseline_graph.json` (regenerated: no `stance`, consensus named "Positive", `RELATES_TO`), `tests/test_vocab.py`, `test_canonical_vocabulary.py` (above the protected section only), `test_pipeline.py` (above the protected section only), `test_claim_contract.py`, `test_search_ontology_options.py`, `test_agent.py`, `test_db.py`, `test_search.py`, `test_staged_extraction.py`, `test_replaced_events.py`, `test_registry_audit.py`, `test_official_facets.py`, `test_i18n.py`, `test_web*.py`, `web_support.py`, `test_worker.py`, `test_llm_router.py`, `test_gemini.py`, `test_dashscope.py`, and the other files listed in the commit.
+  - In `test_claim_contract.py`, FACT became a `meeting` and WATCH_EVENT a `news`, both now accepted match options. CHECK, V_CUT and CHECK_T became `analyst_report`. In the worked trace, SURVEY and BATTERY became `analyst_report`, so "a view can't resolve cat_battery".
+
+### Unit evidence
+
+- `uv run pytest -q tests/test_vocab.py`: GREEN, 142 passed. New or rewritten checks: the cleaned members and the `news` fallback; an omitted event type gives `news` and `fact` gives None; no `stance` in the ExtractedView or ConsensusSynthesis schema; rating aliases coerce into sentiment; `cautious` folds to negative with low conviction; an unknown consensus sentiment becomes `neutral`.
+- `uv run pytest -q tests/test_search_ontology_options.py`: GREEN, 17 passed (the stance select is gone).
+- `uv run pytest -q tests/test_claim_contract.py`: GREEN, 39 passed. `test_only_an_eligible_event_matches_a_waiting_catalyst` still guards "only occurred news, earnings and meeting events resolve".
+- No separate RED log for new internal units. The Proof witnesses were the RED; see Proof's `proof-red.log`.
+
+### Green evidence
+
+- Decisive witnesses: `uv run pytest -vv tests/test_pipeline.py tests/test_canonical_vocabulary.py -k "old_vocabulary or no_type or through_relates_to or removed_member or rating_word"`: 12 passed, 1 failed (`test_overrides_consensus_overview_and_catalyst_matching_work_through_relates_to`, catalyst-match part only; see Deviations). Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/build-witness.log`
+- Diagnostic: the same guardrail witness, run unmodified with only the note text changed to state its day ("Acme note, 21 November 2026."), through a temporary monkeypatch test that was deleted afterwards. It passes, including `catalyst match events == [event]`. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/witness-dated-probe.log`
+- Gate: `uv run pytest -q`: 1824 passed, 1 failed (the same witness). Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/build-green.log`
+- Gate: `uv run ruff check src tests`: passed. Log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/ruff.log`
+- Not run (operator step after Audit, as instructed): rebuilding the local mock `ontology.db` and re-ingesting the mock notes. Production was not touched.
+
+### Intervention record
+
+- None. No user-facing outcome is measured by this ontology change, and the repository has no intervention ledger entry for it.
+
+### Deviations
+
+1. **Blocking: a protected witness can't pass as written.** `tests/test_pipeline.py::test_overrides_consensus_overview_and_catalyst_matching_work_through_relates_to` asserts `trigger_events(Acme, 2026-11-01..30) == [event]`. But `_ingest_clean` writes the note text `"Acme note."`, which never states 21 November 2026. The existing date rule (`dates.states_day` in `IngestionPipeline._write_extraction`) therefore drops `event_date` (`invalid_facets_dropped={'event_date': 1}`), and an undated event can't be matched to a catalyst.
+   - This is independent of this change. Proof's recorded RED for this item (`[]`) had the same cause, not only the ABOUT query.
+   - The other four parts of the witness pass. With a note text that states the day, the whole witness passes (probe log above).
+   - I did not edit the witness. Proof needs to fix its fixture, for example `_CLEAN_NOTE` text that states "21 November 2026".
+2. **Triage: README rule versus the human's decision.** `README.md:176` says "Never give a facet the registry requires an ingest fallback". The 2026-12-03 decision makes an omitted `event_type` `news`, while an unknown value still regenerates. That entry isn't listed under Invariants changed, so I left it, and code and README now disagree there. Scope request: `README.md` (the `facet_schema` / required-facet entry, about line 176), adding "except an omitted `event_type`, stored as `news` (decision 2026-12-03)".
+3. **Data edit in the registry file.** In `ontology_registry.json` `suggestions.companies`, I renamed `consensus_stance` to `consensus_sentiment` with mapped values, because the model field was renamed. These are review records, not stored ontology rows. Frame's Exclude covers "data conversion of stored records". Confirm, or ask to replace this with nulls that the next suggestion refresh refills.
+4. **Type choices for channel checks and facts in docs and tests need a human call.** The proposal says private channel information is `event:meeting` and publicly confirmable data is `event:news`. Applying that literally to the contract's worked traces would make the retail check, CIRP survey and battery test into events. Events can resolve catalysts and raise questions, which would change Traces 2 and 3 and the "Needs review opens with two items" counts.
+   - To keep the traces intact, I retyped them as `view:analyst_report` in `demo-data-model.md` and in `test_claim_contract.py` (CHECK, V_CUT, CHECK_T, SURVEY, BATTERY). The doc IDs `ev_battery_test` and `ev_cirp_survey` are kept because out-of-scope prototype files use them.
+   - FACT and WATCH_EVENT in `test_claim_contract.py` became `meeting` and `news`, so they now appear as match options.
+5. **Out-of-scope files still use the old vocabulary.** I did not touch them; this asks for scope or triage. `docs/prototypes/theme_data.py`, `signal_data.py` and `validate_claim_connections.py` (they query `ABOUT`, `fact`, `channel_check` and `stance`, so they will break against a fresh database), plus `groq-run.json`, `signal-data.js`, `signal-scenario.js`, `theme-data*.js`, the `*.html` prototypes and `desktop-demo-journey.md`.
+6. **Known limit, no code change.** If a model still sends `stance` as a free-form item in a view's `facets` list (not as a field), it is stored as an undeclared facet. Registry `facet_aliases` aren't applied at ingest. No witness covers this.
+7. **Unused CSS left in place.** `.badge-bullish`, `-bearish`, `-buy`, `-sell` and `-cautious` in `web/static/library.css` are now unused. I left them, to stay within scope.
 
 ## Audit
 
