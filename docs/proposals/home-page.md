@@ -1,6 +1,6 @@
 ---
 proposal_id: "home-page"
-state: FRAMED
+state: PROVED
 witness: independent
 candidate: "076ad73 @ worktree/home-page"
 ---
@@ -185,7 +185,49 @@ Choices made inside the contract's rules, for the requester to override: questio
 
 ## Proof
 
-Not started.
+Candidate: `157b601 @ worktree/home-page` (branch `proposal/home-page`). RED was observed on that commit's source tree with only the two witness files below changed. No product code was changed. The witnesses are committed in the commit after `157b601`, which adds only them and this section.
+
+**Protected witness**
+- Primary claim (Home's three sections, read only, on the demo or real day): `tests/test_web_research.py` / `test_home_lists_what_needs_review_new_evidence_and_what_is_coming_up`
+  - Defect and boundary: `GET /` has no Needs review, New evidence or Coming up section, and nothing reads a day setting. Crosses environment, `Settings.from_env`, the app, `ClaimStore` reads and the rendered page.
+  - Setup: seeds its own database with two companies and claim rows written through `ClaimStore`, as the company page test does, and starts the app through `Settings.from_env` with `ONTOLOGY_TODAY=2027-03-15`.
+  - Assertions:
+    - Before any thesis exists, the three sections (`id="home-needs-review"`, `"home-new-evidence"`, `"home-coming-up"`) appear in that order above the Companies and Themes tables, each with `data-home-empty`.
+    - After seeding, `GET /` changes no claim row and queues no job. The main area has no `data-claim-kind` form. Nothing from the settled thesis appears, nor from the catalyst whose dates are beyond the window.
+    - Needs review shows `data-question-count="7"` and no question 1. Event-raised questions: exactly two question 4 lines for the catalyst with two suggested events (its suggested view raises nothing), one question 6 and one question 7, each under its own `data-event-group`; one event raises two questions. Date questions: exactly 2, 3 and 5, after every event group. Every line holds questions.md's English wording and the thesis statement, and links `/thesis/{id}`.
+    - New evidence has exactly one `data-new-evidence` row each for three records: the thesis-level link that is also on a second Undecided thesis, with both thesis links and no settled-thesis link; the rumor, with name and date and its SUPPORTS and CONTRADICTS records as `data-rumor-link` / `data-side`; and a view on an outcome that has no question. Records older than 30 days, confirmed links, links only on the settled thesis and links on an outcome with a question are left out.
+    - Coming up has exactly the Waiting event's `by_date` (2027-03-25) and the occurred, Waiting prediction's `settle_by` (2027-04-01), each linking its thesis. A Waiting event's `settle_by`, a graded prediction's `settle_by` and dates beyond 30 days are left out.
+    - With the setting unset, the sections equal those rendered with the setting at the real UTC day.
+  - Limits: no check of polarity or record-type labels, event-group order, Coming up order, the exact 30-day boundary days, or any language but English.
+- Guardrail and date rule (pages and the worker's Did not occur check use the setting; unset behaves as before): `tests/test_claim_contract.py` / `test_the_demo_day_dates_the_pages_and_the_did_not_occur_check`
+  - Defect and boundary: `_catalyst_rows` reads `datetime.now` and `worker.py:822` reads the worker clock, so no setting reaches either. Crosses environment, config, web and worker through the `_Desk` harness, with a fake LLM and an injected clock.
+  - Assertions: unset, with by date 2999-06-30, the row isn't past due, no Did not occur form is offered, and the job is refused with no claim row changed. With `ONTOLOGY_TODAY=2999-07-01`, the catalyst tag has `data-past-due`, the form is offered, the worker accepts the job, the row becomes `did_not_occur`, and `updated_at` is still the worker clock's day. With the setting equal to the by date, no form is offered and the job is refused.
+  - Limit: leases aren't checked directly.
+- Guardrail (the setting can't be set by accident): `tests/test_claim_contract.py` / `test_the_demo_day_is_set_only_on_purpose_and_health_reports_it`
+  - Defect and boundary: `from_env` ignores the variable and `/api/health` has no field for it. Crosses environment, config and the health API.
+  - Assertions: `/api/health` returns `"today": null` unset and `"2999-07-01"` set. `Settings.from_env` raises a `ValueError` naming `ONTOLOGY_TODAY` for `tomorrow`, `2999-13-01`, `2999-7-1`, `2999-07-01T00:00:00` and `07/01/2999`. `deploy.sh`, `.deploy.env.example` and `.github/workflows/*` never name it, and any `.env.example` line naming it is commented out.
+  - Limit: the production server's `.env` isn't checked.
+- Unchanged-behaviour guardrail: the existing suite, `test_claim_contract.py` and `tests/test_claims.py:292` must pass unchanged. Its witness is the full-suite run in Build and Audit, plus the unset branches above.
+- Interface the witnesses fix:
+  - `ONTOLOGY_TODAY`, an ISO `YYYY-MM-DD` day read by `Settings.from_env`. The tests don't depend on a `Settings` field name. `/api/health` reports it under `today`.
+  - Home markup: section ids `home-needs-review`, `home-new-evidence`, `home-coming-up`, with `data-home-empty` in an empty section. Needs review: `data-question-count`; `data-event-group` on each event heading; question lines carry `data-question`, `data-catalyst-id` and, when raised by an event, `data-event-id`. New evidence rows carry `data-new-evidence`; a rumor's records carry `data-rumor-link` and `data-side`. Coming up rows carry `data-coming-up` and `data-date-kind` (`by_date` or `settle_by`).
+- Protected paths: `tests/test_web_research.py` and `tests/test_claim_contract.py`. Build may edit only the `test_claim_contract.py` module docstring lines Frame lists under Invariants changed (6-7 and 32-33), and no assertion, fixture or helper.
+- Protected revision: blob `e242c7bb56724c5cb0a8b172c5d0833b8723d33c` (`tests/test_web_research.py`) and blob `4c724246b9948508549be895120cd4ed0c4eb379` (`tests/test_claim_contract.py`).
+
+**Red evidence**
+- `uv run pytest tests/test_web_research.py::test_home_lists_what_needs_review_new_evidence_and_what_is_coming_up tests/test_claim_contract.py::test_the_demo_day_dates_the_pages_and_the_did_not_occur_check tests/test_claim_contract.py::test_the_demo_day_is_set_only_on_purpose_and_health_reports_it -q`: 3 failed.
+  - Home: `AssertionError: Home has no home-needs-review section`.
+  - Date rule: `assert 'data-past-due' in '<tr data-catalyst-id=... data-occurred="open" data-followed="open">'`. The unset branch passed first, including the refused job.
+  - Health: `assert 'missing' == None` for `today`.
+  - The orchestrator reran the same command and saw the same three failures.
+- None is an import, setup or fixture error. A scratch run fixed the views clock at 2027-03-15 and confirmed each seeded catalyst was in its intended state. `uv run pytest tests/test_web_research.py tests/test_claim_contract.py -q`: 3 failed and 53 passed, so every existing test in both owners still passes. `uv run ruff check` on both files is clean.
+
+**Supporting test plan**
+- `Settings` day helper (unset gives the real UTC day; set gives that day; invalid fails) → Build: a settings test in `tests/test_i18n.py` or a new file beside it.
+- Question derivation (one catalyst in each state gives question 2 to 7 or none, from the same `CatalystRow` and `_with_actions` fields as the thesis page) → Build: a new unit test in `tests/test_web_research.py`, without changing a protected test.
+- Home context holds only the new frozen dataclasses (`raw_facet_paths(ctx) == []`) → Build: a new test in `tests/test_web_research.py`.
+- New locale keys in `en, es, fr, ja, ko, zh` → the existing key-parity test `tests/test_i18n.py:47`, unchanged.
+- The existing Home link cap (`tests/test_web_research.py:156`, 25 `<a>` tags on a fixture with no theses) stays green; empty sections add no links past it.
 
 ## Build
 
