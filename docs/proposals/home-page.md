@@ -9,7 +9,7 @@ candidate: "unassigned"
 
 ## Proposal
 
-Status: draft, 2026-12-03, for the requester's approval. This is the second half of Phase 2's start in [New Ontology and Front End](epics/new-ontology-and-front-end.md). The company page came first, in [company-and-home-pages](company-and-home-pages.md), whose choices 2 to 4 carry over here.
+Status: approved by the requester on 2026-12-03, with the recommendation in both open choices: Home lists each question and the PM answers it on the thesis page, and all three sections ship now. This is the second half of Phase 2's start in [New Ontology and Front End](epics/new-ontology-and-front-end.md). The company page came first, in [company-and-home-pages](company-and-home-pages.md), whose choices 2 to 4 carry over here.
 
 ### Intent
 
@@ -38,6 +38,8 @@ Settled by the requester on 2026-12-03:
 - Claim history.
 
 ### Open choices
+
+Settled by the requester on 2026-12-03 by taking each recommendation.
 
 1. **Where does a PM answer a question?** Example: Home asks "Is iOS 20.3 the event we watch for?" on the Apple Bull thesis.
    - A. On Home, with the same buttons and the same stored result as the thesis page. The PM clears the list without leaving it.
