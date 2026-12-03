@@ -1,8 +1,8 @@
 ---
 proposal_id: "home-page"
-state: PROPOSAL
-witness: builder
-candidate: "unassigned"
+state: FRAMED
+witness: independent
+candidate: "076ad73 @ worktree/home-page"
 ---
 
 # Proposal: Home Page
@@ -50,7 +50,138 @@ Settled by the requester on 2026-12-03 by taking each recommendation.
 
 ## Frame
 
-Not started.
+Candidate: `076ad73 @ worktree/home-page` (branch `proposal/home-page`, clean tree)
+
+### Verified reality
+- `uv run pytest -q` at 076ad73: 1828 passed in 104.40s. `uv run pyright`: 0 errors. Proves the suites and the type gate that judge this change were green before it started. Limit: says nothing about the sections this change adds.
+- `src/stock_ontology/web/research/routes.py:35-41` `home` opens the graph read-only, calls `build_home_context` and renders `home.html`. `views.py:147-165` `build_home_context` returns stats, companies, themes and search options. `templates/home.html` shows an intro, a Companies table and a Themes table. Proves Home is `/`, a read-only GET with no question, evidence or date list today. Limit: none.
+- `views.py:899-914` `_catalyst_rows` computes `past_due` (Waiting and `by_date < today`) and `past_settle_by` (occurred, Waiting prediction, `settle_by < today`) from `today = datetime.now(UTC)` at :902. The thesis, theme and company pages all use it (`tests/test_claims.py:292` checks they agree). Proves the "date passed" rules exist once and read the real clock inline. Limit: no setting can change that day.
+- `views.py:1066-1086` `_with_actions` gives each catalyst on the thesis page:
+  - `matches` (`ClaimStore.match_events`, `db/claims.py:131`);
+  - `did_not_occur` (Undecided and `past_due`);
+  - `grades` and `grade_by_hand`;
+  - `grade_again` (Undecided, graded, a `suggested` event link against `AGREES[followed]`).
+
+  `thesis.html:202-243` renders these as forms only when `claim_actions` is on. Proves the thesis page already offers the answer to every question Home can raise (questions.md 2 to 7). Limit: the page shows no question wording, only the actions.
+- `db/claims.py:96` `open_theses(company_ids)` returns every Undecided thesis with its catalysts and evidence. `claims.py:61-80` `_whole` attaches the evidence rows (`basis`, `polarity`, `catalyst_id`). `views.py:877` `_claim_nodes` loads the linked nodes. `views.py:872` `_record_date` gives an event's `event_date` or a view's `as_of`. Proves every input to the three sections is already readable without a new query in `db/`. Limit: `claim_evidence` has no timestamp (`db/schema.py:214-221`), so "dated in the last 30 days" can only mean the record's own date.
+- `db/storage.py:1195` `get_incident_edges` is used by `_consensus_evidence` (`views.py:1002`) to read incoming SUPPORTS and CONTRADICTS. Proves the rule "a rumor shows what backs or contradicts it" can be read the same way. Limit: none.
+- `src/stock_ontology/worker.py:822-823`: `claim.event.did_not_occur` is refused unless `now[:10] > by_date`, where `now` is the worker clock. `worker.py:276` defaults that clock to `datetime.now(UTC)`. The clock also times leases and stamps `created_at` and `updated_at`. `cli.py:98-103` `_worker` passes no clock. `docs/prototypes/signal_mock.py:110-127` injects one only while it loads mock data. Proves that with demo records in 2027, the thesis page would offer Did not occur (once the page date is set) and the worker would refuse it. Limit: freezing the whole worker clock would break lease timing.
+- `src/stock_ontology/config.py:132-175,255-410` `Settings` and `from_env` read `ONTOLOGY_DB`, `ONTOLOGY_DATA_DIR` and `APP_LANGUAGE` from the environment. A bad `APP_LANGUAGE` raises `ValueError` (`tests/test_i18n.py:169`). `.env.example` lists the settings. `web/app.py:110-158` `/api/health` reports settings such as `default_language`. Proves where a date setting belongs, how a bad value is refused, and where an operator can see it. Limit: the production server's `.env` wasn't read (no server access).
+- Contract, `docs/prototypes/demo-data-model.md`:
+  - :277-279 define Home's three sections:
+    - Needs review: questions.md on Undecided theses, grouped by event, passed dates last;
+    - New evidence: `suggested` C6 on an Undecided thesis or its outcome, record dated in the last 30 days, no question on that outcome, one row per record, a rumor shows what backs or contradicts it;
+    - Coming up: the next 30 days of `by_date` of a Waiting event and `settle_by` of a Waiting prediction whose event occurred, on Undecided theses.
+  - :168-186 say Event match is raised only for a suggested record, event-match suggestions aren't built, and each linked event is its own question.
+  - :417 decision 15 says Home has these three sections and Recently changed is in the left nav.
+
+  Proves the queries. Limit: it doesn't order event groups, so newest event first is taken as the cheapest.
+- `docs/prototypes/questions.md` lists questions 1 to 7 with the state that asks each. Proves the fixed wording and the conditions. Limit: question 1 (Event match) needs a suggested C4 record, which nothing stores.
+- Design, `docs/prototypes/ontolog-signal.html:510-562`:
+  - `queue` shows event headings with one line per question, a right-hand answer card, and passed dates last;
+  - `newEvidence` and `coming` have no buttons, and each row opens its thesis;
+  - `coming` merges rows with the same company and text;
+  - `home` has a date line, a filter bar and a Recently changed link.
+
+  `desktop-demo-journey.md` Journey 1 has four questions, two of them Event match. Proves what the design shows. Limit: the answer card, toast and Undo belong to choice A, which wasn't chosen.
+- `tests/test_web_research.py:156` caps `<a>` tags in Home's main area at 25 for a fixture with no theses. `:226` checks the Themes table. `tests/test_web.py:27` checks the Home shell. `tests/test_i18n.py:47` requires the same keys in `en, es, fr, ja, ko, zh`. Proves the existing Home and label guards. Limit: none.
+- `tests/test_claim_contract.py:544-575` checks past due on the page, and that Did not occur is refused on the by date and allowed after it, through an injected worker clock. Proves the permanent owner of the worker date rule. Limit: it doesn't cover a setting.
+
+### Final primary claim
+- On `/`, read only, a PM sees three sections above what Home shows today:
+  1. Needs review. These questions are asked only on Undecided theses, using questions.md's wording and states:
+     - 2 and 3: Past due, with or without an eligible event from `match_events`.
+     - 4: a new event is linked to the prediction. Asked once for each `suggested` event link on the catalyst.
+     - 5: the settle by date has passed and no new event is linked.
+     - 6 and 7: a new event disagrees with the grade. Asked once for each such event.
+
+     Event-raised questions sit under a heading for their event node (companies, event type, date, name). Date questions come last, one row per catalyst. Each line shows its question, the catalyst's event or outcome, its polarity and thesis, and links to `/thesis/{id}`. A count of waiting questions sits beside the heading.
+  2. New evidence: one row per record. Each row has the record's date, type and name, and every Undecided thesis or outcome it bears on, with its polarity and a link to that thesis. A rumor also lists the records that back or contradict it.
+  3. Coming up: one row per catalyst for each `by_date` or `settle_by` in the next 30 days. Each row has the date, its label (By or Settle by), the company, the event or outcome text, polarity, and a link to the thesis.
+  4. An empty state wherever a section has nothing.
+
+  "Today" is the real UTC day unless a demo and test date setting is set. When it is, Home, the thesis, company and theme pages, and the worker's Did not occur check all use that day. Every value comes from a stored record or is computed from one, and keeps its record `id`.
+
+### Routing
+- Witness: `independent`
+- Why: the date setting changes when the worker accepts `claim.event.did_not_occur`, a write to stored claim rows, and it crosses config, web and worker. The Home sections alone would be contained.
+- Human-owned irreversible action: merging the candidate into `main`, and any deploy to the production server. Setting the date in any server's environment is also the human's call.
+
+### Decisive witness
+- Layer: web view model and rendered page through FastAPI `TestClient` on a seeded test database, plus worker claim jobs through the `_Desk` harness. Offline, with a fake LLM.
+- Permanent owner: `tests/test_web_research.py` (Home) and `tests/test_claim_contract.py` (the date rule).
+- Witness:
+  - Home test, with the date set to a fixed day `D`. Seed two companies with:
+    - an Undecided thesis whose catalysts are in each state: past due with and without an eligible event; occurred with two `suggested` event links and one view link; past settle by with no link; graded with an event against the grade; Waiting with a `by_date` inside 30 days; occurred with a `settle_by` inside 30 days; one beyond 30 days;
+    - a settled thesis with the same states;
+    - thesis-level `suggested` links dated inside and outside 30 days, including a `view:rumor` with an incoming SUPPORTS edge.
+
+    It asserts that:
+    - Needs review lists exactly the expected questions, with two for the catalyst that has two linked events, under their event headings and with date questions last;
+    - the settled thesis raises nothing, and no Event match question appears;
+    - New evidence has one row per record, leaves out links on an outcome with a question and records older than 30 days, and shows the rumor's backer;
+    - Coming up lists exactly the in-window dates on Undecided theses;
+    - every row links `/thesis/{id}`, and the page holds no `data-claim-kind` form;
+    - the same database with the setting unset uses the real day.
+  - Date-rule test. With the setting at a day after a catalyst's `by_date`, the thesis page offers Did not occur and a worker built from those settings accepts it. With the setting unset, the same `by_date` in the future is refused, as today.
+
+### Guardrail claims
+- With the date setting unset, every page and every worker job behaves as it does at 076ad73. The existing suite, `test_claim_contract.py` and `test_claims.py:292` included, passes unchanged.
+- Home keeps its intro, Companies and Themes tables, and the existing Home tests pass unchanged. `GET /` still opens the database read-only and changes no claim row and queues no job.
+- The setting can't be set by accident:
+  - it is read only from its own environment variable and is unset by default;
+  - a value that isn't an ISO day fails `Settings.from_env`;
+  - `/api/health` reports it (null when unset);
+  - it appears in no deploy file, workflow or uncommented `.env.example` line.
+
+### Supporting obligations
+- `Settings` gets an optional day (proposed `ONTOLOGY_TODAY`, ISO `YYYY-MM-DD`, default unset) and one helper that returns that day or the real UTC day. Unit-test candidates: unset, set, and invalid.
+- `_catalyst_rows` takes `today` from that helper instead of `datetime.now` at `views.py:902`. `build_home_context`, `build_thesis_context`, `build_entity_context` and `build_theme_context` get it from `shell.settings` through their routes.
+- In the worker, only the Did not occur check at `worker.py:822` uses the helper's day. Timestamps and leases keep the worker clock. An injected clock still wins when the setting is unset, so `test_claim_contract.py` keeps working.
+- Home's questions are derived from the same `CatalystRow` plus `_with_actions` fields the thesis page uses (`past_due`, `matches`, `past_settle_by`, evidence `basis` and `polarity`, `AGREES`), so a question on Home always has its answer on the thesis page. Unit-test candidate: one catalyst in each state gives its question number or none.
+- New frozen dataclasses for a question line, an event group, a New evidence row with its targets and rumor backers, and a Coming up row. The Home context holds only these.
+- Undecided theses are read with `ClaimStore.open_theses` over the company IDs Home already loads. Rumor backers come from `get_incident_edges`. No change to `db/`.
+- The wording of questions 2 to 7, the section names, labels and empty states go into all six locale files.
+- One line in `docs/architecture/web.md` names the Home models and the date setting. One line in `.env.example`, commented out and marked demo and test only, names the setting.
+
+### Allowed scope
+- Reuse:
+  - `_catalyst_rows`, `_with_actions`, `_claim_nodes`, `_record_date`, `_source_citation` and `AGREES` (`web/research/views.py`, `services/processing.py`);
+  - `ClaimStore.open_theses`, `match_events` and `GraphStore.get_incident_edges` as readers;
+  - `home.html`, extended with new sections or partials;
+  - `Settings.from_env` for the setting;
+  - the `_Desk` harness and `tests/test_web_research.py` as owners.
+- Cheaper alternative rejected: a date setting read by the web pages only. The thesis page would then offer Did not occur on a demo past-due question and the worker would refuse it, which breaks choice B (the PM answers on the thesis page) and Journey 1 step 4. Also rejected: freezing the whole worker clock, which would break leases and stamp every write with the demo day. Otherwise the sections are the cheapest form, in the app's current style: lists with links, no answer card, no Signal restyle.
+- Include:
+  - `src/stock_ontology/config.py`;
+  - `src/stock_ontology/worker.py` (the Did not occur check only);
+  - `src/stock_ontology/web/research/views.py` and `routes.py`;
+  - `src/stock_ontology/web/app.py` (health field);
+  - `src/stock_ontology/web/templates/home.html` and new partials;
+  - `src/stock_ontology/locales/*.json`;
+  - `tests/test_web_research.py`, `tests/test_claim_contract.py` (new tests only), and a settings test in `tests/test_i18n.py` or a new one beside it;
+  - `docs/architecture/web.md`;
+  - `.env.example`.
+- Exclude/protect:
+  - Every write on Home: answering stays on the thesis page (choice B). No answer card, buttons, hover states, toast, Undo or Next item.
+  - Event match (question 1): no C4 suggestion is stored, so the design's two iOS questions don't appear.
+  - Recently changed (left nav, decision 15, epic 2.6), the type filter bar, and the design's "Due in 30 days" and "We disagree" tabs.
+  - The date line under the Home title.
+  - The rumor author's accuracy line, which isn't in the contract's New evidence query.
+  - Merging Coming up rows across theses as the design does. One row per catalyst keeps each thesis's link.
+  - The views listed under a prediction question, which stay on the thesis page.
+  - Signal styling, and removing the existing Home tables (no layout change without the requester's yes).
+  - Any change to `db/`, `ontology_registry.json`, the schema, worker timestamps or leases, the prototype files or loaders (non-goal), `ontology.db`, or any server or deploy file.
+  - Claim history (non-goal).
+
+### Invariants changed
+- `tests/test_claim_contract.py:6-7` (module docstring). Today: "Page dates use the real day". After: page dates use the real day unless the demo and test date setting is set, then that day.
+- `tests/test_claim_contract.py:32-33` (module docstring). Today: days are the worker clock's, and a date has passed on the day after it. After: the same, except that Did not occur reads the date setting when set. Timestamps stay the worker clock's.
+
+### Decisions required
+- None.
+
+Choices made inside the contract's rules, for the requester to override: questions 6 and 7 are also asked once per linked event; event groups are ordered newest event first; Coming up has one row per catalyst instead of merging rows across theses; and Home keeps its current intro and the Companies and Themes tables.
 
 ## Proof
 
