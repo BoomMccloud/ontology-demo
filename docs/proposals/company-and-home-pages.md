@@ -1,8 +1,8 @@
 ---
 proposal_id: "company-and-home-pages"
-state: BUILT
+state: REVISING
 witness: builder
-candidate: "git tree d862ba16 @ worktree/company-and-home-pages, uncommitted on 0bfddcb"
+candidate: "git tree 4cf42452 @ worktree/company-and-home-pages, uncommitted on 8ae4524"
 ---
 
 # Proposal: Company Page and Home Page
@@ -202,7 +202,33 @@ Candidate: git tree `d862ba163a5443f1c750fc964b77425a2234ad18`, uncommitted on t
 
 ## Audit
 
-Not started.
+Candidate: `git tree 4cf42452139ed383933e3af3a679182495fa9e27` = HEAD `8ae4524` plus the uncommitted `src/`, `tests/` and `docs/architecture/` changes @ worktree/company-and-home-pages (branch `proposal/company-and-home-pages`). The same code over `0bfddcb` gives tree `d862ba163a5443f1c750fc964b77425a2234ad18`, Build's candidate. `git diff 0bfddcb HEAD` touches only the ledger.
+
+Independence: fresh-context. A subagent that wrote none of the proposal, tests or code, and saw only the orchestrator's brief, the ledger, the skills and the repository.
+
+Primary-claim verdict: UNPROVED for part 2 as rendered. Parts 1, 3 and 4 are PROVED.
+- Evidence: the decisive witness passes on the candidate, and the candidate tests run against HEAD's source fail RED (2 failed, 12 passed). In a scratch copy these single-point defects each turned the tests red: dropping the detract flip, counting the rejected thesis, keeping `pm_view`, node sentiment in place of the edge override, counting every prediction as graded, no dedupe in the House view, SUPPORTS only, dropping thesis links, a null date, removing either empty state, the House view on every entity, and removing the row anchor.
+- Limit: swapping `{{ row.evidence_against }}` and `{{ row.evidence_for }}` in `partials/section_theses.html` survived. The rendered check uses theses with equal for and against counts (2 and 2, 1 and 1), so the PM-facing for and against cells aren't proved. The view-model counts are.
+
+Guardrail verdicts:
+- Existing entity page content still renders for companies, people and other entities: PROVED. The test diff only adds lines, `test_entity_page_templates_only_see_presentation_models` and the theme and thesis page tests are unchanged and pass, the full suite passes, the new partials are gated on `is_company`, and the witness asserts a person page shows neither section. Limit: the theses table gains three columns by design.
+- The page stays read-only and issues no write or job: PROVED. The witness compares `claim_theses`, `claim_catalysts`, `claim_evidence` and `jobs` before and after `GET /entity/ent_nvda`. `routes.py` is unchanged, and the helpers call only `company_theses` and `get_incident_edges`.
+
+Scope and duty verdict: scope HELD; duties HELD. Every changed file is in Frame's Include list. Nothing changed in `db/`, the registry, schema, worker, prototypes or `routes.py`. No new routes, SVG or Signal styling. No README invariant or existing test changed. 14 labels are in all six locales and `tests/test_i18n.py` passes. No README constraint is needed, since the detract rule lives in the contract (`docs/prototypes/demo-data-model.md:146,256`) and the unit test guards it. Limit: reuse and smallest scope judged by reading.
+
+Test homes: `tests/test_web_research.py`, the permanent owner Frame named, holds the decisive witness and `test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting_prediction`.
+
+Full gates: PASS. `uv sync --locked` ok; `uv run pytest -q` 1828 passed; `uv run pyright` 0 errors; `uv run ruff check .` passed. TestClient on `seed_web_db`: `/entity/ent_nvda` in en and ja returned 200 with two consensus evidence rows; `/entity/ent_tsmc` returned 200 with both empty states. Limit: no browser screenshot, and all data is simulated.
+
+Residual risks:
+- `_consensus_evidence`'s `item["direction"] != "incoming"` filter is unwitnessed. An outgoing SUPPORTS or CONTRADICTS edge from a consensus to another view would be listed as evidence.
+- Build's render note overstates its check: on `seed_web_db`, `ent_nvda` has no theses, so it shows the House view empty state, no theses table and "-" for thesis links. The witness's own fixture covers those cases.
+- English enum labels render raw (`view`, `analyst_report`, `news`), as in the existing events and views sections.
+- On the consensus list, a link to a detracting prediction shows the raw link polarity with "Prediction: <outcome>", not the flipped side. It matches the stored record but could be misread.
+- `#node-<id>` anchors resolve only if the record also appears in the page's events or views.
+
+Recommendation: REVISE
+Packet: make the witness tell Evidence for from Evidence against in the rendered theses row. In `tests/test_web_research.py::test_the_company_page_counts_house_view_evidence_and_lists_consensus_evidence`, give the open thesis unequal for and against counts, and update the view-model and rendered assertions to match. Change no production code. Re-audit evidence: the witness goes red when the two cells in `partials/section_theses.html` are swapped and green on the candidate; `uv run pytest -q` and `uv run pyright` still pass; a refreshed candidate tree identity.
 
 ## Revisions
 
