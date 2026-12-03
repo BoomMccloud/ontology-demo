@@ -1,8 +1,8 @@
 ---
 proposal_id: "home-page"
-state: REVISING
+state: BUILT
 witness: independent
-candidate: "git tree 39cf5b4c @ worktree/home-page, uncommitted on 79817db"
+candidate: "git tree eb64ceba @ worktree/home-page, uncommitted on 0621ab8"
 ---
 
 # Proposal: Home Page
@@ -231,46 +231,42 @@ Candidate: `157b601 @ worktree/home-page` (branch `proposal/home-page`). RED was
 
 ## Build
 
-Candidate: git tree `fb2e65aff9d00ef2d4d1ca1fb9b26c9f19b20b55` = HEAD `7c431e8` plus the uncommitted changes, from a throwaway index (`git read-tree HEAD`, `git add -A -- src tests docs .env.example`, `git write-tree`) @ worktree/home-page (branch `proposal/home-page`).
+Candidate: git tree `eb64ceba89cce722149d8892170240b2e9114a7c` = HEAD `0621ab8` plus the uncommitted changes, from a throwaway index (`git read-tree HEAD`, `git add -A -- src tests docs .env.example README.md`, `git write-tree`) @ worktree/home-page (branch `proposal/home-page`). Against the audited tree `39cf5b4`, only `README.md`, `docs/proposals/home-page.md`, `tests/test_claim_contract.py` and `tests/test_web_research.py` differ, so no production code changed in this revision.
+
+Revision R1 answers the Audit REVISE Packet: a test that the company and theme pages use the set day, a test that pins the 30-day window edges, and a README constraint entry for the shared-day rule.
 
 ### Files changed
 
-- `src/stock_ontology/config.py`: `Settings.today`, an optional day, unset by default. `from_env` reads `ONTOLOGY_TODAY` as strict `YYYY-MM-DD`; blank counts as unset, and any other value raises `ValueError` naming `ONTOLOGY_TODAY`. One helper, `Settings.current_day(clock_day=None)`, returns the setting when set, otherwise the clock day passed in, otherwise the real UTC day.
+- `src/stock_ontology/config.py`: `Settings.today`, an optional day, unset by default. `from_env` reads `ONTOLOGY_TODAY` as strict `YYYY-MM-DD`; blank counts as unset, and any other value raises `ValueError` naming `ONTOLOGY_TODAY`. `Settings.current_day(clock_day=None)` returns the setting when set, otherwise the clock day passed in, otherwise the real UTC day.
 - `src/stock_ontology/worker.py`: only the Did not occur check changed, to `self.settings.current_day(now[:10])`. Timestamps and leases keep the worker clock, and with the setting unset an injected clock still decides.
 - `src/stock_ontology/web/app.py`: `/api/health` reports `today` (null when unset).
-- `src/stock_ontology/web/research/views.py`:
-  - `_catalyst_rows` takes `today` in place of reading `datetime.now`.
-  - `build_home_context`, `build_thesis_context`, `build_entity_context` and `build_theme_context` take `today` (real UTC day by default).
-  - New frozen models: `HomeQuestion`, `HomeEventGroup`, `NewEvidenceTarget`, `RumorLink`, `NewEvidenceRow`, `ComingUpRow`.
-  - `_home_questions` works out questions 2 to 7 from the same `CatalystRow` and `_with_actions` fields the thesis page uses. `_home_claims` builds the three sections over `ClaimStore.open_theses`, with rumor backers from `get_incident_edges`. Nothing changed in `db/`.
+- `src/stock_ontology/web/research/views.py`: `_catalyst_rows` takes `today` in place of `datetime.now`; the Home, thesis, entity and theme context builders take `today` (real UTC day by default); new frozen models `HomeQuestion`, `HomeEventGroup`, `NewEvidenceTarget`, `RumorLink`, `NewEvidenceRow`, `ComingUpRow`; `_home_questions` derives questions 2 to 7 from the thesis page's `CatalystRow` and `_with_actions` fields; `_home_claims` builds the three sections over `ClaimStore.open_theses`, with rumor backers from `get_incident_edges`. Nothing in `db/` changed.
 - `src/stock_ontology/web/research/routes.py`: the Home, entity, theme and thesis routes pass `settings.current_day()`.
-- `src/stock_ontology/web/templates/home.html` and new `partials/home_claims.html`: Needs review, New evidence and Coming up above the existing Companies and Themes tables, each with an empty state, in the app's existing classes. No forms or buttons, and every row links `/thesis/{id}`.
+- `src/stock_ontology/web/templates/home.html` and new `partials/home_claims.html`: the three sections above the existing tables, each with an empty state, in the app's classes, with no forms or buttons and every row linking `/thesis/{id}`.
 - `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: 17 new `home.*` keys each.
-- `tests/test_web_research.py`: two new tests after the protected one, `test_each_catalyst_state_raises_its_one_home_question_from_the_thesis_page_fields` and `test_home_context_holds_only_prepared_rows_and_keeps_the_page_on_an_empty_database`. No existing line changed.
-- `tests/test_i18n.py`: new `test_settings_today_is_unset_by_default_and_only_an_iso_day`.
-- `tests/test_claim_contract.py`: only the module docstring lines Frame lists under Invariants changed (6-7 and 32-33, now 32-34). No assertion, fixture or helper changed.
+- `tests/test_web_research.py`: three new tests after the protected one, with no existing line changed: `test_each_catalyst_state_raises_its_one_home_question_from_the_thesis_page_fields`, `test_home_context_holds_only_prepared_rows_and_keeps_the_page_on_an_empty_database`, and R1's `test_home_windows_hold_today_and_thirty_days_either_way_and_not_thirty_one`. The last, with `ONTOLOGY_TODAY=2027-03-15`, seeds by and settle by dates at today, plus 30 and plus 31, and records dated today, minus 30 and minus 31, and asserts Coming up holds exactly the today and plus-30 rows and New evidence exactly the today and minus-30 records.
+- `tests/test_claim_contract.py`: the allowed docstring lines (6-7 and 33, now 33-34), plus R1's appended `test_the_demo_day_dates_the_company_and_theme_pages`. Unset, `/entity/{NVIDIA}` and `/theme/{theme}` show no "Waiting · Past due" for a by date of 2999-06-30; with `ONTOLOGY_TODAY=2999-07-01` each shows it once. No assertion, fixture or helper changed.
+- `tests/test_i18n.py`: `test_settings_today_is_unset_by_default_and_only_an_iso_day`.
 - `docs/architecture/web.md`: one entry naming the Home models, the partial, `Settings.current_day()` and `ONTOLOGY_TODAY`.
-- `.env.example`: two commented lines, marked demo and test only, with `# ONTOLOGY_TODAY=2027-03-15`.
-- No README constraint entry. The rule that pages and the worker use the same day is guarded by the date-rule witness and recorded in `web.md`.
+- `.env.example`: two commented lines, demo and test only, with `# ONTOLOGY_TODAY=2027-03-15`.
+- `README.md` (R1): one Web UI Constraints entry. Decide whether a claim date has passed, on any page or in any worker check, only from `Settings.current_day()`, never `datetime.now` or the worker clock; timestamps and leases keep the worker clock. **Why:** names proposal `home-page`, 2026-12-03. **Guarded by:** `tests/test_claim_contract.py::test_the_demo_day_dates_the_pages_and_the_did_not_occur_check` and `::test_the_demo_day_dates_the_company_and_theme_pages`.
 
-Protected witnesses: at HEAD `7c431e8` both blobs equal Proof's protected revision (`e242c7bb` and `4c724246`). In the candidate `tests/test_web_research.py` only gains lines after line 1284 (+87, -0), and `tests/test_claim_contract.py` changes only the two allowed docstring passages (+4, -3).
+Protected witnesses: at HEAD `0621ab8` both blobs equal Proof's (`e242c7bb` and `4c724246`). Against Proof's blobs, `tests/test_web_research.py` is +133, -0, only after line 1284, and `tests/test_claim_contract.py` is +24, -3: the two allowed docstring passages and 20 lines appended after line 1498.
 
 ### Unit evidence
 
-- The supporting unit tests were written after the implementation, so no RED was observed for them.
-- GREEN: `uv run pytest tests/test_web_research.py tests/test_i18n.py -k "home_question or home_context or settings_today" -q`: 3 passed.
-- Locale key parity and the Home link cap (`tests/test_web_research.py:156`) pass unchanged in the full run.
+- First build's supporting tests were written after the implementation, so no RED was observed for them. GREEN: `uv run pytest tests/test_web_research.py tests/test_i18n.py -k "home_question or home_context or settings_today" -q`: 3 passed.
+- R1 RED, in a scratch copy with its own venv (the real files were never edited), one mutation at a time with the file restored after each: `test_the_demo_day_dates_the_company_and_theme_pages` failed with `today=settings.current_day()` removed from the entity route, and again from the theme route. `test_home_windows_hold_today_and_thirty_days_either_way_and_not_thirty_one` failed for each of eight mutations: `HOME_WINDOW_DAYS` at 29 and at 31, and each of the six window comparisons made exclusive. Log: scratchpad `red.log`. After restoring, both passed.
+- R1 GREEN on the candidate: `uv run pytest -q tests/test_claim_contract.py::test_the_demo_day_dates_the_company_and_theme_pages tests/test_web_research.py::test_home_windows_hold_today_and_thirty_days_either_way_and_not_thirty_one`: 2 passed.
 
 ### Green evidence
 
-- Decisive witnesses: `uv run pytest tests/test_web_research.py::test_home_lists_what_needs_review_new_evidence_and_what_is_coming_up tests/test_claim_contract.py::test_the_demo_day_dates_the_pages_and_the_did_not_occur_check tests/test_claim_contract.py::test_the_demo_day_is_set_only_on_purpose_and_health_reports_it -q`: 3 passed.
-- Gate: `uv run pytest -q`: 1834 passed (1828 at Frame, plus 3 witnesses and 3 new tests).
+- Decisive witnesses and R1 tests: 5 passed.
+- Gate: `uv run pytest -q`: 1836 passed (1834 plus the 2 R1 tests).
 - Gate: `uv run ruff check .`: all checks passed.
 - Gate: `uv run pyright`: 0 errors, 0 warnings.
-- Render check, TestClient with `ONTOLOGY_TODAY=2027-03-15` on a scratch database:
-  - Records but no thesis: Needs review "Nothing needs review." (count 0), New evidence "No new evidence in the last 30 days.", Coming up "Nothing is due in the next 30 days.", all above "Browse by Company".
-  - After one Undecided thesis: Needs review count 2, with event group `evt_new` ("Alpha wins a hyperscaler, Alpha Chips · news · 2027-03-05") holding question 4 on "Alpha takes the hyperscalers", then "Dates passed" with question 2 on "Alpha reports Q4 results, by 2027-03-01". New evidence had the rumor `vw_rumor`, Contradicts on the thesis, "Backed by A supplier confirms the cut (2027-03-12)". Coming up had "2027-03-25 By Alpha Chips Supports Alpha's investor day".
-- Orchestrator recheck: the throwaway-index tree is `fb2e65af`; the worker diff is the one line above; `uv run pytest -q tests/test_web_research.py tests/test_claim_contract.py tests/test_i18n.py`: 74 passed.
+- First build's render check still applies, since production code is unchanged: with `ONTOLOGY_TODAY=2027-03-15`, empty states above "Browse by Company" before any thesis, then question 4 under its event group and question 2 under "Dates passed", the rumor with its backer, and "2027-03-25 By".
+- Orchestrator recheck: tree `eb64ceba`; `src`, `.env.example` and `docs/architecture` equal the audited tree; `uv run pytest -q tests/test_claim_contract.py tests/test_web_research.py`: 60 passed.
 - Not verified: the production server's `.env`, other languages on screen, a real browser, and leases directly.
 
 ### Intervention record
@@ -279,8 +275,8 @@ Protected witnesses: at HEAD `7c431e8` both blobs equal Proof's protected revisi
 
 ### Deviations
 
-- None.
-- Choices inside Frame, noted for Audit: a catalyst link is left out of New evidence when that catalyst raises any Home question (in practice questions 4 to 7); the New evidence window is today minus 30 days through today and Coming up is today through today plus 30, both inclusive; event groups are newest event first, and date questions and Coming up are ordered by date.
+- None. No new test exposed a production defect, so no production code changed in R1.
+- Choices inside Frame, noted for Audit: a catalyst's link is left out of New evidence when that catalyst raises any Home question (in practice questions 4 to 7); New evidence covers today minus 30 through today and Coming up today through today plus 30, both inclusive and now pinned; event groups are newest first, and date questions and Coming up are ordered by date.
 
 ## Audit
 
