@@ -2,7 +2,7 @@
 proposal_id: "ontology-cleanup"
 state: FRAMED
 witness: independent
-candidate: "9561bb3 @ main checkout, branch ontology-cleanup"
+candidate: "0233572 @ main checkout, branch ontology-cleanup"
 ---
 
 # Proposal: Ontology cleanup before the front end and MCP
