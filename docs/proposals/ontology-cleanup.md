@@ -1,6 +1,6 @@
 ---
 proposal_id: "ontology-cleanup"
-state: BUILT
+state: ACCEPTED
 witness: independent
 candidate: "c558025 @ main checkout, branch ontology-cleanup"
 ---
@@ -246,5 +246,54 @@ This rerun, `c558025`:
   - The doc renames `vw_retail_check`, `vw_tsmc_ramp` and `vw_groq_channel` to `ev_*`, because they are events now. The out-of-scope prototype files (`groq-run.json`, `*.js`, `*.html`) still use the old IDs and types, which the human left for the front-end step.
 
 ## Audit
+
+Candidate: `c0d7a8e @ /Users/jasonbxu/Documents/GitHub/stock_ontology, branch ontology-cleanup` (code tree = `c558025`; `c0d7a8e` adds only the ledger's Build section; change = `git diff 1676e82...c0d7a8e`)
+
+Independence: fresh-context — the auditing context had seen only the ledger, the repository, AGENTS.md/README.md and the candidate diff. It did not frame, prove or build this change.
+
+Primary-claim verdict: PROVED — evidence: `tests/test_pipeline.py::test_a_note_in_the_old_vocabulary_stores_only_the_cleaned_ontology` takes raw model JSON that names `ABOUT`, `fact`, `catalyst`, `channel_check` and `stance` and runs it through `IngestionPipeline` with the shipped registry into a fresh DB. It asserts no `ABOUT` edge, `RELATES_TO` to both the entity and the theme, only `news|earnings|meeting` events, no `channel_check` view, no `stance`, and sentiment `positive`. `::test_an_event_the_model_gives_no_type_is_stored_as_news` covers the untyped-event decision. `tests/test_canonical_vocabulary.py::test_loading_a_registry_that_still_declares_a_removed_member_or_relation_is_refused[5 params]` covers the registry refusal. The RED is recorded in Proof at `c8346d7` on source `666e8d5` (12 failed, 1 passed). Protected sections: `git diff --stat a561e38 c0d7a8e -- tests/test_pipeline.py tests/test_canonical_vocabulary.py` is empty. I extracted the protected sections at `c8346d7` and at `a561e38` and diffed them. The only differences are the note text (`"Acme note."` → `"Acme note, 21 November 2026."`) and the added channel-check test, exactly as Proof states. No assertion was weakened. My witness run (command under Full gates) gave 15 passed. Limit: one fake-LLM note. The primary witness reaches a clean graph through regeneration: the second fake answer leaves out the removed-type items. So it proves what the store accepts, not what a real model emits. I did not re-run the RED myself; I relied on the Proof log paths and the protected-revision comparison.
+
+Guardrail verdicts:
+- A rating word lands in `sentiment` (`cautious` → low conviction): PROVED — evidence: `tests/test_canonical_vocabulary.py::test_a_rating_word_the_model_gives_lands_in_the_views_sentiment[Buy|outperform|hold|SELL|cautious]`, in a protected section that is unchanged since `c8346d7`. It was RED for 4 of the 5 params at `c8346d7`; `hold` is a regression guard. It passed in my run. Limit: only a rating given under the `sentiment` key. A rating the model puts in a `stance` key is ignored, not mapped (the primary witness shows `stance` is dropped).
+- Overrides, consensus link and overview work through `RELATES_TO`: PROVED — evidence: `tests/test_pipeline.py::test_overrides_consensus_overview_and_catalyst_matching_work_through_relates_to` checks the overview sentiment, agent signals, web search, the consensus link `["RELATES_TO"]` and `trigger_events`. Proof records it RED on pre-Build `666e8d5` with the dated fixture (`proof2-prebuild-red.log`). It is unchanged since `a561e38` and passed in my run. Limit: no rendered web page is checked.
+- Only occurred `news|earnings|meeting` events resolve a catalyst, as today: PROVED — evidence: `db/claims.py` `_TRIGGER` is unchanged; only `_RECORD`/`about_pairs` moved from `ABOUT` to `RELATES_TO`, and `_EXTERNAL_VIEW` dropped `channel_check`. Matching through `RELATES_TO` was RED, then GREEN, in the guardrail-2 test above and in `test_a_channel_check_is_a_meeting_and_sourced_data_is_news_and_either_can_resolve_a_catalyst`. The registry-refusal witness proves no other event type can exist. `tests/test_claim_contract.py::test_only_an_eligible_event_matches_a_waiting_catalyst` still refuses rumored, upcoming, undated, other-company and out-of-window events and views, and passed in my run. Limit: that contract test has no RED of its own, and Build amended it. `FACT` and `WATCH_EVENT` moved from refused to accepted because their types are now `meeting`/`news`, so the "wrong event type is refused" case is now vacuous rather than tested. This amendment is listed under Frame `Invariants changed` (line 105) and matches the human's 2026-12-03 decision. The channel-check witness was GREEN on arrival (a regression guard, as Proof says), not RED proof of new behaviour.
+
+Scope and duty verdict: scope HELD; duties HELD — evidence:
+- **Source changes:** limited to the Supporting-obligation paths: registry, vocab, models, pipeline, prompts, agent, search, storage, claims, CLI, web views and templates, locales.
+- **`registry.py`:** its duplicate-name/alias refusal is needed for the `relation-ABOUT` refusal witness.
+- **Prototype docs:** only `demo-data-model.md` changed under `docs/prototypes/`. `theme_data.py`, `signal_data.py`, `validate_claim_connections.py` and the `.js`/`.html` files are untouched, as Frame excluded.
+- **`SUPERSEDES` and consensus `status`:** untouched.
+- **`AGENTS.md`, `README.md:28/30/176`, `demo-data-model.md`, `test_vocab.py`, `test_canonical_vocabulary.py`, `test_claim_contract.py`:** all match `Invariants changed` entries.
+- **`README.md:27` (event line):** not separately listed, but Supporting obligations ("README.md: update the contract and rules") cover it, and it follows the Proposal directly.
+- **Other test edits** (e.g. `test_db.py`, `test_web_research.py`, `test_search_ontology_options.py`): spot-checked as vocabulary renames under the obligation "Tests … update to the new vocabulary". The two removed tests (`test_stance_canon_*`, `test_cautious_stance_*`) are `test_vocab.py` items listed under Invariants changed and are replaced by sentiment equivalents. Test count went from 612 to 618.
+- **Constraint capture:** the new README entry ("never declare a relation name or alias twice") has **Why:** and **Guarded by:** `tests/test_canonical_vocabulary.py::test_loading_a_registry_that_still_declares_a_removed_member_or_relation_is_refused`, which exists. The README:176 exception adds the existing `test_an_event_the_model_gives_no_type_is_stored_as_news`.
+- **Leftover vocabulary:** `git grep` for `stance|channel_check|'ABOUT'|fact` in `src` and the registry at `c558025` finds only the two `ABOUT` alias declarations.
+
+Limit: the test diffs were spot-checked by pattern, not read line by line across all 34 files. The rule that `SUPPORTS` points only to a view or theme (AGENTS.md) is not respected by one fixture: `tests/test_search_ontology_options.py` now seeds `e_occ_a` as event→entity `SUPPORTS` (it was `RELATES_TO`) to keep a distinct second relation. This is a raw-seeded fixture and does not change behaviour.
+
+Test homes:
+- `tests/test_pipeline.py` — permanent owner for ingestion witnesses (primary claim, untyped event, guardrails 2/3, channel-check rule), as Frame named.
+- `tests/test_canonical_vocabulary.py` — owner for registry/vocabulary load and rating aliases (registry refusal, guardrail 1), as Frame named.
+- `tests/test_vocab.py` — vocabulary members and the `news` fallback.
+- `tests/test_claim_contract.py` — the claim contract's records and traces, retyped per the human's rule.
+- `tests/fixtures/typed_registry_baseline_graph.json` and the remaining amended test files — their existing owners, with vocabulary renames only.
+
+Full gates: PASS
+- `uv run pytest -q -p no:cacheprovider`: 1826 passed (log `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/audit-full.log`).
+- `uv run pytest -vv tests/test_pipeline.py tests/test_canonical_vocabulary.py tests/test_claim_contract.py -k "old_vocabulary or no_type or through_relates_to or removed_member or rating_word or channel_check_is_a_meeting or only_an_eligible_event"`: 15 passed (log `.../scratchpad/audit-witness.log`).
+- `uv run ruff check src tests`: all checks passed (log `.../scratchpad/audit-ruff.log`).
+- `git diff --stat a561e38 c0d7a8e -- tests/test_pipeline.py tests/test_canonical_vocabulary.py`: empty.
+
+Limit: offline fake LLM only. No live provider, no `ontology.db` and no web rendering were exercised.
+
+Residual risks:
+- Prompt adherence is unproved. Nothing shows a real model now types channel checks as `meeting` and sourced data as `news`, or puts ratings in `sentiment` rather than a dropped `stance` key.
+- The `demo-data-model.md` Needs review counts (three, then five) and "eight events eligible" were derived by hand. No test counts them.
+- Out-of-scope prototype files (`validate_claim_connections.py`, `groq-run.json`, `*.js`, `*.html`) still use the old types and IDs (`vw_*`). They are left for the front-end step and will disagree with the contract until then.
+- `git diff 1676e82...c0d7a8e` also carries `docs/proposals/claim-history.md` and `docs/proposals/epics/new-ontology-and-front-end.md` from `638ecce`, which predates Frame. This ledger does not cover them; a merge of the branch would ship them too.
+- Two follow-ups after Audit remain human/operator actions: re-ingesting the local mock `ontology.db` from scratch, and deleting and restarting the production DB. Stored `ABOUT` edges in any existing DB are read as an alias, but stored `fact`/`catalyst`/`channel_check`/`stance` values are not converted, so an old DB would fail registry checks until it is rebuilt.
+
+Recommendation: ACCEPT
+Packet: No candidate change is required. Next are the human-owned steps, each needing its own authorization: merge/push of `ontology-cleanup`, then the local mock `ontology.db` rebuild through the worker, then the production DB reset. Before merging, the human should decide whether the pre-Frame drafts `docs/proposals/claim-history.md` and `docs/proposals/epics/new-ontology-and-front-end.md` belong on this branch.
 
 ## Revisions
