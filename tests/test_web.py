@@ -36,7 +36,8 @@ def test_web_home_entity_theme_search_and_clippy_chat(tmp_path: Path) -> None:
     # 1. Home page: clean Two-Pane Library Portal (no decorative headings/colophon/floating Clippy).
     r_home = client.get("/")
     assert r_home.status_code == 200
-    assert "<title>Stock Research Library</title>" in r_home.text
+    assert "<title>Ontalpha</title>" in r_home.text
+    assert client.get("/openapi.json").json()["info"]["title"] == "Ontalpha"
     assert "1990s" not in r_home.text
     assert "Read-only" not in r_home.text
     assert translate("home.product_desc", lang="en") in r_home.text
@@ -189,6 +190,8 @@ def test_web_multilingual_pages_preserve_original_notes(tmp_path: Path, lang: st
     # 1. Home page via ?lang=
     r_home = client.get("/", params={"lang": lang})
     assert r_home.status_code == 200
+    assert "<title>Ontalpha</title>" in r_home.text
+    assert 'class="portal-masthead-title">Ontalpha</a>' in r_home.text
     assert f'<html lang="{spec["html_lang"]}">' in r_home.text
     assert f'data-lang="{lang}"' in r_home.text
     home_text = html.unescape(r_home.text)
@@ -243,6 +246,7 @@ def test_web_multilingual_pages_preserve_original_notes(tmp_path: Path, lang: st
     # 4. Search page
     r_search = client.get("/search", params={"q": "Blackwell", "lang": lang})
     assert r_search.status_code == 200
+    assert " — Ontalpha</title>" in r_search.text
     assert translate("search.advanced_toggle", lang=lang) in html.unescape(r_search.text)
     assert "Blackwell Rack Ramp" in r_search.text
 

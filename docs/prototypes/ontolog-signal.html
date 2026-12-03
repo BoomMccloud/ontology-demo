@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>OntoLog Signal</title>
+<title>Ontalpha Signal</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap">
 <style>
 :root {
@@ -142,7 +142,7 @@ table.grid th:nth-child(n+3),table.grid td:nth-child(n+3) { text-align:center; }
 </head>
 <body>
 <a class="skip" href="#main" onclick="event.preventDefault(); document.querySelector('#main').focus()">Skip to content</a>
-<header><button class="backbtn" data-a="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>Back</button><button class="logo" data-a="home" data-v="all">OntoLog</button><button class="cmdk" data-a="search"><span>Find company, theme, or thesis</span><kbd>⌘K</kbd></button><span class="row push"><button class="btn" data-a="ask" aria-haspopup="dialog">Ask</button><button class="btn primary" data-a="add" aria-label="Add source">Add<span class="long"> source</span></button></span></header>
+<header><button class="backbtn" data-a="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>Back</button><button class="logo" data-a="home" data-v="all">Ontalpha</button><button class="cmdk" data-a="search"><span>Find company, theme, or thesis</span><kbd>⌘K</kbd></button><span class="row push"><button class="btn" data-a="ask" aria-haspopup="dialog">Ask</button><button class="btn primary" data-a="add" aria-label="Add source">Add<span class="long"> source</span></button></span></header>
 <div class="shell" id="shell"><nav id="tabs" aria-label="Main"></nav><nav class="left" id="left" aria-label="Main"></nav><div class="content"><nav class="toc" id="toc" aria-label="On this page"></nav><main id="main" tabindex="-1"></main></div></div>
 <dialog id="tbox" aria-labelledby="tbox-h"><div id="tbox-in"></div></dialog>
 <dialog id="palette" aria-label="Find"><input type="search" id="pq" placeholder="Company, theme, thesis, or source" aria-label="Find company, theme, or thesis" role="combobox" aria-expanded="true" aria-controls="pr"><div id="pr" role="listbox"></div></dialog>
@@ -736,7 +736,7 @@ function companies() {
 }
 
 function add() {
-  return `<h1>Add source</h1><p class="muted" style="margin-top:8px">Paste what you read or heard. OntoLog sorts it into events and views, and shows what they change.</p>
+  return `<h1>Add source</h1><p class="muted" style="margin-top:8px">Paste what you read or heard. Ontalpha sorts it into events and views, and shows what they change.</p>
   <form class="addform" data-form="add"><div><label for="a-text"><b>Text</b></label><textarea id="a-text" name="text" rows="9">${esc(DRAFT.text || "")}</textarea><div class="row" style="margin-top:10px"><label class="btn filebtn">Choose a text file<input type="file" id="a-file" accept=".txt,.md,text/plain,text/markdown"></label><span class="muted small" id="a-filename">${esc(DRAFT.file || "")}</span></div></div>
   <div class="fields"><label><b>Title</b><input name="title" value="${esc(DRAFT.title || "")}" placeholder="Uses the first words if empty"></label>
   <label><b>Source date</b><input type="date" name="date" value="${DRAFT.date || TODAY_ISO}" max="${TODAY_ISO}"></label>

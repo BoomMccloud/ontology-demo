@@ -1,6 +1,6 @@
-# Stock Ontology proposals
+# Ontalpha proposals
 
-This folder holds product epics and proposal ledgers for Stock Ontology.
+This folder holds product epics and proposal ledgers for Ontalpha.
 
 ## What's in this folder
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>OntoLog — Minimalist Demo</title>
+<title>Ontalpha — Minimalist Demo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -567,7 +567,7 @@ dialog::backdrop { background: rgba(22, 22, 21, 0.25); }
 <a class="skip" href="#main" onclick="event.preventDefault(); document.querySelector('#main').focus()">Skip to content</a>
 <header>
   <button class="backbtn" data-a="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>Back</button>
-  <button class="logo" data-a="home" data-v="all">OntoLog</button>
+  <button class="logo" data-a="home" data-v="all">Ontalpha</button>
   <button class="cmdk" data-a="search"><span class="cmdk-left"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></svg><span>Find company, theme, or thesis</span></span><kbd>⌘K</kbd></button>
   <span class="row push">
     <span class="small muted mono long" id="hdr-date"></span>
@@ -1081,7 +1081,7 @@ function companies() {
 
 /* Add Source & Source Result Page */
 function add() {
-  return `<div class="page"><h1>Add source</h1><p class="small muted" style="margin-top:4px">Paste what you read or heard. OntoLog sorts it into events and views, and shows what they change.</p>
+  return `<div class="page"><h1>Add source</h1><p class="small muted" style="margin-top:4px">Paste what you read or heard. Ontalpha sorts it into events and views, and shows what they change.</p>
   <form class="addform" data-form="add"><div><label for="a-text" class="small"><b>Text</b></label><textarea id="a-text" name="text" rows="9" placeholder="Paste a note, broker summary, transcript excerpt, or rumor...">${esc(DRAFT.text || "")}</textarea><div class="row" style="margin-top:10px"><label class="btn sm filebtn">Choose text file<input type="file" id="a-file" accept=".txt,.md,text/plain,text/markdown"></label><span class="muted small" id="a-filename">${esc(DRAFT.file || "")}</span></div></div>
   <div class="fields"><label><b>Title</b><input name="title" value="${esc(DRAFT.title || "")}" placeholder="Uses first words if empty"></label>
   <label><b>Source date</b><input type="date" name="date" value="${DRAFT.date || "2027-02-01"}" max="2027-02-01"></label>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>OntoLog — Demo</title>
+<title>Ontalpha — Demo</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 :root {
@@ -1034,7 +1034,7 @@ function originLabel() {
 function renderTopbar() {
   const isDetail = (R.tab === "companies" || R.tab === "themes") && !!R.v;
   const desk = `<div class="topbar-desk">
-    <span class="brand-lockup">${BRAND_MARK}<span class="logo">OntoLog</span></span>
+    <span class="brand-lockup">${BRAND_MARK}<span class="logo">Ontalpha</span></span>
     <button class="cmd-trigger" data-a="cmd-open" aria-label="Search companies, themes, or theses">
       <span class="cmd-trigger-left">${ICO.find}<span>Find company, theme, or thesis...</span></span>
       <span class="kbd">⌘K</span>
@@ -1058,7 +1058,7 @@ function renderTopbar() {
     </div>`;
   } else {
     const mobSub = { home:"Home", changes:"Changes", themes:"Themes", companies:"Companies", find:"Find" }[R.tab];
-    mobLeft = `<div class="mob-title-wrap">${BRAND_MARK}<span class="logo">OntoLog</span><span class="muted small">· ${mobSub}</span></div>`;
+    mobLeft = `<div class="mob-title-wrap">${BRAND_MARK}<span class="logo">Ontalpha</span><span class="muted small">· ${mobSub}</span></div>`;
     mobRight = `<div class="row nowrap">
       <button class="btn sm" data-a="open-ask">Ask</button>
       <button class="btn sm primary" data-a="open-source">+ Add</button>
@@ -1638,7 +1638,7 @@ function renderCmdModal() {
   const m = $("#cmd-modal");
   m.hidden = !cmdOpen;
   if (!cmdOpen) { m.innerHTML = ""; return; }
-  m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Search OntoLog">
+  m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Search Ontalpha">
     <div class="modal-head">${ICO.find}<input type="search" id="cmd-input" value="${esc(cmdQ)}" placeholder="Jump to company, theme, or thesis..." aria-label="Jump to company, theme, or thesis"><button class="btn sm" data-a="cmd-close">Esc</button></div>
     <div class="modal-body" id="cmd-results">${searchResultsMarkup(cmdQ, "cmd-row")}</div>
   </div>`;
@@ -2017,7 +2017,7 @@ function renderAppModal() {
 
   if (MODAL.kind === "ask") {
     const a = MODAL.ans;
-    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Ask OntoLog">
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Ask Ontalpha">
       <div class="modal-head"><div><h2>Ask</h2><span class="small muted">Context: ${esc(MODAL.scopeLabel)}</span></div><button class="btn sm" data-a="modal-close">Esc</button></div>
       <div class="modal-body">
         <div class="pills">${MODAL.prompts.map(p => `<button class="pill" data-a="ask-pick" data-v="${esc(p)}" aria-pressed="${MODAL.q === p}">${esc(p)}</button>`).join("")}</div>

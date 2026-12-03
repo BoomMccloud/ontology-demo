@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>OntoLog — Theme</title>
+<title>Ontalpha — Theme</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 :root {
@@ -514,7 +514,7 @@ function renderTopbar() {
     <button class="pill" data-db="mock" aria-pressed="${MOCK}">ontology-mock.db</button>
   </div>`;
   const desk = `<div class="topbar-desk">
-    <a class="brand-lockup" href="gemini-demo.html#/home/all">${BRAND_MARK}<span class="logo">OntoLog</span></a>
+    <a class="brand-lockup" href="gemini-demo.html#/home/all">${BRAND_MARK}<span class="logo">Ontalpha</span></a>
     <button class="cmd-trigger" data-a="cmd-focus" aria-label="Search companies to add to theme">
       <span class="cmd-trigger-left">${ICO.find}<span>Search ${(DATA.all_companies || []).length} companies to add...</span></span>
       <span class="kbd">⌘K</span>
@@ -782,7 +782,7 @@ function renderPage() {
 
 function draw() {
   const y = scrollY;
-  document.title = `${T.name} — OntoLog`;
+  document.title = `${T.name} — Ontalpha`;
   renderTopbar();
 
   document.querySelector("#left").innerHTML = `<h2>All themes (${DATA.themes.length})</h2>

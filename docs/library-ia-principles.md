@@ -1,4 +1,4 @@
-# Stock Research Library information architecture principles
+# Ontalpha information architecture principles
 
 Change where users find an existing capability while preserving what it does. Start with an inventory of the live app. For each page and view, record the paths users take to reach it, the data and actions it exposes, and the URLs or citations people may have saved. Use that inventory to check that the proposed structure preserves the same workflows.
 

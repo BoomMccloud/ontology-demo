@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "stock-ontology"
 version = "0.1.0"
-description = "Stock ontology extraction pipeline and read-only PM query agent backed by SQLite, sqlite-vec, and Gemini"
+description = "Ontalpha's stock ontology extraction pipeline and read-only PM query agent backed by SQLite, sqlite-vec, and Gemini"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

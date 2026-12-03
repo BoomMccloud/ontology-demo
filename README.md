@@ -1,4 +1,4 @@
-# Stock Ontology MVP
+# Ontalpha
 
 An investment research knowledge graph and strictly read-only portfolio manager (PM) query agent built with Python, SQLite + `sqlite-vec`, and a unified multi-LLM provider router (`LLMRouter`) supporting DashScope/Qwen, OpenAI, Anthropic, Google Gemini, and generic OpenAI-compatible endpoints with automatic fallback.
 

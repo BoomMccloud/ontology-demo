@@ -1,4 +1,4 @@
-"""Typer CLI for the Stock Ontology ingestion pipeline, inspection, and read-only PM agent."""
+"""Typer CLI for Ontalpha's ingestion pipeline, inspection, and read-only PM agent."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
 
 app = typer.Typer(
     name="stock-ontology",
-    help="4-node stock ontology extraction pipeline and strictly read-only PM query agent.",
+    help="Ontalpha's 4-node stock ontology extraction pipeline and strictly read-only PM query agent.",
     no_args_is_help=True,
 )
 console = Console()
@@ -809,7 +809,7 @@ def serve(
         bool, typer.Option("--registry-actions", help="Enable operator registry confirmations on a literal loopback bind."),
     ] = False,
 ) -> None:
-    """Start the research library, note reader, and read-only Clippy chat."""
+    """Start Ontalpha's research library, note reader, and read-only Clippy chat."""
     import uvicorn
 
     registry_origin = None

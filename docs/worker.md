@@ -121,7 +121,7 @@ sandboxing, with a lower memory ceiling:
 
 ```ini
 [Unit]
-Description=Stock Ontology worker (only database writer)
+Description=Ontalpha worker (only database writer)
 Wants=network-online.target
 After=network-online.target
 

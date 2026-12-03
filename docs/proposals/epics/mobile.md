@@ -1,4 +1,4 @@
-# OntoLog mobile app
+# Ontalpha mobile app
 
 ## Interactive prototype
 
@@ -55,7 +55,7 @@ Recent and Coverage are two ways into the same company and theme pages. The thre
 
 Chat opens as a panel over the current page, above the bottom bar, and can expand to full height. Minimizing it keeps the analyst's place, and reopening it resumes the conversation. A note page has a **Research this note** action that opens chat focused on that note.
 
-The top **Back** control names and returns to the actual previous screen. After opening a company from Coverage and then one of its notes, Back returns to the company, then to Coverage. With no previous screen, the top left shows the OntoLog name, which returns to Recent.
+The top **Back** control names and returns to the actual previous screen. After opening a company from Coverage and then one of its notes, Back returns to the company, then to Coverage. With no previous screen, the top left shows the Ontalpha name, which returns to Recent.
 
 ## Visual design
 
@@ -103,7 +103,7 @@ Stance comes from the View's stance and sentiment as extraction records them. De
 
 ### Capture a supplier conversation on the go
 
-1. Leaving a supplier meeting, an analyst opens OntoLog and dictates a short note with the phone's keyboard. The supplier says customers are asking about later delivery dates, but there is no confirmed change to the planned data center rollout.
+1. Leaving a supplier meeting, an analyst opens Ontalpha and dictates a short note with the phone's keyboard. The supplier says customers are asking about later delivery dates, but there is no confirmed change to the planned data center rollout.
 2. The analyst saves the note, sees that it is queued, and puts their phone away.
 3. Once processing is complete, they open the relevant company or theme, tap **Chat**, and ask, "What else have we heard about the rollout timing?"
 4. The agent summarizes the relevant research and cites the notes it used. The analyst opens an earlier note to check whether it described the same customers.

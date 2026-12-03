@@ -43,7 +43,7 @@ def create_app(
     registry_origin: str | None = None, agent_model: AgentModelChain | Model | None = None,
 ) -> FastAPI:
     """Create the library. `note_actions` enables Process and corrections, which queue worker jobs."""
-    app = FastAPI(title="Stock Ontology Library", version="0.1.0")
+    app = FastAPI(title="Ontalpha", version="0.1.0")
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     shell = WebShell(
         settings, llm if llm is not None else create_llm_client(settings), note_actions=note_actions,

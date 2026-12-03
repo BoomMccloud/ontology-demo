@@ -1,4 +1,4 @@
-"""Configuration management for Stock Ontology MVP."""
+"""Configuration management for Ontalpha."""
 
 from __future__ import annotations
 

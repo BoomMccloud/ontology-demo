@@ -1,4 +1,4 @@
-# Stock Ontology agent instructions
+# Ontalpha agent instructions
 
 See `README.md` for architecture, setup, and CLI usage.
 

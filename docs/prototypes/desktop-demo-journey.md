@@ -1,6 +1,6 @@
-# OntoLog Demo: User Journey
+# Ontalpha Demo: User Journey
 
-A PM uses OntoLog for three jobs: settle what the news means for our predictions, add what they read or heard, and write down new ideas so they can be proved wrong. Every path ends in a graded prediction, an accepted or rejected thesis, a new thesis, or a clear answer.
+A PM uses Ontalpha for three jobs: settle what the news means for our predictions, add what they read or heard, and write down new ideas so they can be proved wrong. Every path ends in a graded prediction, an accepted or rejected thesis, a new thesis, or a clear answer.
 
 This journey follows [ontolog-signal.html](ontolog-signal.html), built on the node, event, view and edge types in [demo-data-model.md](demo-data-model.md). That file fixes the records, the choices and what each one stores. All data is simulated, including the figures attached to real company names.
 

@@ -1,4 +1,4 @@
-"""Internationalization (i18n) helpers and locale catalog loader for Stock Ontology."""
+"""Internationalization (i18n) helpers and locale catalog loader for Ontalpha."""
 
 from __future__ import annotations
 
