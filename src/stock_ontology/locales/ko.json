@@ -973,5 +973,22 @@
   "thesis.col_evidence_for": "지지 근거",
   "thesis.col_evidence_against": "반대 근거",
   "thesis.col_graded": "판정된 예측",
-  "thesis.graded_count": "{total}개 중 {graded}개"
+  "thesis.graded_count": "{total}개 중 {graded}개",
+  "home.needs_review": "검토 필요",
+  "home.needs_review_empty": "검토할 항목이 없습니다.",
+  "home.dates_passed": "기한이 지난 항목",
+  "home.question_2": "기한이 지났습니다. 우리 기록 중 하나가 이 이벤트인가요?",
+  "home.question_3": "기한이 지났고 기록이 없습니다. 발생하지 않음으로 표시할까요?",
+  "home.question_4": "이것이 예측이 실현되었음을 보여주나요?",
+  "home.question_5": "확정 기한이 지났습니다. 예측이 실현되었나요?",
+  "home.question_6": "실현됨으로 판정했지만 새 이벤트가 이에 반합니다. 판정을 바꿀까요?",
+  "home.question_7": "실현되지 않음으로 판정했지만 새 이벤트가 이를 지지합니다. 판정을 바꿀까요?",
+  "home.new_evidence": "새 근거",
+  "home.new_evidence_empty": "최근 30일간 새 근거가 없습니다.",
+  "home.rumor_supports": "뒷받침",
+  "home.rumor_contradicts": "반박",
+  "home.coming_up": "예정",
+  "home.coming_up_empty": "향후 30일 안에 기한이 없습니다.",
+  "home.date_by_date": "기한",
+  "home.date_settle_by": "확정 기한"
 }

@@ -7,6 +7,8 @@
   {{ t('home.product_desc') }}
 </p>
 
+{% include "partials/home_claims.html" %}
+
 <section aria-label="{{ t('home.browse_by_company') }}">
   <h2>{{ t('rail.companies') }}</h2>
   {% if featured_companies %}

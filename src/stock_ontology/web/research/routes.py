@@ -36,7 +36,7 @@ def build_router(shell: WebShell) -> APIRouter:
     def home(request: Request) -> HTMLResponse:
         lang = shell.lang(request)
         with shell.open_db(lang) as db:
-            ctx = build_home_context(db, lang=lang)
+            ctx = build_home_context(db, lang=lang, today=settings.current_day())
             ctx["rail"] = build_rail_context(db)
         return shell.render(request, "home.html", ctx, lang)
 
@@ -62,7 +62,7 @@ def build_router(shell: WebShell) -> APIRouter:
         with shell.open_db(lang) as db:
             try:
                 ctx = build_entity_context(
-                    db, entity_id, data_dir=settings.data_dir, lang=lang
+                    db, entity_id, data_dir=settings.data_dir, lang=lang, today=settings.current_day()
                 )
             except KeyError as exc:
                 raise HTTPException(
@@ -79,7 +79,8 @@ def build_router(shell: WebShell) -> APIRouter:
         with shell.open_db(lang) as db:
             try:
                 ctx = build_theme_context(
-                    db, theme_id, data_dir=settings.data_dir, company_id=company, lang=lang
+                    db, theme_id, data_dir=settings.data_dir, company_id=company, lang=lang,
+                    today=settings.current_day(),
                 )
             except KeyError as exc:
                 raise HTTPException(
@@ -95,7 +96,9 @@ def build_router(shell: WebShell) -> APIRouter:
         lang = shell.lang(request)
         with shell.open_db(lang) as db:
             try:
-                ctx = build_thesis_context(db, thesis_id, data_dir=settings.data_dir, lang=lang)
+                ctx = build_thesis_context(
+                    db, thesis_id, data_dir=settings.data_dir, lang=lang, today=settings.current_day()
+                )
             except KeyError as exc:
                 raise HTTPException(
                     status_code=404,

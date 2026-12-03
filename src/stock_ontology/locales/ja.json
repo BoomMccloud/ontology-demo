@@ -973,5 +973,22 @@
   "thesis.col_evidence_for": "支持する根拠",
   "thesis.col_evidence_against": "反する根拠",
   "thesis.col_graded": "判定済みの予測",
-  "thesis.graded_count": "{total}件中{graded}件"
+  "thesis.graded_count": "{total}件中{graded}件",
+  "home.needs_review": "要確認",
+  "home.needs_review_empty": "確認が必要な項目はありません。",
+  "home.dates_passed": "期日を過ぎたもの",
+  "home.question_2": "期日を過ぎました。記録のいずれかがこのイベントですか？",
+  "home.question_3": "期日を過ぎましたが記録がありません。発生しなかったとしますか？",
+  "home.question_4": "これは予測が実現したことを示していますか？",
+  "home.question_5": "確定期限を過ぎました。予測は実現しましたか？",
+  "home.question_6": "実現したと判定しましたが、新しいイベントがそれに反しています。判定を変えますか？",
+  "home.question_7": "実現しなかったと判定しましたが、新しいイベントがそれを支持しています。判定を変えますか？",
+  "home.new_evidence": "新しい根拠",
+  "home.new_evidence_empty": "過去30日間に新しい根拠はありません。",
+  "home.rumor_supports": "裏付け",
+  "home.rumor_contradicts": "反証",
+  "home.coming_up": "今後の予定",
+  "home.coming_up_empty": "今後30日間に期日はありません。",
+  "home.date_by_date": "期日",
+  "home.date_settle_by": "確定期限"
 }

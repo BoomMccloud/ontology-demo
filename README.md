@@ -296,6 +296,9 @@ Run `./deploy.sh` after pushing `main`. It deploys a commit only after its GitHu
 - Never load every node or every entity to fill an editor. Pages embed only the nodes they show in `relationship_editor_model`; the editors find any other node by name or alias through `/api/nodes/search` (`OntologyDB.search_nodes_by_name`, at most 20 results, filtered by the endpoint types the relation allows).
   **Why:** the note reader and the Ontology record page put the whole graph into their HTML on every view, so page size and render time grew with every ingested note (proposal `node-typeahead`, 2026-11-26).
   **Guarded by:** `tests/test_web_ontology.py::test_editors_find_nodes_by_search_instead_of_loading_the_graph` and `tests/test_db.py::test_search_nodes_by_name_matches_names_and_aliases_within_types`.
+- Decide whether a claim date has passed, on any page or in any worker check, only from `Settings.current_day()`, passed in by the route or the worker. Never read `datetime.now` or the worker clock for it. Timestamps and leases keep the worker clock.
+  **Why:** with `ONTOLOGY_TODAY` set, a page that read the real day and a worker that read its clock would disagree, so the thesis page could offer Did not occur and the worker refuse it (proposal `home-page`, 2026-12-03).
+  **Guarded by:** `tests/test_claim_contract.py::test_the_demo_day_dates_the_pages_and_the_did_not_occur_check` and `::test_the_demo_day_dates_the_company_and_theme_pages`.
 
 ## Tests (Offline)
 

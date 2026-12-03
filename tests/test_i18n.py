@@ -181,6 +181,31 @@ def test_settings_app_language_env_and_validation(monkeypatch: pytest.MonkeyPatc
         Settings.from_env()
 
 
+def test_settings_today_is_unset_by_default_and_only_an_iso_day(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from datetime import UTC, date, datetime
+
+    env_file = tmp_path / "empty.env"
+    env_file.write_text("", encoding="utf-8")
+    monkeypatch.delenv("ONTOLOGY_TODAY", raising=False)
+    unset = Settings.from_env(env_file=env_file)
+    assert unset.today is None
+    assert unset.current_day() == datetime.now(UTC).date().isoformat()
+    assert unset.current_day("2025-01-02") == "2025-01-02", "unset, a worker clock's day wins"
+
+    monkeypatch.setenv("ONTOLOGY_TODAY", " 2027-03-15 ")
+    demo = Settings.from_env(env_file=env_file)
+    assert demo.today == date(2027, 3, 15)
+    assert demo.current_day() == demo.current_day("2025-01-02") == "2027-03-15"
+
+    monkeypatch.setenv("ONTOLOGY_TODAY", "")
+    assert Settings.from_env(env_file=env_file).today is None
+
+    for bad in ("2027-02-30", "20270315", "2027-03-15Z", "2027-03-15 00:00"):
+        monkeypatch.setenv("ONTOLOGY_TODAY", bad)
+        with pytest.raises(ValueError, match="Invalid ONTOLOGY_TODAY"):
+            Settings.from_env(env_file=env_file)
+
+
 class _LanguageCapturingLLM:
     def __init__(self, loop_forever: bool = False) -> None:
         self.loop_forever = loop_forever

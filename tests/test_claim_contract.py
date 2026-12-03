@@ -3,8 +3,8 @@
 Ledger: docs/proposals/claim-contract.md. The contract is Part 2 of the data-model blob and the
 questions blob its Frame names. A thesis holds catalysts. Each has one watched event (C4), one
 expected outcome (C5) and evidence (C6). Everything here runs through the worker with a fake LLM and
-reads back through read-only contexts and `GET /thesis/{id}`. Page dates use the real day, so a date
-in 2025 has passed on a page and one in 2999 has not.
+reads back through read-only contexts and `GET /thesis/{id}`. Page dates use the real day unless the demo and
+test day `ONTOLOGY_TODAY` is set, then that day; unset, a date in 2025 has passed on a page and one in 2999 has not.
 
 Interface these witnesses fix:
   - The only claim kinds, through `ProcessingService.submit_claim`:
@@ -30,7 +30,8 @@ Interface these witnesses fix:
       `claim.evidence.confirm` / `claim.evidence.remove` {thesis_id, catalyst_id, node_id}
     A refused write raises `ServiceError` at submission or fails its job, as `invalid` or `not_found`,
     and leaves every claim row as it was. Days are the worker clock's: a catalyst's `created_at` is its
-    time, and a date has passed on the day after it.
+    time, and a date has passed on the day after it. Did not occur reads `ONTOLOGY_TODAY` when set; timestamps
+    stay the worker clock's.
   - Tables `claim_theses` (main's columns plus `sentiment`), `claim_catalysts` (main's plus `settle_by` and the test) and
     `claim_evidence(thesis_id, catalyst_id, node_id, polarity, basis)`, and no other `claim_*` table.
   - LLM: `suggest_evidence(*, theses, records, **context) -> EvidenceSuggestions`, in place of
@@ -1496,3 +1497,23 @@ def test_the_demo_day_is_set_only_on_purpose_and_health_reports_it(tmp_path: Pat
         assert "ONTOLOGY_TODAY" not in path.read_text(encoding="utf-8"), path
     for line in (root / ".env.example").read_text(encoding="utf-8").splitlines():
         assert "ONTOLOGY_TODAY" not in line or line.lstrip().startswith("#"), line
+
+
+def test_the_demo_day_dates_the_company_and_theme_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The company and theme pages mark a Waiting catalyst past due on the demo day, as the thesis page does."""
+    desk = _Desk(tmp_path)
+    bull = desk.thesis()
+    desk.catalyst(bull, "Outcome due", by=DEMO_BY, settle=FAR)
+    pages = (f"/entity/{desk.node_id(NVDA)}", f"/theme/{desk.node_id(THEME)}")
+
+    def past_due_marks(path: str) -> int:
+        response = desk.client().get(path)
+        assert response.status_code == 200, path
+        page = html.unescape(response.text)
+        assert "Outcome due" in page, path
+        return page.count("Waiting · Past due")
+
+    _use(desk, _from_env(desk, monkeypatch, None))
+    assert [past_due_marks(path) for path in pages] == [0, 0], "unset, a by date in 2999 is ahead"
+    _use(desk, _from_env(desk, monkeypatch, DEMO_DAY))
+    assert [past_due_marks(path) for path in pages] == [1, 1], "the day after the by date, both pages mark it"

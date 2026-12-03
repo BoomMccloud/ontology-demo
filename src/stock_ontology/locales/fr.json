@@ -973,5 +973,22 @@
   "thesis.col_evidence_for": "Éléments pour",
   "thesis.col_evidence_against": "Éléments contre",
   "thesis.col_graded": "Prédictions évaluées",
-  "thesis.graded_count": "{graded} sur {total}"
+  "thesis.graded_count": "{graded} sur {total}",
+  "home.needs_review": "À examiner",
+  "home.needs_review_empty": "Rien à examiner.",
+  "home.dates_passed": "Dates dépassées",
+  "home.question_2": "La date est passée. L'un de nos documents est-il l'événement ?",
+  "home.question_3": "La date est passée et nous n'en avons aucune trace. Le marquer Non survenu ?",
+  "home.question_4": "Cela montre-t-il que notre prévision s'est réalisée ?",
+  "home.question_5": "La date pour trancher est passée. Notre prévision s'est-elle réalisée ?",
+  "home.question_6": "Nous l'avons notée Réalisé, et un nouvel événement la contredit. Changer la note ?",
+  "home.question_7": "Nous l'avons notée Non réalisé, et un nouvel événement la soutient. Changer la note ?",
+  "home.new_evidence": "Nouveaux éléments",
+  "home.new_evidence_empty": "Aucun nouvel élément ces 30 derniers jours.",
+  "home.rumor_supports": "Appuyé par",
+  "home.rumor_contradicts": "Contredit par",
+  "home.coming_up": "À venir",
+  "home.coming_up_empty": "Rien n'arrive à échéance dans les 30 prochains jours.",
+  "home.date_by_date": "D'ici le",
+  "home.date_settle_by": "À trancher d'ici le"
 }

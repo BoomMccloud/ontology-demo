@@ -50,7 +50,11 @@ search bar.
   a test on the metrics `observations.measurable` gives for the company
   (`TestChoices`), or none. The company page lists
   its theses as `CompanyThesisRow`s with their catalysts and counted evidence for, against and predictions graded, its House view as `HouseViewCount`s, and each record that supports or contradicts its market consensus as a `ConsensusEvidenceRow` with its `ConsensusEvidenceLink`s to our theses. The labels are the data
-  contract's fixed words, in every language.
+  contract's fixed words, in every language. Home (`build_home_context`, `partials/home_claims.html`) adds,
+  read only, Needs review (`HomeEventGroup`s of `HomeQuestion`s, then date questions), New evidence
+  (`NewEvidenceRow`s with `NewEvidenceTarget`s and a rumor's `RumorLink`s) and Coming up (`ComingUpRow`s) over
+  Undecided theses. Pages and the worker's Did not occur check use the day `Settings.current_day()` gives:
+  `ONTOLOGY_TODAY` (demo and test data only, reported by `/api/health` as `today`), else the real UTC day.
 - `src/stock_ontology/web/search/`: `/search`. `build_search_results` shapes the
   shared search ([search.md](search.md)) into the search page's best-match card
   and sections; `build_search_filter_options` builds the filter choices and

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal, TypeVar
 
@@ -70,6 +72,23 @@ def _clean_opt(value: str | None) -> str | None:
         return None
     cleaned = value.strip()
     return cleaned or None
+
+
+_ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _parse_day(raw: str | None, *, env_name: str) -> date | None:
+    """An ISO day (`YYYY-MM-DD`), or None when unset or blank."""
+    cleaned = _clean_opt(raw)
+    if cleaned is None:
+        return None
+    message = f"Invalid {env_name} value: {raw!r}. Expected an ISO day, YYYY-MM-DD."
+    if not _ISO_DAY.fullmatch(cleaned):
+        raise ValueError(message)
+    try:
+        return date.fromisoformat(cleaned)
+    except ValueError as exc:
+        raise ValueError(message) from exc
 
 
 def _clean_url(value: str | None) -> str | None:
@@ -174,6 +193,14 @@ class Settings(BaseModel):
     data_dir: Path = Field(default=Path("data"))
     registry_path: Path = Field(default=Path("ontology_registry.json"))
     default_language: str = Field(default=DEFAULT_LANGUAGE)
+    # Demo and test data only: the day pages and the Did not occur check use. Unset, the real day.
+    today: date | None = Field(default=None)
+
+    def current_day(self, clock_day: str | None = None) -> str:
+        """`today` when set; otherwise `clock_day` (a worker clock's day) or the real UTC day."""
+        if self.today is not None:
+            return self.today.isoformat()
+        return clock_day or datetime.now(UTC).date().isoformat()
 
     @field_validator("default_language")
     @classmethod
@@ -340,6 +367,8 @@ class Settings(BaseModel):
         except ValueError as exc:
             raise ValueError(f"Invalid OPENAI_COMPAT_MAX_TOKENS value: {raw_max_tokens!r}") from exc
 
+        today = _parse_day(os.getenv("ONTOLOGY_TODAY"), env_name="ONTOLOGY_TODAY")
+
         raw_dim = os.getenv("EMBEDDING_DIM", "768")
         try:
             embedding_dim = int(raw_dim)
@@ -392,4 +421,5 @@ class Settings(BaseModel):
                 else Path(os.getenv("ONTOLOGY_REGISTRY", "ontology_registry.json"))
             ),
             default_language=resolved_lang,
+            today=today,
         )
