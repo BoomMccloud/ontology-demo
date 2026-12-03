@@ -75,7 +75,7 @@ class GraphQueries:
                 if edge["relation"] in ("SUPPORTS", "CONTRADICTS") and edge["direction"] == "incoming"
             )
             consensus_json = {
-                "id": consensus["id"], "summary": consensus["summary"], "stance": facets.get("stance"),
+                "id": consensus["id"], "summary": consensus["summary"], "sentiment": facets.get("sentiment"),
                 "support_strength": facets.get("support_strength"), "conviction": facets.get("conviction"),
                 "pillars": facets.get("pillars", []), "as_of": facets.get("as_of"), "citations": citations,
                 "state": status["state"], "stale": status["stale"],

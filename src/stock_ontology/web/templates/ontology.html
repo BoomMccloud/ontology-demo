@@ -400,8 +400,8 @@
                   <td class="mono">{{ c.ticker or t('common.none') }}</td>
                   <td class="mono">{{ c.signal_count }}</td>
                   <td>
-                    {% if c.consensus_stance %}
-                      <span class="badge badge-{{ c.consensus_stance }}">{{ t_enum('stance', c.consensus_stance) }}</span>
+                    {% if c.consensus_sentiment %}
+                      <span class="badge badge-{{ c.consensus_sentiment }}">{{ t_enum('sentiment', c.consensus_sentiment) }}</span>
                     {% else %}{{ t('common.none') }}{% endif %}
                   </td>
                   <td class="mono u-fs-0p82rem">
@@ -748,9 +748,6 @@
                 <div class="u-mt-4px">
                   {% if rec.effective_sentiment %}
                     <span class="badge badge-{{ rec.effective_sentiment }}">{{ t_enum('sentiment', rec.effective_sentiment) }}</span>
-                  {% endif %}
-                  {% if rec.stance %}
-                    <span class="badge badge-{{ rec.stance }}">{{ t_enum('stance', rec.stance) }}</span>
                   {% endif %}
                   {% if rec.status %}
                     <span class="source-cite">{{ t_enum('status', rec.status) }}</span>

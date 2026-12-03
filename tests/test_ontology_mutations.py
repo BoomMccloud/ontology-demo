@@ -168,7 +168,7 @@ def _company(temp_id: str, name: str, **facets: str) -> ExtractedEntity:
 
 
 def _event(temp_id: str, name: str) -> ExtractedEvent:
-    return ExtractedEvent(temp_id=temp_id, name=name, summary=f"{name}.", event_type="fact", event_date="2026-11-20")
+    return ExtractedEvent(temp_id=temp_id, name=name, summary=f"{name}.", event_type="news", event_date="2026-11-20")
 
 
 def _edge(from_ref: str, relation: str, to_ref: str, **facets: str) -> ExtractedEdge:
@@ -194,7 +194,7 @@ EXTRACTIONS: dict[str, Callable[[], ExtractionResult]] = {
         ],
         events=[_event("ev_ramp", "NVIDIA rack ramp")],
         edges=[
-            _edge("ev_ramp", "ABOUT", "e_nvda"),
+            _edge("ev_ramp", "RELATES_TO", "e_nvda"),
             _edge("e_nvda", "EXPOSED_TO", "t_ai", sentiment="positive"),
             _edge("e_dana", "WORKS_AT", "e_nvda"),
             _edge("e_nvda", "BUY", "e_tsmc"),
@@ -204,19 +204,19 @@ EXTRACTIONS: dict[str, Callable[[], ExtractionResult]] = {
     "peer.md": lambda: ExtractionResult(
         entities=[_company("e_vrt", "Vertiv", sector="Industrials")],
         events=[_event("ev_vrt", "Vertiv cooling orders")],
-        edges=[_edge("ev_vrt", "ABOUT", "e_vrt")],
+        edges=[_edge("ev_vrt", "RELATES_TO", "e_vrt")],
     ),
     # The note the `process` and `ingest` good cases add. `SUPPLIES_TO` is an inverse alias of BUY.
     "new.md": lambda: ExtractionResult(
         entities=[_company("e_acme", "Acme Robotics", sector="Industrials"), _company("e_nvda", "NVIDIA")],
         events=[_event("ev_acme", "Acme orders up 40%")],
-        edges=[_edge("ev_acme", "ABOUT", "e_acme"), _edge("e_acme", "SUPPLIES_TO", "e_nvda")],
+        edges=[_edge("ev_acme", "RELATES_TO", "e_acme"), _edge("e_acme", "SUPPLIES_TO", "e_nvda")],
     ),
     # A company without its required `sector`: every regeneration is refused.
     "no_sector.md": lambda: ExtractionResult(
         entities=[_company("e_bad", "Sectorless Co")],
         events=[_event("ev_bad", "Sectorless news")],
-        edges=[_edge("ev_bad", "ABOUT", "e_bad")],
+        edges=[_edge("ev_bad", "RELATES_TO", "e_bad")],
     ),
     # A name over the registry's `metadata_max_length`.
     "long_name.md": lambda: ExtractionResult(
@@ -247,7 +247,7 @@ class _FakeLLM:
 
     def synthesize_consensus(self, *, company: Node, events: list[Node], **_: Any) -> ConsensusSynthesis:
         return ConsensusSynthesis(
-            stance="buy",
+            sentiment="positive",
             support_strength="strong",
             conviction="high",
             summary=f"Consensus on {company.name}.",
@@ -449,7 +449,7 @@ def _ingest(file: str) -> Callable[[Workspace], str]:
 NEW_NOTE_ROWS = {
     "nodes": {("entity", "Acme Robotics"), ("event", "Acme orders up 40%")},
     # `Acme SUPPLIES_TO NVIDIA` is stored as its canonical BUY, buyer first.
-    "edges": {("Acme orders up 40%", "ABOUT", "Acme Robotics", "new.md"), ("NVIDIA", "BUY", "Acme Robotics", "new.md")},
+    "edges": {("Acme orders up 40%", "RELATES_TO", "Acme Robotics", "new.md"), ("NVIDIA", "BUY", "Acme Robotics", "new.md")},
     "members": {("new.md", "Acme Robotics"), ("new.md", "NVIDIA")},
 }
 
@@ -571,7 +571,7 @@ def _seed_orphan(ws: Workspace) -> None:
                 node_type="event",
                 name="Orphan event",
                 summary="",
-                facets={"event_type": "fact"},
+                facets={"event_type": "news"},
                 source_doc_id="doc_gone",
             )
         )
@@ -580,7 +580,7 @@ def _seed_orphan(ws: Workspace) -> None:
                 id="edge_orphan",
                 from_id="evt_orphan",
                 to_id=ws.node_id("NVIDIA"),
-                relation="ABOUT",
+                relation="RELATES_TO",
                 source_doc_id="doc_gone",
                 facets={"basis": "extracted"},
             )
@@ -706,7 +706,7 @@ def _previewed_linked_record(ws: Workspace, status: dict[str, Any]) -> None:
 
 # --- claim graph writes (proposals theme-catalysts-phase-1, catalyst-demo, claim-contract). Claim jobs
 # write only `claim_*` rows, so a good case leaves every `_graph` table unchanged and checks the claim
-# rows instead. `note.md`'s fact `NVIDIA rack ramp` is ABOUT NVIDIA and dated 2026-11-20.
+# rows instead. `note.md`'s fact `NVIDIA rack ramp` is RELATES_TO NVIDIA and dated 2026-11-20.
 
 THEME = "AI Infrastructure & Capex"
 RAMP = "NVIDIA rack ramp"
@@ -882,7 +882,7 @@ GOOD_CASES: list[Case] = [
         "repair",
         "orphan-doc-artifacts",
         _repair(change_graph_after_review=False),
-        removed={"nodes": {("event", "Orphan event")}, "edges": {("Orphan event", "ABOUT", "NVIDIA", None)}},
+        removed={"nodes": {("event", "Orphan event")}, "edges": {("Orphan event", "RELATES_TO", "NVIDIA", None)}},
     ),
     Case(
         "repair",

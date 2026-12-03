@@ -298,7 +298,7 @@ def test_every_page_shows_the_same_computed_labels_and_a_page_without_note_actio
             db.upsert_node(Node(id=node_id, node_type="event", name=name, summary="s",
                                 facets={"event_type": "news", "status": "occurred", "event_date": "2020-01-01"}),
                            embedding=unit_vec(11))
-            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=WATCHED, relation="ABOUT",
+            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=WATCHED, relation="RELATES_TO",
                                 facets={"basis": "extracted"}))
 
         def catalyst(by: str, settle: str) -> str:

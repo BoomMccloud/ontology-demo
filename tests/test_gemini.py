@@ -155,7 +155,7 @@ def test_gemini_structured_extraction_consensus_and_errors() -> None:
         ]
     )
     consensus_payload = {
-        "stance": "buy",
+        "sentiment": "positive",
         "support_strength": "strong",
         "conviction": "high",
         "summary": "Blackwell demand remains strong.",
@@ -204,7 +204,7 @@ def test_gemini_structured_extraction_consensus_and_errors() -> None:
         company=nvda, events=[], views=[], themes=[]
     )
     assert isinstance(syn, ConsensusSynthesis)
-    assert syn.stance == "bullish"
+    assert syn.sentiment == "positive"
     assert syn.supporting_node_ids == ["ev_1"]
 
     mode["case"] = "whitespace"

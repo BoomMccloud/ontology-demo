@@ -25,8 +25,8 @@
             <td class="mono">{{ comp.ticker or t('common.none') }}</td>
             <td><a href="/entity/{{ comp.id }}">{{ comp.name }}</a></td>
             <td>
-              {% if comp.consensus and comp.consensus.stance %}
-                <span class="badge badge-{{ comp.consensus.stance }}">{{ t_enum('stance', comp.consensus.stance) }}</span>
+              {% if comp.consensus and comp.consensus.sentiment %}
+                <span class="badge badge-{{ comp.consensus.sentiment }}">{{ t_enum('sentiment', comp.consensus.sentiment) }}</span>
                 {% if comp.consensus.conviction %}
                   <span class="source-cite">({{ t_enum('conviction', comp.consensus.conviction) }})</span>
                 {% endif %}

@@ -132,14 +132,14 @@ class _LLM:
                                view_type="analyst_report", as_of="2025-03-01")] if name in VIEWS else []
         refs = [event.temp_id for event in events] + [view.temp_id for view in views]
         edges = [ExtractedEdge(from_ref=ref, to_ref=to, relation=relation)
-                 for ref in refs for to, relation in (("e_nvda", "ABOUT"), ("t_power", "RELATES_TO"))]
+                 for ref in refs for to, relation in (("e_nvda", "RELATES_TO"), ("t_power", "RELATES_TO"))]
         if name == MODEL_NOTE:
             edges += [ExtractedEdge(from_ref="ev1", to_ref=to, relation="SUPERSEDES") for to in ("ev0", self.older_id)]
         return ExtractionResult(entities=[company], themes=[theme], events=events, views=views, edges=edges)
 
     def synthesize_consensus(self, **inputs: Any) -> ConsensusSynthesis:
         self.calls.append(("consensus", inputs))
-        return ConsensusSynthesis(stance="buy", support_strength="strong", conviction="high",
+        return ConsensusSynthesis(sentiment="positive", support_strength="strong", conviction="high",
                                   summary="Rubin demand is broadening.", pillars=["Rubin ramp"],
                                   supporting_node_ids=[event.id for event in inputs["events"]])
 
@@ -431,7 +431,7 @@ def test_a_mark_that_isnt_a_plain_replacement_is_refused_and_nothing_is_written(
     assert desk.marks() == chain
 
     (early_mark,) = [edge for edge in desk.edge_ids(THIRD, "SUPERSEDES") if edge in _event_marks(desk)]
-    view_about = desk.edge_ids(JUNE, "ABOUT")
+    view_about = desk.edge_ids(JUNE, "RELATES_TO")
     before = desk.graph()
     adds = {
         "itself": (MARCH, SEP, SEP),
@@ -498,10 +498,9 @@ def test_only_a_pms_correction_makes_a_mark_and_repair_and_registry_apply_keep_i
     desk.process(LATER_NOTE)
     catalogs = [inputs["existing_catalog"] for kind, inputs in desk.llm.calls if kind == "extract"]
     assert {line for text in catalogs for line in text.splitlines() if "SUPERSEDES" in line or "event" in line} == {
-        "- SUPERSEDES (view -> view)", "- ABOUT (event|view -> entity|theme)",
+        "- SUPERSEDES (view -> view)", "- RELATES_TO (event|view -> entity|theme)",
         "- AUTHORED_BY (event|view -> entity:person|entity:institution)",
         "- SUPPORTS (event|view|theme -> view|theme)", "- CONTRADICTS (event|view|theme -> view|theme)",
-        "- RELATES_TO (event|view -> theme)",
     }
 
     plan = plan_rollout(desk.settings, load_repair_registry(desk.settings.registry_path), adoption=False)

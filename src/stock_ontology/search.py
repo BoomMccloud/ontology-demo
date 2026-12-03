@@ -324,7 +324,6 @@ class SearchFilters:
     status: str | None = None
     status_node_type: NodeType | None = None
     sentiment: str | None = None
-    stance: str | None = None
     support_strength: str | None = None
     conviction: str | None = None
     relation: str | None = None
@@ -342,7 +341,6 @@ class SearchFilters:
         subtype: str | None = None,
         status: str | None = None,
         sentiment: str | None = None,
-        stance: str | None = None,
         support_strength: str | None = None,
         conviction: str | None = None,
         relation: str | None = None,
@@ -369,7 +367,6 @@ class SearchFilters:
             status=lower(bare_status),
             status_node_type=status_nt,  # type: ignore[arg-type]
             sentiment=parse_sentiment_filter(sentiment),
-            stance=lower(stance),
             support_strength=lower(support_strength),
             conviction=lower(conviction),
             relation=relation_name or None,
@@ -389,7 +386,6 @@ class SearchFilters:
                 self.subtype,
                 self.status,
                 self.sentiment,
-                self.stance,
                 self.support_strength,
                 self.conviction,
                 self.relation,
@@ -438,7 +434,6 @@ class SearchFilters:
             return False
         for key, wanted in (
             ("status", self.status),
-            ("stance", self.stance),
             ("support_strength", self.support_strength),
             ("conviction", self.conviction),
         ):

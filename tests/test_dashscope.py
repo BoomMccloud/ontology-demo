@@ -126,7 +126,7 @@ def test_dashscope_embeddings_structured_and_agent_tools(tmp_path: Path, monkeyp
 
             if schema_name == "ConsensusSynthesis":
                 payload = {
-                    "stance": "buy",
+                    "sentiment": "positive",
                     "support_strength": "strong",
                     "conviction": "high",
                     "summary": "Strong AI capex demand.",
@@ -225,7 +225,7 @@ def test_dashscope_embeddings_structured_and_agent_tools(tmp_path: Path, monkeyp
     syn = client.synthesize_consensus(
         company=nvda, events=[], views=[], themes=[]
     )
-    assert syn.stance == "bullish"
+    assert syn.sentiment == "positive"
 
     # 3. Agent tool-calling round-trip against read-only DB.
     db_path = tmp_path / "ds_agent.db"

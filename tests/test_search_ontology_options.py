@@ -19,7 +19,6 @@ from stock_ontology.vocab import (
     CONVICTION,
     NODE_FACET_VOCABS,
     SENTIMENT_FILTER_VALUES,
-    STANCE,
     SUBTYPE_FACET,
     SUPPORT_STRENGTH,
 )
@@ -36,7 +35,7 @@ def _seed(db_path: Path) -> None:
             id="evt_up",
             node_type="event",
             name="Upcoming Launch Event", summary="",
-            facets={"event_type": "catalyst", "status": "upcoming", "event_date": "2026-12-01"},
+            facets={"event_type": "meeting", "status": "upcoming", "event_date": "2026-12-01"},
         ),
         Node(
             id="evt_occ",
@@ -68,7 +67,7 @@ def _seed(db_path: Path) -> None:
             name="Weak Rumor View", summary="",
             facets={
                 "view_type": "rumor",
-                "stance": "cautious",
+                "sentiment": "negative",
                 "support_strength": "weak",
                 "conviction": "low",
                 "as_of": "2026-11-01",
@@ -80,7 +79,7 @@ def _seed(db_path: Path) -> None:
             name="Strong Analyst View", summary="",
             facets={
                 "view_type": "analyst_report",
-                "stance": "outperform",
+                "sentiment": "positive",
                 "support_strength": "strong",
                 "conviction": "high",
                 "as_of": "2026-11-02",
@@ -93,7 +92,7 @@ def _seed(db_path: Path) -> None:
             facets={
                 "view_type": "consensus",
                 "status": "active",
-                "stance": "buy",
+                "sentiment": "positive",
                 "support_strength": "moderate",
                 "conviction": "medium",
                 "as_of": "2026-11-03",
@@ -103,10 +102,10 @@ def _seed(db_path: Path) -> None:
         Node(id="thm_acc", node_type="theme", name="Accelerating Stage Theme", summary="", facets={"stage": "accelerating"}),
     ]
     edges = [
-        Edge(id="e_up", from_id="evt_up", to_id="ent_aapl", relation="ABOUT", facets={"basis": "extracted"}),
-        Edge(id="e_weak", from_id="vw_weak", to_id="ent_aapl", relation="ABOUT", facets={"basis": "extracted"}),
-        Edge(id="e_occ_q", from_id="evt_occ", to_id="ent_qcom", relation="ABOUT", facets={"basis": "extracted"}),
-        Edge(id="e_occ_a", from_id="evt_occ", to_id="ent_aapl", relation="RELATES_TO", facets={"basis": "extracted"}),
+        Edge(id="e_up", from_id="evt_up", to_id="ent_aapl", relation="RELATES_TO", facets={"basis": "extracted"}),
+        Edge(id="e_weak", from_id="vw_weak", to_id="ent_aapl", relation="RELATES_TO", facets={"basis": "extracted"}),
+        Edge(id="e_occ_q", from_id="evt_occ", to_id="ent_qcom", relation="RELATES_TO", facets={"basis": "extracted"}),
+        Edge(id="e_occ_a", from_id="evt_occ", to_id="ent_aapl", relation="SUPPORTS", facets={"basis": "extracted"}),
         Edge(id="e_strong", from_id="vw_strong", to_id="ent_aapl", relation="SUPPORTS", facets={"basis": "extracted"}),
         Edge(id="e_thm", from_id="ent_aapl", to_id="thm_acc", relation="EXPOSED_TO", facets={"basis": "extracted"}),
     ]
@@ -156,7 +155,6 @@ def _expected_options() -> dict[str, set[str]]:
         },
         "status": {f"{nt}:{m}" for nt in ("event", "view") for m in NODE_FACET_VOCABS[nt]["status"].members},
         "sentiment": set(SENTIMENT_FILTER_VALUES),
-        "stance": set(STANCE.members),
         "support_strength": set(SUPPORT_STRENGTH.members),
         "conviction": set(CONVICTION.members),
         "relation": {spec.name for spec in load_registry(REGISTRY_PATH).relations},
@@ -165,7 +163,7 @@ def _expected_options() -> dict[str, set[str]]:
 
 @pytest.mark.parametrize(
     "select_name",
-    ["node_type", "subtype", "status", "sentiment", "stance", "support_strength", "conviction", "relation"],
+    ["node_type", "subtype", "status", "sentiment", "support_strength", "conviction", "relation"],
 )
 def test_search_select_lists_exactly_the_ontology_values(seeded: Path, tmp_path: Path, select_name: str) -> None:
     page = _client(seeded, tmp_path).get("/search").text
@@ -179,8 +177,8 @@ def test_search_select_lists_exactly_the_ontology_values(seeded: Path, tmp_path:
         ({"status": "view:active"}, {"vw_cons"}),
         ({"support_strength": "weak"}, {"vw_weak"}),
         ({"conviction": "high"}, {"vw_strong"}),
-        ({"node_type": "event", "relation": "ABOUT"}, {"evt_up", "evt_occ"}),
-        ({"entity_id": "ent_aapl", "relation": "ABOUT"}, {"evt_up", "vw_weak"}),
+        ({"node_type": "event", "relation": "RELATES_TO"}, {"evt_up", "evt_occ"}),
+        ({"entity_id": "ent_aapl", "relation": "RELATES_TO"}, {"evt_up", "vw_weak"}),
     ],
     ids=["status-event", "status-view", "support_strength", "conviction", "relation-any", "relation-entity"],
 )
@@ -221,7 +219,6 @@ def test_bare_subtype_and_existing_filters_keep_todays_results(seeded: Path, tmp
 
     client = _client(seeded, tmp_path)
     assert _result_ids(client, subtype="rumor") == {"vw_weak", "evt_rum"}
-    assert _result_ids(client, stance="cautious") == {"vw_weak"}
     assert _result_ids(client, sentiment="negative") == {"evt_occ", "vw_weak"}
     assert _result_ids(client, node_type="event", date_from="2026-09-15", date_to="2026-10-15") == {"evt_occ"}
     assert _result_ids(client, source_file="QCOM/") == {"evt_occ"}
@@ -234,6 +231,7 @@ def test_search_without_registry_hides_only_the_relation_filter(seeded: Path, tm
     assert r.status_code == 200
     assert _select_values(r.text, "relation") is None
     expected = _expected_options()
-    for name in ("node_type", "subtype", "status", "sentiment", "stance", "support_strength", "conviction"):
+    assert _select_values(r.text, "stance") is None
+    for name in ("node_type", "subtype", "status", "sentiment", "support_strength", "conviction"):
         assert _select_values(r.text, name) == expected[name], name
     assert _result_ids(client, support_strength="weak") == {"vw_weak"}

@@ -771,7 +771,7 @@ def test_note_reader_can_correct_both_relationship_endpoints(tmp_path: Path) -> 
             ))
         db.upsert_node(Node(
             id="fact", name="An announcement", summary="", node_type="event",
-            facets={"event_type": "fact"},
+            facets={"event_type": "news"},
         ))
         db.upsert_ingestion_log("note.md", "note", hashlib.sha256(source.read_bytes()).hexdigest(),
                                 entity_ids=("a", "b"))
@@ -909,7 +909,7 @@ def test_note_reader_adds_and_deletes_entities(tmp_path: Path) -> None:
             ))
         db.upsert_node(Node(
             id="announcement", name="Announcement", summary="", node_type="event",
-            facets={"event_type": "fact"},
+            facets={"event_type": "news"},
         ))
         db.upsert_ingestion_log("note.md", "note", content_hash, entity_ids=())
         db.upsert_ingestion_log("peer.md", "peer", "peer-hash", entity_ids=("alpha", "beta"))
@@ -1049,7 +1049,7 @@ def _correction_workspace(root: Path) -> tuple[Settings, TestClient, Any]:
             db.upsert_node(Node(id=node_id, name=name, summary="", node_type="entity",
                                 facets={"entity_type": "company", "sector": "Industrial"}))
         db.upsert_node(Node(id="fact", name="An announcement", summary="", node_type="event",
-                            facets={"event_type": "fact"}))
+                            facets={"event_type": "news"}))
         db.upsert_ingestion_log("note.md", "note", hashlib.sha256(_FIXTURE_SOURCE.encode()).hexdigest(),
                                 entity_ids=("a", "b"))
         db.upsert_edge(Edge(id="original", from_id="a", to_id="b", relation="BUY",
@@ -1507,14 +1507,14 @@ def _replacement_workspace(root: Path) -> tuple[Settings, TestClient, Any]:
         ):
             db.upsert_node(Node(id=node_id, name=f"Launch {node_id}", summary="", node_type="event", source_doc_id="note",
                                 facets={"event_type": "news", **facets}))
-        db.upsert_edge(Edge(id="about", from_id="new", to_id="a", relation="ABOUT", source_doc_id="note",
+        db.upsert_edge(Edge(id="about", from_id="new", to_id="a", relation="RELATES_TO", source_doc_id="note",
                             facets={"basis": "extracted"}))
     return settings, client, llm
 
 
 class _ConsensusLLM(FakeWebLLM):
     def synthesize_consensus(self, **kwargs: Any) -> ConsensusSynthesis:
-        return ConsensusSynthesis(stance="buy", support_strength="strong", conviction="high", summary="Up.", pillars=["Demand"])
+        return ConsensusSynthesis(sentiment="positive", support_strength="strong", conviction="high", summary="Up.", pillars=["Demand"])
 
 
 def _note_edge_id(settings: Settings, relation: str) -> str:
@@ -1547,10 +1547,10 @@ def test_only_a_correction_that_is_all_event_replacement_skips_the_consensus_ref
     assert refreshed(_DELETE_URL, edge_id=_note_edge_id(settings, "SUPERSEDES")) == []
 
     # A mark made from another relationship, or turned into one, still refreshes.
-    assert refreshed(_EDIT_URL, edge_id=_note_edge_id(settings, "ABOUT"),
+    assert refreshed(_EDIT_URL, edge_id=_note_edge_id(settings, "RELATES_TO"),
                      changes={"relation": "SUPERSEDES", "to_id": "old"}) == ["a", "b"]
     assert refreshed(_EDIT_URL, edge_id=_note_edge_id(settings, "SUPERSEDES"),
-                     changes={"relation": "ABOUT", "to_id": "a"}) == ["a", "b"]
+                     changes={"relation": "RELATES_TO", "to_id": "a"}) == ["a", "b"]
 
 
 def test_a_replacement_outside_the_newer_events_note_or_in_a_loop_says_why(tmp_path: Path) -> None:

@@ -151,11 +151,11 @@ class _NewsLLM:
                                       aliases=["NVDA"], entity_type="company")],
             events=[ExtractedEvent(temp_id=f"ev{i}", name=name, summary=f"{name}.", event_type="news",
                                    event_date=day) for i, (name, day) in enumerate(events)],
-            edges=[ExtractedEdge(from_ref=f"ev{i}", to_ref="e_nvda", relation="ABOUT") for i in range(len(events))],
+            edges=[ExtractedEdge(from_ref=f"ev{i}", to_ref="e_nvda", relation="RELATES_TO") for i in range(len(events))],
         )
 
     def synthesize_consensus(self, *, company: Node, events: list[Node], **_: Any) -> ConsensusSynthesis:
-        return ConsensusSynthesis(stance="buy", support_strength="strong", conviction="high", summary=CONSENSUS,
+        return ConsensusSynthesis(sentiment="positive", support_strength="strong", conviction="high", summary=CONSENSUS,
                                   pillars=["Rubin ramp"], supporting_node_ids=[ev.id for ev in events])
 
     def suggest_evidence(self, *, theses: list[Any], records: list[Any], **_: Any) -> Any:
@@ -632,7 +632,7 @@ def test_a_writable_open_rebuilds_an_old_notes_entity_list_and_makes_it_correcta
         # A held edge to TSMC is the note's own; a synthesized edge to AMD is not.
         conn.execute("INSERT INTO pending_edges VALUES ('held', ?, ?, 'UNREVIEWED_RELATION', '{}', ?, '2025-01-01')",
                      (event, tsmc, doc_id))
-        conn.execute("INSERT INTO edges VALUES ('synth', ?, ?, 'ABOUT', '{\"basis\": \"synthesized\"}', ?, "
+        conn.execute("INSERT INTO edges VALUES ('synth', ?, ?, 'RELATES_TO', '{\"basis\": \"synthesized\"}', ?, "
                      "'2025-01-01')", (event, amd, doc_id))
         # Recorded lists an analyst has already corrected: one shortened, one emptied.
         conn.execute("DELETE FROM note_entities WHERE entity_id = ? AND doc_id = (SELECT doc_id FROM ingestion_log "

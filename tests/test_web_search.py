@@ -66,7 +66,6 @@ def test_web_nav_and_advanced_search_filters(tmp_path: Path) -> None:
             summary="Channel rumor warns on QCOM share loss.",
             facets={
                 "view_type": "rumor",
-                "stance": "cautious",
                 "sentiment": "negative",
                 "support_strength": "weak",
                 "conviction": "medium",
@@ -81,7 +80,7 @@ def test_web_nav_and_advanced_search_filters(tmp_path: Path) -> None:
             name="Legacy Product Fact",
             summary="Earlier unannotated observation.",
             facets={
-                "event_type": "fact",
+                "event_type": "news",
                 "event_date": "2026-09-01",
                 "status": "occurred",
                 "source": {"file_path": "AAPL/2026-09-01_old.md"},
@@ -95,7 +94,7 @@ def test_web_nav_and_advanced_search_filters(tmp_path: Path) -> None:
                 id="ed_aapl",
                 from_id="evt_modem",
                 to_id="ent_aapl",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "positive", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
@@ -105,16 +104,16 @@ def test_web_nav_and_advanced_search_filters(tmp_path: Path) -> None:
                 id="ed_qcom",
                 from_id="evt_modem",
                 to_id="ent_qcom",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "negative", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
         )
         db.upsert_edge(
-            Edge(id="ed_vw", from_id="vw_rumor", to_id="ent_qcom", relation="ABOUT", source_doc_id="doc_2", facets={"basis": "extracted"})
+            Edge(id="ed_vw", from_id="vw_rumor", to_id="ent_qcom", relation="RELATES_TO", source_doc_id="doc_2", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="ed_leg", from_id="evt_legacy", to_id="ent_aapl", relation="ABOUT", source_doc_id="doc_0", facets={"basis": "extracted"})
+            Edge(id="ed_leg", from_id="evt_legacy", to_id="ent_aapl", relation="RELATES_TO", source_doc_id="doc_0", facets={"basis": "extracted"})
         )
 
     settings = Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path)
@@ -146,7 +145,7 @@ def test_web_nav_and_advanced_search_filters(tmp_path: Path) -> None:
     assert "Legacy Product Fact" not in r_neg.text
 
     # The write boundary stored the `cautious` alias as its member, `bearish`.
-    r_rumor = client.get("/search", params={"node_type": "view", "subtype": "rumor", "stance": "bearish"})
+    r_rumor = client.get("/search", params={"node_type": "view", "subtype": "rumor", "sentiment": "negative"})
     assert r_rumor.status_code == 200
     assert "Modem Loss Rumor" in r_rumor.text
     assert "In-House Modem Launch" not in r_rumor.text
@@ -330,7 +329,7 @@ def test_search_new_filter_chips_and_labels_in_every_locale(tmp_path: Path, lang
             "status": "event:upcoming",
             "support_strength": "weak",
             "conviction": "high",
-            "relation": "ABOUT",
+            "relation": "RELATES_TO",
         },
     )
     assert r.status_code == 200

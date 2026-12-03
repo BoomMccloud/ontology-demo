@@ -514,8 +514,8 @@ def inspect(
             ent_table.add_column(translate("cli.col_consensus", lang=resolved_lang), style="cyan")
             for ent in store.list_nodes(node_type="entity", limit=200):
                 cons = store.get_entity_consensus(ent.id)
-                stance = (
-                    f"{translate_enum('stance', cons.facets.get('stance', '?'), lang=resolved_lang)} "
+                sentiment = (
+                    f"{translate_enum('sentiment', cons.facets.get('sentiment', '?'), lang=resolved_lang)} "
                     f"({translate_enum('conviction', cons.facets.get('conviction', '?'), lang=resolved_lang)})"
                     if cons is not None
                     else "-"
@@ -525,7 +525,7 @@ def inspect(
                     ent.name,
                     translate_enum("entity_type", str(ent.facets.get("entity_type", "")), lang=resolved_lang),
                     ", ".join(ent.aliases),
-                    stance,
+                    sentiment,
                 )
             console.print(ent_table)
 
@@ -563,7 +563,7 @@ def inspect(
             ov = store.get_entity_overview(node.id)
             cons = ov["consensus"]
             cons_text = (
-                f"{translate('cli.stance_line', lang=resolved_lang, stance=translate_enum('stance', cons['facets'].get('stance'), lang=resolved_lang), strength=translate_enum('support_strength', cons['facets'].get('support_strength'), lang=resolved_lang), conviction=translate_enum('conviction', cons['facets'].get('conviction'), lang=resolved_lang))}\n"
+                f"{translate('cli.consensus_line', lang=resolved_lang, sentiment=translate_enum('sentiment', cons['facets'].get('sentiment'), lang=resolved_lang), strength=translate_enum('support_strength', cons['facets'].get('support_strength'), lang=resolved_lang), conviction=translate_enum('conviction', cons['facets'].get('conviction'), lang=resolved_lang))}\n"
                 f"{translate('cli.summary_label', lang=resolved_lang)} {cons['summary']}\n"
                 f"{translate('cli.pillars_label', lang=resolved_lang)} {cons['facets'].get('pillars', [])}"
                 if cons
@@ -655,11 +655,11 @@ def inspect(
             t.add_column(translate("cli.col_consensus", lang=resolved_lang))
             t.add_column(translate("ontology.col_links", lang=resolved_lang))
             for row in res["companies"]:
-                stance_raw = row.get("consensus_stance")
-                stance_label = (
-                    translate_enum("stance", stance_raw, lang=resolved_lang) if stance_raw else "-"
+                sentiment_raw = row.get("consensus_sentiment")
+                sentiment_label = (
+                    translate_enum("sentiment", sentiment_raw, lang=resolved_lang) if sentiment_raw else "-"
                 )
-                t.add_row(row["company"]["name"], stance_label, str(row.get("links")))
+                t.add_row(row["company"]["name"], sentiment_label, str(row.get("links")))
             console.print(t)
         else:
             console.print(
@@ -952,7 +952,7 @@ def _render_audit_report(
                 co.name,
                 co.ticker or "-",
                 str(co.signal_count),
-                co.consensus_stance or ("yes" if co.has_consensus else "-"),
+                co.consensus_sentiment or ("yes" if co.has_consensus else "-"),
                 nearest,
             )
         console.print(t)

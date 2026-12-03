@@ -68,8 +68,8 @@ def _seed(db: OntologyDB) -> None:
         db.upsert_node(node, embedding=_vec(i))
     db.upsert_ingestion_log("notes/live.md", "doc_live", "hash_live", datetime.now(UTC).isoformat())
     for edge in [
-        _edge("e_live_about", "evt_live", "ABOUT", "ent_acme", "doc_live"),
-        _edge("e_orphan_about", "evt_orphan", "ABOUT", "ent_beta", "doc_orphan"),
+        _edge("e_live_about", "evt_live", "RELATES_TO", "ent_acme", "doc_live"),
+        _edge("e_orphan_about", "evt_orphan", "RELATES_TO", "ent_beta", "doc_orphan"),
         _edge("e_partner", "ent_acme", "COMPETES_WITH", "ent_beta", "doc_live"),
         _edge("e_employee", "ent_acme", "HAS_EMPLOYEE", "ent_jane", "doc_live"),
     ]:
@@ -121,7 +121,7 @@ def test_repair_removes_orphan_artifacts_and_canonicalizes_edges(tmp_path: Path)
         assert db.get_node("ent_beta") is not None
 
         edges = _edges(db)
-        assert ("evt_live", "ABOUT", "ent_acme") in edges
+        assert ("evt_live", "RELATES_TO", "ent_acme") in edges
         assert ("ent_acme", "COMPETE", "ent_beta") in edges
         assert ("ent_jane", "WORKS_AT", "ent_acme") in edges
         assert {rel for _, rel, _ in edges}.isdisjoint({"COMPETES_WITH", "HAS_EMPLOYEE"})
@@ -134,7 +134,7 @@ def test_repair_merges_exact_duplicates_within_same_type_only(tmp_path: Path) ->
         db.upsert_node(_entity("ent_gamma_person", "Gamma Labs", "person"), embedding=_vec(2))
         db.upsert_node(_event("evt_g", "Gamma Event", "doc_g"), embedding=_vec(3))
         db.upsert_ingestion_log("notes/g.md", "doc_g", "hash_g", datetime.now(UTC).isoformat())
-        db.upsert_edge(_edge("e_g_a", "evt_g", "ABOUT", "ent_gamma_a", "doc_g"))
+        db.upsert_edge(_edge("e_g_a", "evt_g", "RELATES_TO", "ent_gamma_a", "doc_g"))
         insert_legacy_edge(db, _edge("e_g_b", "evt_g", "MENTIONS", "ent_gamma_b", "doc_g"))
 
         repair_ontology = _load_repair_ontology()
@@ -151,7 +151,7 @@ def test_repair_merges_exact_duplicates_within_same_type_only(tmp_path: Path) ->
         assert not _has_vector(db, loser)
         assert {"GML", "Gamma Laboratories"} <= set(survivor.aliases)
         # Edges are repointed to the survivor, not dropped.
-        assert {("evt_g", "ABOUT", survivor.id), ("evt_g", "MENTIONS", survivor.id)} <= _edges(db)
+        assert {("evt_g", "RELATES_TO", survivor.id), ("evt_g", "MENTIONS", survivor.id)} <= _edges(db)
         # A same-named entity of a different entity_type is not merged.
         assert db.get_node("ent_gamma_person") is not None
 
@@ -292,7 +292,7 @@ def test_repair_applies_only_approved_merge_suggestions(tmp_path: Path) -> None:
             db.upsert_node(node, embedding=_vec(i))
         db.upsert_node(_event("evt_omega", "Omega Contract", "doc_omega"), embedding=_vec(6))
         db.upsert_ingestion_log("notes/omega.md", "doc_omega", "hash_omega", datetime.now(UTC).isoformat())
-        db.upsert_edge(_edge("e_omega_a", "evt_omega", "ABOUT", "ent_omega_a", "doc_omega"))
+        db.upsert_edge(_edge("e_omega_a", "evt_omega", "RELATES_TO", "ent_omega_a", "doc_omega"))
         insert_legacy_edge(db, _edge("e_omega_b", "evt_omega", "MENTIONS", "ent_omega_b", "doc_omega"))
 
         report = _load_repair_ontology()(db, registry)
@@ -304,7 +304,7 @@ def test_repair_applies_only_approved_merge_suggestions(tmp_path: Path) -> None:
         loser = ({"ent_omega_a", "ent_omega_b"} - {survivor.id}).pop()
         assert not _has_vector(db, loser)
         assert {"Omega Grid", "Omega Grid Solutions", "OGS"} <= set(survivor.aliases) | {survivor.name}
-        assert {("evt_omega", "ABOUT", survivor.id), ("evt_omega", "MENTIONS", survivor.id)} <= _edges(db)
+        assert {("evt_omega", "RELATES_TO", survivor.id), ("evt_omega", "MENTIONS", survivor.id)} <= _edges(db)
         assert survivor.id in report.merged_survivor_ids
         assert getattr(report, "approved_merges_applied", None) == 1, (
             "RepairReport does not count approved merge suggestions applied"
@@ -331,7 +331,7 @@ def _consensus(node_id: str) -> Node:
         node_type="view",
         name=f"Consensus {node_id}",
         summary="House view.",
-        facets={"view_type": "consensus", "stance": "buy", "pillars": ["Demand holds"]},
+        facets={"view_type": "consensus", "sentiment": "positive", "pillars": ["Demand holds"]},
     )
 
 
@@ -352,7 +352,7 @@ def test_repair_backfills_edge_basis_and_is_idempotent(tmp_path: Path) -> None:
             node_type="view",
             name="Bear Channel Check",
             summary="Orders slipping.",
-            facets={"view_type": "channel_check", "stance": "bearish"},
+            facets={"view_type": "analyst_report", "sentiment": "negative"},
             source_doc_id="doc_live",
         )
         db.upsert_node(bear, embedding=_vec(5))
@@ -361,7 +361,7 @@ def test_repair_backfills_edge_basis_and_is_idempotent(tmp_path: Path) -> None:
                 id="e_bear_about",
                 from_id="vw_bear",
                 to_id="ent_acme",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"role": "subject", "confidence": "high", "basis": "extracted"},
                 source_doc_id="doc_live",
             )
@@ -374,7 +374,7 @@ def test_repair_backfills_edge_basis_and_is_idempotent(tmp_path: Path) -> None:
 
         consensus_ids = {"vw_cons_old", "vw_cons_new"}
         assert {rel for f, rel, t, _ in _edge_rows(db) if {f, t} & consensus_ids} >= {
-            "ABOUT",
+            "RELATES_TO",
             "SUPPORTS",
             "CONTRADICTS",
             "SUPERSEDES",
@@ -392,7 +392,7 @@ def test_repair_backfills_edge_basis_and_is_idempotent(tmp_path: Path) -> None:
             if facets.get("basis") != ("synthesized" if {f, t} & consensus_ids else "extracted")
         ]
         assert wrong == [], f"edges with the wrong or missing basis after repair: {wrong}"
-        bear_about = next(facets for f, rel, t, facets in rows if (f, rel, t) == ("vw_bear", "ABOUT", "ent_acme"))
+        bear_about = next(facets for f, rel, t, facets in rows if (f, rel, t) == ("vw_bear", "RELATES_TO", "ent_acme"))
         assert bear_about["role"] == "subject" and bear_about["confidence"] == "high"
 
         before = _snapshot(db)
@@ -447,7 +447,7 @@ def test_repair_drops_unknown_optional_enums_on_nodes_and_edges(tmp_path: Path) 
         db.upsert_node(_entity("ent_acme", "Acme", "company"), embedding=_vec(0))
         db.upsert_node(_event("evt_a", "Acme News", "doc_a"), embedding=_vec(1))
         db.upsert_ingestion_log("notes/a.md", "doc_a", "hash_a", datetime.now(UTC).isoformat())
-        db.upsert_edge(_edge("e_a", "evt_a", "ABOUT", "ent_acme", "doc_a"))
+        db.upsert_edge(_edge("e_a", "evt_a", "RELATES_TO", "ent_acme", "doc_a"))
         # Legacy rows written before optional enums were checked against their vocabulary.
         db.conn.execute(
             "UPDATE nodes SET facets_json = ? WHERE id = 'evt_a'",

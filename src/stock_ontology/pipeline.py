@@ -23,7 +23,6 @@ from stock_ontology.models import (
     ExtractionResult,
     Node,
     NodeType,
-    derive_sentiment_from_stance,
     facets_list_to_dict,
     normalize_sentiment,
 )
@@ -686,7 +685,8 @@ class IngestionPipeline:
         for ev in extraction.events:
             node = _build_event_node(
                 ev,
-                event_type=self._required_subtype(ev, "event_type"),
+                # An omitted type is the model default, `news`; an unknown one stays None, so the write is refused.
+                event_type=ev.event_type,
                 doc_id=doc_id,
                 source_meta=source_meta,
                 now=now,
@@ -877,8 +877,7 @@ class IngestionPipeline:
         facets.update(
             {
                 "view_type": "consensus",
-                "stance": syn.stance,
-                "sentiment": derive_sentiment_from_stance(syn.stance) or "neutral",
+                "sentiment": syn.sentiment,
                 "support_strength": syn.support_strength,
                 "conviction": syn.conviction,
                 "status": "active",
@@ -889,7 +888,7 @@ class IngestionPipeline:
         cons_node = Node(
             id=_make_node_id("vw_cons", company.name),
             node_type="view",
-            name=f"Consensus: {syn.stance.title()} {company.name}",
+            name=f"Consensus: {syn.sentiment.title()} {company.name}",
             summary=syn.summary.strip(),
             aliases=[],
             facets=self.registry.drop_uncoercible_optional("view", facets),
@@ -1383,11 +1382,8 @@ def _build_view_node(
     if vtype == "consensus":
         vtype = "pm_view"
     facets["view_type"] = vtype
-    facets["stance"] = vw.stance
-    # Precedence: extracted field, then a sentiment facet, then the stance.
-    facets["sentiment"] = _resolve_sentiment(
-        vw.sentiment, facets.get("sentiment"), derive_sentiment_from_stance(facets["stance"])
-    )
+    # Precedence: extracted field, then a sentiment facet.
+    facets["sentiment"] = _resolve_sentiment(vw.sentiment, facets.get("sentiment"))
     facets["support_strength"] = vw.support_strength
     facets["conviction"] = vw.conviction
     if vw.as_of:

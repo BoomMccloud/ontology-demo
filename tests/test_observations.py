@@ -83,12 +83,12 @@ ENTITIES: dict[str, Any] = {
 EVENTS: dict[str, Any] = {
     "events": [{"temp_id": "ev1", "name": "Results out", "summary": "s", "event_type": "news", "status": "occurred",
                 "event_date": "2026-11-20", "facets": []}],
-    "edges": [{"from_ref": "ev1", "to_ref": "{Apple}", "relation": "ABOUT"}],
+    "edges": [{"from_ref": "ev1", "to_ref": "{Apple}", "relation": "RELATES_TO"}],
 }
 VIEWS: dict[str, Any] = {
     "views": [{"temp_id": "v1", "name": "Analyst view", "summary": "s", "view_type": "analyst_report",
-               "stance": "bullish", "as_of": "2026-11-20", "facets": []}],
-    "edges": [{"from_ref": "v1", "to_ref": "{Apple}", "relation": "ABOUT"}],
+               "sentiment": "positive", "as_of": "2026-11-20", "facets": []}],
+    "edges": [{"from_ref": "v1", "to_ref": "{Apple}", "relation": "RELATES_TO"}],
 }
 
 
@@ -129,7 +129,7 @@ class _LLM(BaseLLMProvider):
             self.fail_next.remove(kind)
             raise RuntimeError("provider down")  # noqa: TRY003
         if schema is ConsensusSynthesis:
-            return ConsensusSynthesis(stance="bullish", support_strength="moderate", conviction="medium",
+            return ConsensusSynthesis(sentiment="positive", support_strength="moderate", conviction="medium",
                                       summary="s", pillars=["p"])
         parts = {"EntityStageResult": [ENTITIES], "EventStageResult": [EVENTS], "ViewStageResult": [VIEWS],
                  "ExtractionResult": [ENTITIES, EVENTS, VIEWS]}

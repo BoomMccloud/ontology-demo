@@ -40,7 +40,6 @@ PERSON_FACET_KEYS = ("role", "organization", "credibility", "title", "firm")
 CONSENSUS_CORE_KEYS = {
     "view_type",
     "status",
-    "stance",
     "sentiment",
     "support_strength",
     "conviction",
@@ -77,7 +76,7 @@ def _load_entities_split(
                     "sector": ent.facets.get("sector", ""),
                     "facets": ent.facets,
                     "consensus": {
-                        "stance": cons["facets"].get("stance", ""),
+                        "sentiment": cons["facets"].get("sentiment", ""),
                         "conviction": cons["facets"].get("conviction", ""),
                         "support_strength": cons["facets"].get("support_strength", ""),
                         "as_of": cons["facets"].get("as_of", ""),
@@ -253,7 +252,6 @@ class ViewRow:
     id: str
     name: str
     summary: str
-    stance: str | None
     sentiment: str | None
     support_strength: str | None
     view_type: str | None
@@ -303,7 +301,7 @@ class ConsensusSummary:
 
     name: str
     summary: str
-    stance: str | None
+    sentiment: str | None
     support_strength: str | None
     conviction: str | None
     as_of: str | None
@@ -315,7 +313,7 @@ class ConsensusSummary:
 class PriorConsensusRow:
     """One superseded consensus in the history list."""
 
-    stance: str
+    sentiment: str
     as_of: str
     summary: str
 
@@ -376,7 +374,7 @@ class ThemeEvidenceItem:
     id: str
     name: str
     date: str | None
-    # Set only from the company's own ABOUT edge, never inherited from the event or view.
+    # Set only from the company's own RELATES_TO edge, never inherited from the event or view.
     sentiment: str | None
     marks: tuple[EventMark, ...] = ()
 
@@ -593,7 +591,6 @@ def _view_row(item: dict[str, Any], data_dir: Path | None) -> ViewRow:
         id=str(item["id"]),
         name=str(item.get("name", "")),
         summary=str(item.get("summary", "")),
-        stance=_text(facets.get("stance")),
         sentiment=sentiment,
         support_strength=_text(facets.get("support_strength")),
         view_type=None if view_type is None else str(view_type),
@@ -666,7 +663,7 @@ def _consensus_summary(cons: dict[str, Any], lang: str) -> ConsensusSummary:
     return ConsensusSummary(
         name=str(cons.get("name", "")),
         summary=str(cons.get("summary", "")),
-        stance=_text(cf.get("stance")),
+        sentiment=_text(cf.get("sentiment")),
         support_strength=_text(cf.get("support_strength")),
         conviction=_text(cf.get("conviction")),
         as_of=_text(cf.get("as_of")),
@@ -678,7 +675,7 @@ def _consensus_summary(cons: dict[str, Any], lang: str) -> ConsensusSummary:
 def _prior_consensus_row(cons: dict[str, Any]) -> PriorConsensusRow:
     cf = cons.get("facets", {})
     return PriorConsensusRow(
-        stance=str(cf.get("stance", "unknown")),
+        sentiment=str(cf.get("sentiment", "unknown")),
         as_of=str(cf.get("as_of", "")),
         summary=str(cons.get("summary", "")),
     )
@@ -777,7 +774,7 @@ def _theme_evidence(
             if (
                 edge["neighbor"]["id"] == company_id
                 and not is_synthesized_edge(edge.get("facets"))
-                and _canonical_relation(db, edge["relation"]) == "ABOUT"
+                and _canonical_relation(db, edge["relation"]) == "RELATES_TO"
             ):
                 sentiment = reconcile_sentiment(sentiment, (edge.get("facets") or {}).get("sentiment"))
         facets = link.get("facets") or {}
@@ -1110,7 +1107,7 @@ def build_theme_context(
         eff_sent, sent_src = resolve_item_sentiment(nb.get("facets", {}), edge_facets)
         rank = (
             1 if edge_facets.get("sentiment") else 0,
-            1 if rel in ("SUPPORTS", "CONTRADICTS", "ABOUT") else 0,
+            1 if rel in ("SUPPORTS", "CONTRADICTS", "RELATES_TO") else 0,
         )
         entry = {
             **nb,

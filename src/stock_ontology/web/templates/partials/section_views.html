@@ -4,7 +4,7 @@
   <table class="catalog-table">
     <thead>
       <tr>
-        <th class="u-w-18pct">{{ t('section.views_col_stance') }}</th>
+        <th class="u-w-18pct">{{ t('section.views_col_sentiment') }}</th>
         <th class="u-w-24pct">{{ t('section.views_col_view') }}</th>
         <th>{{ t('section.views_col_thesis') }}</th>
       </tr>
@@ -13,9 +13,6 @@
       {% for vw in views %}
         <tr id="node-{{ vw.id }}">
           <td>
-            {% if vw.stance %}
-              <span class="badge badge-{{ vw.stance }}">{{ t_enum('stance', vw.stance) }}</span>
-            {% endif %}
             {% if vw.sentiment %}
               <span class="badge badge-{{ vw.sentiment }}">{{ t_enum('sentiment', vw.sentiment) }}</span>
             {% endif %}

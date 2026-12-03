@@ -142,7 +142,7 @@ def test_web_home_entity_theme_search_and_clippy_chat(tmp_path: Path) -> None:
     assert r_chat1.status_code == 200
     body1 = r_chat1.json()
     sid = body1["session_id"]
-    assert "bullish" in body1["reply"].lower()
+    assert "positive" in body1["reply"].lower()
     assert "user turns=1" in body1["reply"]
     assert body1["tools_used"] == ["get_entity_overview"]
 
@@ -195,7 +195,7 @@ def test_web_multilingual_pages_preserve_original_notes(tmp_path: Path, lang: st
     assert translate("home.product_desc", lang=lang) in home_text
     assert translate("rail.companies", lang=lang) in home_text
     assert translate("rail.themes", lang=lang) in home_text
-    assert "badge-bullish" in r_home.text
+    assert "badge-positive" in r_home.text
     assert "badge-accelerating" in r_home.text
     assert "NVIDIA" in r_home.text
 
@@ -376,7 +376,7 @@ def test_web_clean_reader_pages_no_db_ids_plumbing_or_italic_markers(tmp_path: P
             name="DocId Only Event",
             summary="Legacy observation without file_path.",
             facets={
-                "event_type": "fact",
+                "event_type": "news",
                 "event_date": "2026-11-10",
                 "source": {"doc_id": "doc_internal_secret_999"},
             },
@@ -384,9 +384,9 @@ def test_web_clean_reader_pages_no_db_ids_plumbing_or_italic_markers(tmp_path: P
         )
         for idx, n in enumerate([comp, thm, evt_bridge, evt_docid_only]):
             db.upsert_node(n, embedding=unit_vec(idx))
-        db.upsert_edge(Edge(id="e1", from_id=evt_bridge.id, to_id=comp.id, relation="ABOUT", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="e1", from_id=evt_bridge.id, to_id=comp.id, relation="RELATES_TO", facets={"basis": "extracted"}))
         db.upsert_edge(Edge(id="e2", from_id=evt_bridge.id, to_id=thm.id, relation="SUPPORTS", facets={"basis": "extracted"}))
-        db.upsert_edge(Edge(id="e3", from_id=evt_docid_only.id, to_id=comp.id, relation="ABOUT", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="e3", from_id=evt_docid_only.id, to_id=comp.id, relation="RELATES_TO", facets={"basis": "extracted"}))
 
     data_dir = tmp_path / "data"
     acme_dir = data_dir / "ACME"
@@ -437,10 +437,10 @@ def test_company_page_calls_the_consensus_market_consensus_and_still_lists_a_pm_
     with OntologyDB(db_path, embedding_dim=DIM) as db:
         db.upsert_node(Node(
             id="vw_pm", node_type="view", name="Desk Doubts NVIDIA", summary="Our PM doubts the ramp.",
-            facets={"view_type": "pm_view", "stance": "sell", "as_of": "2026-11-20"},
+            facets={"view_type": "pm_view", "sentiment": "negative", "as_of": "2026-11-20"},
         ), embedding=unit_vec(8))
         db.upsert_edge(Edge(
-            id="ed_pm", from_id="vw_pm", to_id="ent_nvda", relation="ABOUT", facets={"basis": "extracted"},
+            id="ed_pm", from_id="vw_pm", to_id="ent_nvda", relation="RELATES_TO", facets={"basis": "extracted"},
         ))
     client = TestClient(create_app(Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path), llm=FakeWebLLM()))
 

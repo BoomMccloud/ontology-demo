@@ -2,23 +2,6 @@
   "version": 2,
   "relations": [
     {
-      "name": "ABOUT",
-      "description": "Connects an event or view to the entity or theme it concerns.",
-      "from_types": [
-        "event",
-        "view"
-      ],
-      "to_types": [
-        "entity",
-        "theme"
-      ],
-      "aliases": [],
-      "inverse_aliases": [],
-      "alias_facets": {},
-      "symmetric": false,
-      "traversal_group": "core"
-    },
-    {
       "name": "AUTHORED_BY",
       "description": "Connects an event or view to the authoring person or institution.",
       "from_types": [
@@ -93,15 +76,17 @@
     },
     {
       "name": "RELATES_TO",
-      "description": "Connects an event or view to a theme.",
+      "description": "Connects an event or view to the entity or theme it concerns.",
       "from_types": [
         "event",
         "view"
       ],
       "to_types": [
+        "entity",
         "theme"
       ],
       "aliases": [
+        "ABOUT",
         "RELATED_TO"
       ],
       "inverse_aliases": [],
@@ -394,14 +379,12 @@
       "event": {
         "event_type": {
           "members": {
-            "fact": "An objective observation or data point.",
-            "news": "A reported news item.",
+            "news": "Information that can be publicly confirmed, such as a reported news item or sourced government data.",
             "earnings": "An earnings release or results call.",
-            "catalyst": "A dated future event that may move the stock.",
-            "meeting": "A meeting, call or conference with a company or expert."
+            "meeting": "Private information, such as a meeting, call or conference with a company, expert or channel contact."
           },
           "aliases": {},
-          "fallback": "fact"
+          "fallback": "news"
         },
         "status": {
           "members": {
@@ -416,12 +399,23 @@
         },
         "sentiment": {
           "members": {
-            "positive": "Good for the subject.",
-            "negative": "Bad for the subject.",
-            "neutral": "No directional impact.",
+            "positive": "Good for the subject, including a bullish call or a buy rating.",
+            "negative": "Bad for the subject, including a bearish call or a sell rating.",
+            "neutral": "No directional impact, including a hold rating.",
             "mixed": "Offsetting effects, or opposite effects on different companies."
           },
-          "aliases": {},
+          "aliases": {
+            "bullish": "positive",
+            "buy": "positive",
+            "outperform": "positive",
+            "overweight": "positive",
+            "bearish": "negative",
+            "sell": "negative",
+            "cautious": "negative",
+            "underperform": "negative",
+            "underweight": "negative",
+            "hold": "neutral"
+          },
           "fallback": null
         }
       },
@@ -431,7 +425,6 @@
             "rumor": "An unconfirmed claim heard in the market.",
             "analyst_report": "A sell-side or independent analyst's take.",
             "pm_view": "A portfolio manager's own view.",
-            "channel_check": "A finding from suppliers, customers or other channel contacts.",
             "consensus": "The market's view of a company, synthesized by the pipeline only."
           },
           "aliases": {
@@ -450,33 +443,25 @@
           },
           "fallback": null
         },
-        "stance": {
-          "members": {
-            "bullish": "Expects the price or fundamentals to improve, including a buy rating.",
-            "bearish": "Expects the price or fundamentals to worsen, including a sell rating.",
-            "neutral": "No directional call, including a hold rating."
-          },
-          "aliases": {
-            "buy": "bullish",
-            "outperform": "bullish",
-            "overweight": "bullish",
-            "sell": "bearish",
-            "cautious": "bearish",
-            "underperform": "bearish",
-            "underweight": "bearish",
-            "hold": "neutral",
-            "unknown": "neutral"
-          },
-          "fallback": "neutral"
-        },
         "sentiment": {
           "members": {
-            "positive": "Good for the subject.",
-            "negative": "Bad for the subject.",
-            "neutral": "No directional impact.",
+            "positive": "Good for the subject, including a bullish call or a buy rating.",
+            "negative": "Bad for the subject, including a bearish call or a sell rating.",
+            "neutral": "No directional impact, including a hold rating.",
             "mixed": "Offsetting effects, or opposite effects on different companies."
           },
-          "aliases": {},
+          "aliases": {
+            "bullish": "positive",
+            "buy": "positive",
+            "outperform": "positive",
+            "overweight": "positive",
+            "bearish": "negative",
+            "sell": "negative",
+            "cautious": "negative",
+            "underperform": "negative",
+            "underweight": "negative",
+            "hold": "neutral"
+          },
           "fallback": null
         },
         "support_strength": {
@@ -514,12 +499,23 @@
     "edge": {
       "sentiment": {
         "members": {
-          "positive": "Good for the subject.",
-          "negative": "Bad for the subject.",
-          "neutral": "No directional impact.",
+          "positive": "Good for the subject, including a bullish call or a buy rating.",
+          "negative": "Bad for the subject, including a bearish call or a sell rating.",
+          "neutral": "No directional impact, including a hold rating.",
           "mixed": "Offsetting effects, or opposite effects on different companies."
         },
-        "aliases": {},
+        "aliases": {
+          "bullish": "positive",
+          "buy": "positive",
+          "outperform": "positive",
+          "overweight": "positive",
+          "bearish": "negative",
+          "sell": "negative",
+          "cautious": "negative",
+          "underperform": "negative",
+          "underweight": "negative",
+          "hold": "neutral"
+        },
         "fallback": null
       },
       "confidence": {
@@ -577,10 +573,6 @@
           "required": true
         },
         "status": {
-          "kind": "enum",
-          "required": false
-        },
-        "stance": {
           "kind": "enum",
           "required": false
         },
@@ -714,7 +706,7 @@
         "summary": "Specialized cloud provider delivering GPU-as-a-Service infrastructure.",
         "signal_count": 2,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "NVIDIA",
           "distance": 0.2052
@@ -736,7 +728,7 @@
         "summary": "Singapore-based data center operator scrutinized for potential China links and GPU diversion.",
         "signal_count": 2,
         "has_consensus": true,
-        "consensus_stance": "bearish",
+        "consensus_sentiment": "negative",
         "nearest_official": {
           "name": "NVIDIA",
           "distance": 0.2806
@@ -758,7 +750,7 @@
         "summary": "AI research and deployment company partnering closely with Microsoft Azure on frontier LLMs.",
         "signal_count": 2,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "Microsoft",
           "distance": 0.1852
@@ -782,7 +774,7 @@
         "summary": "Semiconductor competitor competing with NVIDIA for advanced foundry and CoWoS packaging capacity at TSMC.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "TSMC",
           "distance": 0.1882
@@ -807,7 +799,7 @@
         "summary": "Multinational technology conglomerate partnering with Apple to integrate Gemini foundation model technology into Apple Intelligence.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bullish",
+        "consensus_sentiment": "positive",
         "nearest_official": {
           "name": "Apple",
           "distance": 0.1646
@@ -832,7 +824,7 @@
         "summary": "OSAT packaging partner qualifying packaging/testing in Peoria, Arizona for NVIDIA.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bullish",
+        "consensus_sentiment": "positive",
         "nearest_official": {
           "name": "NVIDIA",
           "distance": 0.1878
@@ -856,7 +848,7 @@
         "summary": "Thermal management and engineered materials firm acquired by Eaton for cold-plate and chip-level cooling.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.2481
@@ -880,7 +872,7 @@
         "summary": "Semiconductor and infrastructure software company providing custom ASICs.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bullish",
+        "consensus_sentiment": "positive",
         "nearest_official": {
           "name": "NVIDIA",
           "distance": 0.1897
@@ -905,7 +897,7 @@
         "summary": "Power management company providing data center switchgear, UPS systems, and chip-level liquid-cooling components.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bullish",
+        "consensus_sentiment": "positive",
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.1441
@@ -930,7 +922,7 @@
         "summary": "Major electronics contract manufacturer and key iPhone assembler expanding production in India.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bullish",
+        "consensus_sentiment": "positive",
         "nearest_official": {
           "name": "Apple",
           "distance": 0.1916
@@ -954,7 +946,7 @@
         "summary": "Ireland-based specialist in liquid-cooling fluid management, commissioning, and thermal load testing in EMEA, acquired by Vertiv.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.1714
@@ -978,7 +970,7 @@
         "summary": "Specialist in liquid-cooling CDUs and cold plates acquired by Schneider Electric.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.1931
@@ -1000,7 +992,7 @@
         "summary": "Neocloud GPU infrastructure provider partnering with Microsoft.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "Microsoft",
           "distance": 0.2138
@@ -1024,7 +1016,7 @@
         "summary": "Semiconductor and telecommunications equipment company facing disintermediation from Apple's in-house modem silicon.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bearish",
+        "consensus_sentiment": "negative",
         "nearest_official": {
           "name": "Apple",
           "distance": 0.196
@@ -1049,7 +1041,7 @@
         "summary": "Global energy management and automation company offering integrated electrical busways, modular data centers, and liquid-cooling solutions.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bullish",
+        "consensus_sentiment": "positive",
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.1699
@@ -1073,7 +1065,7 @@
         "summary": "OSAT back-end packaging and testing partner for NVIDIA.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "bullish",
+        "consensus_sentiment": "positive",
         "nearest_official": {
           "name": "NVIDIA",
           "distance": 0.2171
@@ -1097,7 +1089,7 @@
         "summary": "Provider of microgrid controls, behind-the-meter power architectures, and onsite generation orchestration, acquired by Vertiv for ~$1.45B.",
         "signal_count": 1,
         "has_consensus": true,
-        "consensus_stance": "neutral",
+        "consensus_sentiment": "neutral",
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.188
@@ -1122,7 +1114,7 @@
         "summary": "Global tech giant and operator of Amazon Web Services (AWS), competing with Azure.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "Microsoft",
           "distance": 0.183
@@ -1144,7 +1136,7 @@
         "summary": "AI safety and research company whose models are hosted on Microsoft Foundry.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "Microsoft",
           "distance": 0.2058
@@ -1169,7 +1161,7 @@
         "summary": "Leading Dutch semiconductor equipment manufacturer providing EUV lithography systems critical to advanced nodes.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "TSMC",
           "distance": 0.1348
@@ -1193,7 +1185,7 @@
         "summary": "Major U.S. clean energy and nuclear power producer supplying Microsoft under long-term PPA agreements.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "Microsoft",
           "distance": 0.1702
@@ -1218,7 +1210,7 @@
         "summary": "Taiwanese fabless semiconductor company ramping leading-edge N3/N2 mobile silicon for on-device AI.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "TSMC",
           "distance": 0.1588
@@ -1243,7 +1235,7 @@
         "summary": "Thermal management company focused on ambient heat rejection, dry coolers, and chillers for data centers.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.1678
@@ -1268,7 +1260,7 @@
         "summary": "Electrical connection and protection solutions provider specializing in modular rack-level liquid cooling and CDUs.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "Vertiv",
           "distance": 0.1376
@@ -1292,7 +1284,7 @@
         "summary": "Enterprise software and cloud provider competing and partnering in GPU cloud capacity.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "NVIDIA",
           "distance": 0.1843
@@ -1316,7 +1308,7 @@
         "summary": "Leading memory supplier providing HBM4 with custom logic base dies fabricated at TSMC.",
         "signal_count": 0,
         "has_consensus": false,
-        "consensus_stance": null,
+        "consensus_sentiment": null,
         "nearest_official": {
           "name": "TSMC",
           "distance": 0.1809

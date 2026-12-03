@@ -665,7 +665,7 @@ def build_catalog_context(
                 "name": ent.name,
                 "ticker": str(ent.facets.get("ticker", "")),
                 "sector": str(ent.facets.get("sector", "")),
-                "consensus_stance": str(cons.facets.get("stance", "")) if cons else "",
+                "consensus_sentiment": str(cons.facets.get("sentiment", "")) if cons else "",
             }
             candidates = [ent.name, comp_info["ticker"], *ent.aliases]
             for cand in candidates:

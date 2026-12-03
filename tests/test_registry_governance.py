@@ -393,7 +393,7 @@ def test_database_with_an_older_definition_applied_still_opens_but_a_published_f
     with OntologyDB(db_path) as db:
         db.upsert_consensus_view("AAPL", Node(
             id="old-consensus", node_type="view", name="Old consensus", summary="Written before the rewording.",
-            facets={"view_type": "consensus", "stance": "buy"},
+            facets={"view_type": "consensus", "sentiment": "positive"},
         ), [0.1] * db.embedding_dim, [], [])
         # The applied registry as code with another wording recorded it.
         older = json.loads(db.get_metadata("applied_registry") or "")

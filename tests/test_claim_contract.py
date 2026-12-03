@@ -102,7 +102,7 @@ SEED = "seed.md"
 SHIPPED_REGISTRY = Path(__file__).resolve().parents[1] / "ontology_registry.json"
 CONSENSUS = "Rubin demand is broadening across hyperscalers."
 FAR = "2999-12-31"
-VIEW_TYPES = ("analyst_report", "channel_check", "rumor", "pm_view")
+VIEW_TYPES = ("analyst_report", "rumor", "pm_view")
 CLAIM_KINDS = {f"claim.{kind}" for kind in (
     "thesis.add", "thesis.reword", "thesis.settle", "thesis.reopen", "thesis.remove", "catalyst.add",
     "catalyst.remove", "event.match", "event.did_not_occur", "prediction.grade", "evidence.link",
@@ -153,20 +153,20 @@ NOTES: dict[str, list[_Record]] = {
     TYPES: [
         _Record(NEWS, "news", ADDED), _Record(EARNINGS, "earnings", BY), _Record(MEETING, "meeting", "2025-03-20"),
         _Record(NEWS_2, "news", "2025-03-21"), _Record(DAY_BEFORE, "news", "2025-02-28"),
-        _Record(DAY_AFTER, "news", "2025-04-11"), _Record(FACT, "fact", "2025-03-20"),
-        _Record(WATCH_EVENT, "catalyst", "2025-03-20"), _Record(RUMORED, "news", "2025-03-20", "rumored"),
+        _Record(DAY_AFTER, "news", "2025-04-11"), _Record(FACT, "meeting", "2025-03-20"),
+        _Record(WATCH_EVENT, "news", "2025-03-20"), _Record(RUMORED, "news", "2025-03-20", "rumored"),
         _Record(UPCOMING, "news", "2025-03-20", "upcoming"), _Record(UNDATED, "news", None),
         _Record(OTHER, "news", "2025-03-20", about=TSMC),
     ],
     VIEWS: [
-        _Record(REPORT, "analyst_report", "2025-03-20"), _Record(CHECK, "channel_check", "2025-03-21"),
+        _Record(REPORT, "analyst_report", "2025-03-20"), _Record(CHECK, "meeting", "2025-03-21"),
         _Record(RUMOR, "rumor", "2025-03-22"), _Record(OWN, "pm_view", "2025-03-22"),
         _Record(UNDATED_VIEW, "analyst_report", None), _Record(OTHER_VIEW, "analyst_report", "2025-03-22", about=TSMC),
         _Record(EARLY_VIEW, "analyst_report", "2025-03-19"),
     ],
     LATER: [
-        _Record(E_GUIDE, "news", "2025-03-25"), _Record(E_CUT, "fact", "2025-03-26"),
-        _Record(V_CUT, "channel_check", "2025-03-26"),
+        _Record(E_GUIDE, "news", "2025-03-25"), _Record(E_CUT, "news", "2025-03-26"),
+        _Record(V_CUT, "meeting", "2025-03-26"),
     ],
     "last.md": [_Record(E_LAST, "news", "2025-03-28")],
     "internal.md": [_Record("Our take after the supplier day", "pm_view", "2025-03-28"),
@@ -263,13 +263,13 @@ class _NewsLLM:
                     for i, r in records if r.kind not in VIEW_TYPES],
             views=[ExtractedView(temp_id=f"r{i}", name=r.name, summary=f"{r.name}.", view_type=r.kind, as_of=r.day)
                    for i, r in records if r.kind in VIEW_TYPES],
-            edges=[ExtractedEdge(from_ref=f"r{i}", to_ref=ref[r.about], relation="ABOUT") for i, r in records],
+            edges=[ExtractedEdge(from_ref=f"r{i}", to_ref=ref[r.about], relation="RELATES_TO") for i, r in records],
         )
 
     def synthesize_consensus(self, *, company: Node, events: list[Node], **_: Any) -> ConsensusSynthesis:
         self._die("consensus")
         self.consensus_calls.append(company.id)
-        return ConsensusSynthesis(stance="buy", support_strength="strong", conviction="high", summary=CONSENSUS,
+        return ConsensusSynthesis(sentiment="positive", support_strength="strong", conviction="high", summary=CONSENSUS,
                                   pillars=["Rubin ramp"], supporting_node_ids=[ev.id for ev in events])
 
     def suggest_evidence(self, *, theses: list[Any], records: list[Any], **_: Any) -> Any:
@@ -510,14 +510,14 @@ def test_only_an_eligible_event_matches_a_waiting_catalyst(tmp_path: Path) -> No
     assert (row.occurred, row.followed, row.event_id) == ("open", "open", None)
 
     # Type, status, date and company. Each differs from a match accepted below in one rule.
-    for event in (FACT, WATCH_EVENT, RUMORED, UPCOMING, UNDATED, OTHER, DAY_BEFORE, DAY_AFTER, REPORT, OWN, NVDA):
+    for event in (RUMORED, UPCOMING, UNDATED, OTHER, DAY_BEFORE, DAY_AFTER, REPORT, OWN, NVDA):
         desk.refused("event.match", catalyst_id=first, event_id=desk.node_id(event))
     desk.refused("event.match", catalyst_id=first, event_id="evt_missing")
     desk.refused("event.match", catalyst_id="cat_missing", event_id=desk.node_id(NEWS))
     (form,) = _forms(desk.page(bull), "event.match", first)
-    for event in (NEWS, EARNINGS, MEETING, NEWS_2):
+    for event in (NEWS, EARNINGS, MEETING, NEWS_2, FACT, WATCH_EVENT):
         assert f'value="{desk.node_id(event)}"' in form, event
-    for event in (FACT, WATCH_EVENT, RUMORED, UPCOMING, UNDATED, OTHER, DAY_BEFORE, DAY_AFTER, REPORT, OWN):
+    for event in (RUMORED, UPCOMING, UNDATED, OTHER, DAY_BEFORE, DAY_AFTER, REPORT, OWN):
         assert desk.node_id(event) not in form, event
 
     # News on the day it was added, earnings on the by date (which has passed by then), and a meeting.
@@ -604,7 +604,7 @@ def test_only_dated_external_records_about_the_company_are_evidence(tmp_path: Pa
     waiting = desk.catalyst(bull, "Outcome waiting")
     with desk.read() as db:
         consensus = [str(r[0]) for r in db.conn.execute(
-            "SELECT n.id FROM nodes n JOIN edges e ON e.from_id = n.id WHERE e.relation = 'ABOUT' AND e.to_id = ? "
+            "SELECT n.id FROM nodes n JOIN edges e ON e.from_id = n.id WHERE e.relation = 'RELATES_TO' AND e.to_id = ? "
             "AND json_extract(n.facets_json, '$.view_type') = 'consensus'", (desk.node_id(NVDA),))]
     assert consensus, "the company has a consensus view"
 
@@ -725,7 +725,7 @@ def test_a_prediction_is_graded_after_its_event_with_records_or_by_hand(tmp_path
     assert desk.row(bull, catalyst).by_hand is False
     desk.refused("prediction.grade", catalyst_id=catalyst, followed="did_not_follow", node_ids=[])
 
-    # Records alone decide it did not come true; a view is enough for a person's grade.
+    # Records alone decide it did not come true; one record is enough for a person's grade.
     missed = desk.occurred(bull, "Outcome missed")
     desk.grade(missed, "did_not_follow", V_CUT)
     assert desk.verdict(bull, missed) == ("occurred", "did_not_follow")
@@ -781,7 +781,7 @@ def test_a_grade_is_asked_again_only_for_a_new_event_against_it(
     # Nothing new, a New event that agrees, a New view against it, or an event on the thesis: not asked.
     refuse_all()
     desk.link(bull, catalyst, NEWS_2, agrees)
-    desk.link(bull, catalyst, CHECK, against)
+    desk.link(bull, catalyst, REPORT, against)
     desk.link(bull, None, E_CUT, against)
     refuse_all()
 
@@ -791,7 +791,7 @@ def test_a_grade_is_asked_again_only_for_a_new_event_against_it(
     result = expected or {"keep": grade, "change": other}[choice]
     desk.grade(catalyst, result)
     assert desk.verdict(bull, catalyst) == ("occurred", result)
-    taken_in = {E_GUIDE: (agrees, "confirmed"), NEWS_2: (agrees, "confirmed"), CHECK: (against, "confirmed"),
+    taken_in = {E_GUIDE: (agrees, "confirmed"), NEWS_2: (agrees, "confirmed"), REPORT: (against, "confirmed"),
                 E_CUT: (against, "confirmed")}
     assert desk.evidence(bull, catalyst) == taken_in
     assert desk.evidence(bull) == {E_CUT: (against, "suggested")}
@@ -1124,10 +1124,10 @@ GROQ_Q4 = "Groq guides gross margin to 54%"
 GROQ_LATER = "Groq withdraws a second target"
 TRACE_NOTES = {
     "promo.md": [_Record(CARRIER, "news", "2026-12-12")],
-    "retail.md": [_Record(CHECK_T, "channel_check", "2026-12-15")],
-    "survey.md": [_Record(SURVEY, "fact", "2027-01-25")],
+    "retail.md": [_Record(CHECK_T, "meeting", "2026-12-15")],
+    "survey.md": [_Record(SURVEY, "news", "2027-01-25")],
     "q1.md": [_Record(Q1, "earnings", "2027-01-28")],
-    "battery.md": [_Record(BATTERY, "fact", "2027-01-29")],
+    "battery.md": [_Record(BATTERY, "news", "2027-01-29")],
     "rumor.md": [_Record(BUILD_RUMOR, "rumor", "2027-01-30")],
     "q3.md": [_Record(Q3, "earnings", "2027-07-29")],
     "q4.md": [_Record(Q4, "earnings", "2027-10-28")],
@@ -1157,7 +1157,7 @@ def test_the_contracts_worked_traces(tmp_path: Path) -> None:
     for note in ("retail.md", "survey.md", "q1.md", "battery.md", "rumor.md"):
         desk.process(note)
 
-    # Trace 2. The earnings answer grades the outcome and takes in the channel check beside it.
+    # Trace 2. The earnings answer grades the outcome and takes in the channel check (a meeting) beside it.
     assert desk.evidence(bull, holiday) == {CHECK_T: ("supports", "suggested"), Q1: ("supports", "suggested")}
     desk.grade(holiday, "followed", Q1)
     assert desk.verdict(bull, holiday) == ("occurred", "followed")
@@ -1167,14 +1167,16 @@ def test_the_contracts_worked_traces(tmp_path: Path) -> None:
     assert desk.evidence(bull) == own
     assert desk.status(bull) == ("open", "")
 
-    # Trace 3. A fact can't resolve cat_battery; past due, the PM marks it Did not occur.
+    # Trace 3. The lab test is sourced data, so an event: the PM can match it to cat_battery before it is past due.
     desk.refused("event.did_not_occur", catalyst_id=battery)
+    (form,) = _forms(desk.page(bull), "event.match", battery)
+    assert f'value="{desk.node_id(BATTERY)}"' in form
+    desk.match(battery, BATTERY)
+    assert (desk.verdict(bull, battery), desk.status(bull)) == (("occurred", "open"), ("open", ""))
     desk.clock.to("2027-02-01")
-    desk.refused("event.match", catalyst_id=battery, event_id=desk.node_id(BATTERY))
-    desk.refused("evidence.link", thesis_id=bull, catalyst_id=battery, node_id=desk.node_id(BATTERY), polarity="supports")
-    desk.claim("event.did_not_occur", catalyst_id=battery)
-    assert (desk.verdict(bull, battery), desk.status(bull)) == (("did_not_occur", "open"), ("open", ""))
-    desk.refused("prediction.grade", catalyst_id=battery, followed="did_not_follow", node_ids=[])
+    desk.refused("event.did_not_occur", catalyst_id=battery)  # matched, so never Past due
+    assert _forms(desk.page(bull), "prediction.grade", battery), "the matched event asks about the prediction"
+    assert desk.evidence(bull) == own, "matching moves no evidence"
 
     # Trace 4. The same earnings resolve the event and show the outcome; only the PM rejects Groq.
     desk.process("groq.md")

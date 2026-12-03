@@ -14,7 +14,6 @@ from stock_ontology.vocab import (
     EVENT_TYPE,
     EXTRACTED_VIEW_TYPES,
     SENTIMENT,
-    STANCE,
     SUPPORT_STRENGTH,
     format_choices,
 )
@@ -59,16 +58,16 @@ Extract structured knowledge strictly using the 4 ontology node types and direct
    - Include `entity_type` ({format_choices(ENTITY_TYPE.members, sep=", ")}).
    - Every entity must carry the facets listed for its type under "Required entity facets" at the end of the catalog. If the document does not state one, use well-established public knowledge. If you still cannot determine a required facet, do not extract that entity.
    - Also add useful optional facets when discernible, such as `ticker` for companies and `credibility` (`high`|`medium`|`low`) for people.
-2. event: Any objective observation, fact, news item, earnings release, meeting, or upcoming catalyst.
-   - `event_type`: {format_choices(EVENT_TYPE.members)}.
+2. event: Any objective observation, news item, earnings release, or meeting, past or upcoming.
+   - `event_type`: {format_choices(EVENT_TYPE.members)}. Use `news` for information that can be publicly confirmed, such as government data with a source, and `meeting` for private information, such as a channel contact.
    - `status`: {format_choices(EVENT_STATUS.members)}.
    - Set `event_date` to the exact ISO date (YYYY-MM-DD) the event happened, was released, or is expected, or null when no exact day is given. Never guess a day.
    - `sentiment`: {_SENTIMENTS} reflecting directional impact on the primary subject (use `mixed` for offsetting effects or opposing multi-company impacts).
    - Put any document-specific source details you observe (e.g., `author`, `source_kind`, `source_title`, `source_date`) in `facets`.
-3. view: Any subjective claim, rumor, analyst take, channel check, or PM note.
+3. view: Any subjective claim, rumor, analyst take, or PM note.
    - `view_type`: {format_choices(EXTRACTED_VIEW_TYPES)}.
    - NEVER emit `consensus` or `house_consensus` views from an individual document; fund consensus is synthesized separately.
-   - Set `stance` ({format_choices(STANCE.members, sep="|")}), `sentiment` ({_SENTIMENTS_TIGHT}, consistent with `stance`: `bullish` (including buy ratings) -> `positive`, `bearish` (including sell ratings; use `conviction: low` for a merely cautious view) -> `negative`, `neutral` (including hold ratings) -> `neutral`, or `mixed` when nuanced), `support_strength` ({format_choices(SUPPORT_STRENGTH.members, sep="|")}), and `conviction` ({format_choices(CONVICTION.members, sep="|")}).
+   - Set `sentiment` ({_SENTIMENTS_TIGHT}: `positive` for a bullish call or buy rating, `negative` for a bearish call or sell rating (use `conviction: low` for a merely cautious view), `neutral` for a hold rating, or `mixed` when nuanced), `support_strength` ({format_choices(SUPPORT_STRENGTH.members, sep="|")}), and `conviction` ({format_choices(CONVICTION.members, sep="|")}).
    - Put an analyst price target in the `target_price` facet as a 3-letter currency code and amount, such as `USD 650` or `TWD 4000`, with a trailing `+` for "at least" (`TWD 3100+`). Use the currency the document states. Never write a bare number or a plain `$`.
    - Set `as_of` to an exact ISO date (YYYY-MM-DD), never a period like `Q3 2026`. Use the date the document gives for that view, which may be the date of the source it cites. Use null when no exact day is given. Never guess a day from a month or a quarter.
 4. theme: A meta-narrative, secular trend, or investment thesis (e.g., "AI Data Center Power Bottleneck").
@@ -78,8 +77,8 @@ Resolution & linking rules:
 - If an entity or theme already exists in the provided Existing Catalog, DO NOT create a duplicate node; reference its exact existing `id` in `edges` (`from_ref` / `to_ref`).
 - Only create a new entity or theme (with a `temp_id` like `e1`, `t1`) when it is not present in the catalog.
 - Reuse facet keys from Known Facets where appropriate, and add new snake_case facets on the fly whenever useful.
-- Connect every extracted event and view to its relevant entities (`ABOUT`, `AUTHORED_BY`: `event|view -> entity|person`) and themes (`RELATES_TO`, `SUPPORTS`, `CONTRADICTS`: `event|view -> theme|view`).
-- When an `event` or `view` links to multiple companies with opposing impacts (e.g., positive for Company A, negative for Company B), set node-level `sentiment` to `mixed` (or the primary subject's polarity) and add a `sentiment` facet ({_SENTIMENTS}) on each company's `ABOUT` edge.
+- Connect every extracted event and view to the entities and themes it concerns (`RELATES_TO`: `event|view -> entity|theme`), to its author (`AUTHORED_BY`: `event|view -> person|institution`), and to the views and themes it bears on (`SUPPORTS`, `CONTRADICTS`: `event|view -> view|theme`).
+- When an `event` or `view` links to multiple companies with opposing impacts (e.g., positive for Company A, negative for Company B), set node-level `sentiment` to `mixed` (or the primary subject's polarity) and add a `sentiment` facet ({_SENTIMENTS}) on each company's `RELATES_TO` edge.
 - Capture entity relationships strictly using the minimal directed vocabulary:
   - Entity -> Entity: `buyer --BUY--> seller` (use `BUY` for all supply-chain/customer links, never `SUPPLIES_TO`/`CUSTOMER_OF`), `company --COMPETE--> company`, `parent --OWNS--> child/institution`, `person --WORKS_AT--> company/institution`.
   - Entity -> Theme: `entity --EXPOSED_TO--> theme` with a `sentiment` facet ({_SENTIMENTS}) instead of emitting `BENEFITS_FROM`, `HURT_BY`, or duplicate `RELATES_TO`.
@@ -133,9 +132,9 @@ Edges (use only these relations in this run):
 EVENT_STAGE_PROMPT = f"""You are an investment research ontology extractor for a stock fund.
 This is run 2 of 3. Extract ONLY events and their edges, the numbers stated for listed metrics, and the passage that gives the document's publish date. Entities and themes are already resolved and listed in the prompt; do not create any.
 
-event: Any objective observation, fact, news item, earnings release, meeting, or upcoming catalyst.
+event: Any objective observation, news item, earnings release, or meeting, past or upcoming.
 - Give each event a `temp_id` like `ev1`.
-- `event_type`: {format_choices(EVENT_TYPE.members)}.
+- `event_type`: {format_choices(EVENT_TYPE.members)}. Use `news` for information that can be publicly confirmed, such as government data with a source, and `meeting` for private information, such as a channel contact.
 - `status`: {format_choices(EVENT_STATUS.members)}.
 - `sentiment`: {_SENTIMENTS} reflecting directional impact on the primary subject (use `mixed` for offsetting effects or opposing multi-company impacts).
 - Set `event_date` to the exact ISO date (YYYY-MM-DD) the event happened, was released, or is expected. Use the date the document gives for that event, which may be the date of the source it cites. Use null when no exact day is given. Never guess a day from a month or a quarter.
@@ -144,8 +143,7 @@ event: Any objective observation, fact, news item, earnings release, meeting, or
 - Put any document-specific source details you observe (e.g., `author`, `source_kind`, `source_title`, `source_date`) in `facets`.
 
 Edges (use only these relations in this run):
-- `event --ABOUT--> entity|theme` for each subject. When a multi-company event affects companies differently, set node `sentiment` to `mixed` and add a `sentiment` facet ({_SENTIMENTS}) on each company's `ABOUT` edge.
-- `event --RELATES_TO--> theme`.
+- `event --RELATES_TO--> entity|theme` for each subject. When a multi-company event affects companies differently, set node `sentiment` to `mixed` and add a `sentiment` facet ({_SENTIMENTS}) on each company's `RELATES_TO` edge.
 - `event --AUTHORED_BY--> person|institution`.
 
 {_PUBLISH_DATE_RULES}
@@ -155,18 +153,17 @@ Edges (use only these relations in this run):
 VIEW_STAGE_PROMPT = f"""You are an investment research ontology extractor for a stock fund.
 This is run 3 of 3. Extract ONLY views and their edges. Entities, themes and events are already resolved and listed in the prompt; do not create any.
 
-view: Any subjective claim, rumor, analyst take, channel check, or PM note. Extract one view per distinct analyst or firm opinion.
+view: Any subjective claim, rumor, analyst take, or PM note. Extract one view per distinct analyst or firm opinion.
 - Give each view a `temp_id` like `v1`.
 - `view_type`: {format_choices(EXTRACTED_VIEW_TYPES)}.
 - NEVER emit `consensus` or `house_consensus` views from an individual document; fund consensus is synthesized separately.
-- Set `stance` ({format_choices(STANCE.members, sep="|")}), `sentiment` ({_SENTIMENTS_TIGHT}, consistent with `stance`: `bullish` (including buy ratings) -> `positive`, `bearish` (including sell ratings; use `conviction: low` for a merely cautious view) -> `negative`, `neutral` (including hold ratings) -> `neutral`, or `mixed` when nuanced), `support_strength` ({format_choices(SUPPORT_STRENGTH.members, sep="|")}), and `conviction` ({format_choices(CONVICTION.members, sep="|")}).
+- Set `sentiment` ({_SENTIMENTS_TIGHT}: `positive` for a bullish call or buy rating, `negative` for a bearish call or sell rating (use `conviction: low` for a merely cautious view), `neutral` for a hold rating, or `mixed` when nuanced), `support_strength` ({format_choices(SUPPORT_STRENGTH.members, sep="|")}), and `conviction` ({format_choices(CONVICTION.members, sep="|")}).
 - Put an analyst price target in the `target_price` facet as a 3-letter currency code and amount, such as `USD 650` or `TWD 4000`, with a trailing `+` for "at least" (`TWD 3100+`). Use the currency the document states. Never write a bare number or a plain `$`.
 - Set `as_of` to an exact ISO date (YYYY-MM-DD), never a period like `Q3 2026`. Use the date the document gives for that view, which may be the date of the source it cites. Use null when no exact day is given. Never guess a day from a month or a quarter.
 
 Edges (use only these relations in this run):
-- `view --ABOUT--> entity|theme` for each subject, with a `sentiment` facet ({_SENTIMENTS}) on each company's edge when the view affects companies differently.
+- `view --RELATES_TO--> entity|theme` for each subject, with a `sentiment` facet ({_SENTIMENTS}) on each company's edge when the view affects companies differently.
 - `view --AUTHORED_BY--> person|institution`.
-- `view --RELATES_TO--> theme`.
 - `view|event --SUPPORTS--> view|theme` and `view|event --CONTRADICTS--> view|theme`, using the listed event IDs when an event is the evidence.
 
 {_STAGE_LINKING}"""
@@ -178,13 +175,13 @@ STAGE_SYSTEM_PROMPTS: dict[str, str] = {
 }
 
 CONSENSUS_SYSTEM_PROMPT = """You are a research analyst summarizing what the market thinks of a company.
-Given the company, its events (facts, earnings, news, catalysts), outside views (analyst reports, channel checks, rumors), and linked themes in the ontology, synthesize the market's current consensus view of the company.
+Given the company, its events (news, earnings, meetings), outside views (analyst reports, rumors), and linked themes in the ontology, synthesize the market's current consensus view of the company.
 
 Guidelines:
-- Weigh verified facts/earnings and high-credibility primary channel checks above uncorroborated or weak rumors.
+- Weigh confirmed news, earnings and meetings with primary contacts above uncorroborated or weak rumors.
 - A rumor's `facets.authors` gives our `accuracy` rating of each person who wrote it: `high`, `medium`, `low`, or `unrated`. Weigh a rumor from a less accurate author lower than the same kind of rumor from a more accurate author. Treat `unrated` as no rating: weigh that rumor as you would without this field.
 - Explicitly note unresolved risks or dissenting views.
-- Produce 2-5 concrete, falsifiable `pillars` (assumptions that, if broken by a future meeting or event, would change the stance).
+- Produce 2-5 concrete, falsifiable `pillars` (assumptions that, if broken by a future meeting or event, would change the sentiment).
 - Keep `summary` under 900 characters.
 - Cite exact existing node IDs in `supporting_node_ids` and `contradicting_node_ids`. Only cite IDs present in the input context.
 """
@@ -261,8 +258,8 @@ def build_consensus_prompt(
 
     return (
         f"Target Company:\n{json.dumps({'id': company.id, 'name': company.name, 'summary': company.summary, 'facets': company.facets}, indent=2)}\n\n"
-        f"Linked Events (facts, earnings, news, catalysts):\n{_fmt(events)}\n\n"
-        f"Linked Views (analyst reports, channel checks, rumors):\n{_fmt(views)}\n\n"
+        f"Linked Events (news, earnings, meetings):\n{_fmt(events)}\n\n"
+        f"Linked Views (analyst reports, rumors):\n{_fmt(views)}\n\n"
         f"Linked Themes:\n{_fmt(themes)}"
     )
 

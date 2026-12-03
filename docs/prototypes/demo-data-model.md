@@ -20,23 +20,21 @@ The ontology holds facts and views extracted from source notes (`nodes`, `edges`
 | Node | Subtypes / required facet | DB count | What it is |
 | --- | --- | --- | --- |
 | **entity** | `entity_type`: `company` (46), `person` (28), `institution` (25), `sector` (1), `region` (0). Companies also require `sector`; people require `role` and `organization`. | 100 | Who or what something is about |
-| **event** | `event_type`: `news` (30), `fact` (28), `earnings` (18), `meeting` (2), `catalyst` (1). | 79 | Something reported as happening, observed, expected, or rumored |
-| **view** | `view_type`: `consensus` (132), `analyst_report` (34), `pm_view` (7), `channel_check` (1), `rumor` (1). | 175 | Someone's claim or market synthesis |
+| **event** | `event_type`: `news`, `earnings`, `meeting`. An event the model gives no type is stored as `news`. | 79 | Something reported as happening, observed, expected, or rumored |
+| **view** | `view_type`: `consensus`, `analyst_report`, `pm_view`, `rumor`. | 175 | Someone's claim or market synthesis |
 | **theme** | `stage`: `emerging`, `accelerating`, `consensus`, `fading`. | 8 | A structural narrative spanning companies |
 
 Theses, catalysts and evidence links are **not** ontology nodes. They live in the claim-graph tables (Part 2) and point into `nodes.id`.
 
 ### Event types and status
 
-`fact` stays under `node_type = "event"` in `ontology_registry.json`. Within `event`, the model strictly separates **trigger events** (discrete acts, filings, releases, or meetings that can resolve a watched catalyst) from **empirical facts** (`fact`, which act only as evidence).
+`event_type` is a bucket with three members, and every member is a **trigger event**: one that occurred can resolve a watched catalyst. Information that can be publicly confirmed, such as government data with a source, is `news`. Private information, such as a channel contact, is a `meeting`. There is no `fact` or `catalyst` event type: a catalyst lives in the claim tables, as a thesis's belief about an event (Part 2).
 
 | `event_type` | Definition in registry | Stored example (`ontology.db`) | Role in claim graph |
 | --- | --- | --- | --- |
-| **news** | A reported news item | Apple Launches iPhone 18 and iPhone Duo | **Trigger event** (eligible for C4 when `status = occurred`) or C6 evidence |
+| **news** | Information that can be publicly confirmed, such as a reported news item or sourced government data | Apple Launches iPhone 18 and iPhone Duo | **Trigger event** (eligible for C4 when `status = occurred`) or C6 evidence |
 | **earnings** | An earnings release or results call | Apple Issues Q1 FY2027 Margin Guidance Compression | **Trigger event** (eligible for C4 when `status = occurred`) or C6 evidence |
-| **meeting** | A meeting, call or conference with a company or expert | Microsoft Ignite 2026 Conference | **Trigger event** (eligible for C4 when `status = occurred`) or C6 evidence |
-| **fact** | An objective observation or data point | India Supply Chain Reorientation and TSMC Arizona Hedging *(customs data: ~97% U.S.-bound)* | **Empirical fact / C6 evidence only.** Never resolves C4. |
-| **catalyst** | A dated future event that may move the stock | TSMC Plans Leading-Edge Wafer Price Increases for 2027 | Watch-event inspiration when creating a catalyst (`status = upcoming`). Never resolves C4. |
+| **meeting** | Private information, such as a meeting, call or conference with a company, expert or channel contact | Microsoft Ignite 2026 Conference | **Trigger event** (eligible for C4 when `status = occurred`) or C6 evidence |
 
 | Event `status` | Meaning | DB count | C4 trigger eligible? |
 | --- | --- | --- | --- |
@@ -52,11 +50,10 @@ Other event facets: optional `sentiment` (`positive`, `negative`, `neutral`, `mi
 | --- | --- | --- | --- |
 | **rumor** | An unconfirmed claim heard in the market | Ingestion | Yes (weighed by author `accuracy` and `SUPPORTS`/`CONTRADICTS` edges) |
 | **analyst_report** | A sell-side or independent analyst's take | Ingestion | Yes |
-| **channel_check** | A finding from suppliers, customers, or other channel contacts | Ingestion | Yes |
 | **pm_view** | A portfolio manager's own view | Ingestion | **No** — excluded from both `view:consensus` and C6 so internal notes never grade our own theses. Still listed on the Company page. |
 | **consensus** | Synthesized **Market consensus** (external views and facts only, excluding `pm_view`), with falsifiable `pillars` | Synthesis only | No (derived aggregate) |
 
-Every view has optional `stance` (`bullish`, `bearish`, `neutral`), `sentiment`, `conviction` (`high`, `medium`, `low`), `support_strength` (`strong`, `moderate`, `weak`), `as_of` (date), and `target_price` (`money`). Consensus views add `status` (`active`, `superseded`) and `pillars` (2–5 falsifiable assumptions; all 44 active consensus views in `ontology.db` carry them).
+Every view has optional `sentiment` (`positive`, `negative`, `neutral`, `mixed`; a rating word the model gives, such as `buy`, `hold`, `sell` or `cautious`, is read into it, and `cautious` also sets low conviction), `conviction` (`high`, `medium`, `low`), `support_strength` (`strong`, `moderate`, `weak`), `as_of` (date), and `target_price` (`money`). There is no `stance`: sentiment says the same thing. Consensus views add `status` (`active`, `superseded`) and `pillars` (2–5 falsifiable assumptions; all 44 active consensus views in `ontology.db` carry them).
 
 ### Edges
 
@@ -66,8 +63,7 @@ Every edge stores a required `basis`: **`extracted`** (read from a source note) 
 | --- | --- | --- | --- | --- | --- |
 | **SUPPORTS** | `event`, `view`, `theme` | `view`, `theme` | `basis` | Provides supporting evidence | 423 |
 | **CONTRADICTS** | `event`, `view`, `theme` | `view`, `theme` | `basis` | Challenges or weakens | 121 |
-| **ABOUT** | `event`, `view` | `entity`, `theme` | `basis` | Who or what it concerns | 377 |
-| **RELATES_TO** | `event`, `view` | `theme` | `basis` | Connects to a theme | 129 |
+| **RELATES_TO** | `event`, `view` | `entity`, `theme` | `basis` | Who or what it concerns. `ABOUT` is read as an alias of it. A per-company `sentiment` override goes on it | 506 |
 | **AUTHORED_BY** | `event`, `view` | `entity:person`, `entity:institution` | `basis` | Who authored or reported it | 56 |
 | **SUPERSEDES** | `view` | `view` | `basis` | Newer consensus replaces older one | 88 |
 | **SUPERSEDES** | `event` | `event` | `basis` | Newer event replaces older one. Only a PM adds it (O2). A pair is view to view or event to event, never mixed | 0 |
@@ -108,7 +104,7 @@ An Observation is one note putting one value on one metric, for one company and 
 | **O1** | **Process note** | Source document | Ingestion extracts valid `nodes` + `extracted` `edges`, and Observations, refreshes `view:consensus` (via `upsert_consensus_view`), and queues a job that suggests eligible C6 links. It doesn't suggest C4 links yet. Notes are append-only: an append is a new note. Ingestion stores the note's publish date when the note states the exact day it was published, and leaves it empty otherwise. It's set once, at ingestion. | `nodes`, `edges`, `observations`, `ingestion_log`, `note_entities` | Ingestion and C6 suggestions built; C4 suggestions not built |
 | **O2** | **Relationship correction** | Extracted edge (`basis = extracted`) | **Add**, **Change**, or **Delete**. Endpoints and relation must match `ontology_registry.json` (e.g., adding `SUPPORTS`/`CONTRADICTS` onto `view:rumor`, or setting `EXPOSED_TO.sentiment`). A PM can add and remove an event `SUPERSEDES` mark, in the newer event's note. An event can't replace itself, and replacements can't form a loop. A PM can set or clear the `period` of a `BUY`, `COMPETE`, `OWNS` or `WORKS_AT` edge. Cannot edit `synthesized` edges. | `edges` (correction job) | Built |
 | **O3** | **Person accuracy correction** | `entity:person` | `accuracy` ∈ `{high, medium, low}` (plus `role`, `organization` edits). Never set on a source document or institution. | `nodes.facets_json` | Built |
-| **O4** | **Theme discovery & stage** | `theme` / uncovered `entity:company` | Edit `theme.stage` ∈ `{emerging, accelerating, consensus, fading}`. For an `entity:company` linked to a `theme` (via `EXPOSED_TO`, or `ABOUT` + `RELATES_TO`) with **no** `claim_theses` row: **`Add thesis`** (opens C1/C2 form prefilled) or **`Leave uncovered`** (writes nothing). | `nodes.facets_json` / `claim_theses` | Theme stage & candidate listing built |
+| **O4** | **Theme discovery & stage** | `theme` / uncovered `entity:company` | Edit `theme.stage` ∈ `{emerging, accelerating, consensus, fading}`. For an `entity:company` linked to a `theme` (via `EXPOSED_TO`, or `RELATES_TO` to both) with **no** `claim_theses` row: **`Add thesis`** (opens C1/C2 form prefilled) or **`Leave uncovered`** (writes nothing). | `nodes.facets_json` / `claim_theses` | Theme stage & candidate listing built |
 
 Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcoming`), an event's `event_type`, or a view's `view_type` after extraction.
 
@@ -120,7 +116,7 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 4. **Claim rows cannot receive ontology edges.** `claim_theses` and `claim_catalysts` are external tables; `claim_evidence` bridges `nodes.id` to them.
 5. **Consensus `pillars` cannot hold edges.** Pillars are structured text strings inside a `view:consensus` node.
 6. **Credibility and `accuracy` belong to `entity:person`, never source documents.** Rumors (`view:rumor`) carry no manual source-confirmation flag; they are weighed by author `entity:person.accuracy` plus incoming `SUPPORTS`/`CONTRADICTS` edges.
-7. **"Catalyst" has two distinct meanings.** `event:catalyst` is a future event mentioned in a note; `claim_catalysts` is our thesis-bound watch item.
+7. **"Catalyst" has one meaning.** It is `claim_catalysts`, our thesis-bound watch item. A future event in a note is an `upcoming` event of its own type.
 
 ---
 
@@ -131,7 +127,7 @@ Nothing in the app mutates an event's `status` (`occurred` / `rumored` / `upcomi
 1. **Choices come from the connection.** Each connection has fixed endpoints and fixed stored values. Buttons are those values, or a fixed name for a link, and nothing else.
 2. **Every fact, claim, date and status comes from a record.** The only other words on screen are the fixed labels below and the questions in questions.md. Counts, Past due and the labels marked computed are worked out from records.
 3. **One answer sets one connection.** Two theses watching the same event have two catalysts, and get two questions.
-4. **Only a new event raises a question about a prediction, and nothing raises one about a thesis.** A view (analyst report, channel check, rumor) is shown beside it and never asks. Dates raise only Past due and Outcome, and never grade anything.
+4. **Only a new event raises a question about a prediction, and nothing raises one about a thesis.** A view (analyst report, rumor) is shown beside it and never asks. Dates raise only Past due and Outcome, and never grade anything.
 5. **A settled thesis asks nothing** until someone reopens it. That covers its catalysts too.
 6. **The app raises questions and never answers them.**
 
@@ -210,14 +206,14 @@ A settled thesis with new evidence shows "New evidence for" or "New evidence aga
 | --- | --- | --- |
 | **C4** | Type is `news`, `earnings` or `meeting` | `event_type` |
 | | It occurred, so never `rumored` or `upcoming` | `status` |
-| | About the thesis's company | `event --ABOUT--> company` |
+| | About the thesis's company | `event --RELATES_TO--> company` |
 | | Dated from the day the catalyst was added to `by_date` | `event_date`, `claim_catalysts.created_at` |
-| **C6** | An event that occurred, or an `analyst_report`, `channel_check` or `rumor`. Never `pm_view` or `consensus` | `event_type`, `status`, `view_type` |
-| | About the thesis's company | `event` or `view --ABOUT--> company` |
+| **C6** | An event that occurred, or an `analyst_report` or `rumor`. Never `pm_view` or `consensus` | `event_type`, `status`, `view_type` |
+| | About the thesis's company | `event` or `view --RELATES_TO--> company` |
 | | Dated | `event_date`, or `as_of` for a view |
 | | On a catalyst: its event occurred, and the record is dated on or after that event | `event_date`, `as_of` |
 
-A record with no date can't be chosen, and is listed as "Needs a date". A note's publish date doesn't date its records. An Observation is never a choice for C4 or C6, and raises no question. A record about another company can be chosen once a relationship correction (O2) adds `ABOUT` to it. The schema can't enforce these rules, so the job that writes an answer has to.
+A record with no date can't be chosen, and is listed as "Needs a date". A note's publish date doesn't date its records. An Observation is never a choice for C4 or C6, and raises no question. A record about another company can be chosen once a relationship correction (O2) adds `RELATES_TO` to it. The schema can't enforce these rules, so the job that writes an answer has to.
 
 Eligible means it can be chosen. Whether it's the event the catalyst means is the PM's judgment, because what a catalyst watches for is free text.
 
@@ -282,12 +278,12 @@ If a field is null/empty on the record, the UI omits it — never backfills a pl
 | **Home, New evidence** | `suggested` C6 links on an Undecided thesis or its outcome, dated in the last 30 days, with no question on that outcome. One row per record, with everything it bears on. A rumor shows what backs or contradicts it | No buttons. Opens the thesis |
 | **Home, Coming up** | Next 30 days: `by_date` of a Waiting event, and `settle_by` of a Waiting prediction whose event occurred. Undecided theses | No buttons. Opens the thesis |
 | **Recently changed** (left nav, under Home) | Last 30 days: events and views by `created_at`, market consensus versions, and theses and catalysts by `updated_at` with their current state | What a value was before. No history is stored |
-| **Company page** | 1. `entity:company` header (`name`, `ticker`, `sector`)<br>2. `EXPOSED_TO` themes (`sentiment`) + `BUY` / `COMPETE` / `OWNS` peer edges<br>3. **Market consensus** (`stance` and `summary` of the active `view:consensus` `ABOUT` company)<br>4. **House view** (`claim_theses` for company, nested `claim_catalysts`, C4 linked events, C6 evidence on the thesis and its catalysts. Actions are on the thesis)<br>5. **Signals** (`ABOUT` `event` and `view` nodes sorted by `event_date` or `as_of`, undated last, including `pm_view` and `rumor`)<br>6. **Numbers** by metric and period, read from Observations, each with its kind, words and source. Empty ones are left out | No cross-note synthetic event deduplication; two notes = two event rows. |
+| **Company page** | 1. `entity:company` header (`name`, `ticker`, `sector`)<br>2. `EXPOSED_TO` themes (`sentiment`) + `BUY` / `COMPETE` / `OWNS` peer edges<br>3. **Market consensus** (`sentiment` and `summary` of the active `view:consensus` that `RELATES_TO` the company)<br>4. **House view** (`claim_theses` for company, nested `claim_catalysts`, C4 linked events, C6 evidence on the thesis and its catalysts. Actions are on the thesis)<br>5. **Signals** (`RELATES_TO` `event` and `view` nodes sorted by `event_date` or `as_of`, undated last, including `pm_view` and `rumor`)<br>6. **Numbers** by metric and period, read from Observations, each with its kind, words and source. Empty ones are left out | No cross-note synthetic event deduplication; two notes = two event rows. |
 | **Market consensus page** (under a company) | The active `view:consensus` and its `pillars`, every `SUPPORTS` and `CONTRADICTS` record in full excluding `pm_view`, each record's C6 links to our theses and predictions, and earlier versions by `SUPERSEDES` | Which pillar a record supports. Edges point to the whole consensus |
 | **House view page** (under a company) | `claim_theses` for the company, with computed evidence counts and predictions graded | Any score |
 | **Thesis** (opens over the page) | One `claim_theses` row with its waiting questions, C6 evidence, catalysts, verdicts and matched events, its actions, and the active market consensus | — |
 | **Note page** | One note's title and text, its publish date and when it was ingested | No reliability score. Empty publish date shows nothing |
-| **Theme page** | 1. `theme` header (`name`, `description`, `stage` with O4 edit)<br>2. `claim_theses` grouped by Undecided, Accept and Reject<br>3. **Uncovered companies** (`entity:company` with `EXPOSED_TO -> theme` or `ABOUT + RELATES_TO` evidence, minus `covered_company_ids(theme_id)`) → O4 `Add thesis` / `Leave uncovered`<br>4. Theme `event` & `view` feed (`RELATES_TO` / `ABOUT` theme) | — |
+| **Theme page** | 1. `theme` header (`name`, `description`, `stage` with O4 edit)<br>2. `claim_theses` grouped by Undecided, Accept and Reject<br>3. **Uncovered companies** (`entity:company` with `EXPOSED_TO -> theme` or `RELATES_TO` evidence to both, minus `covered_company_ids(theme_id)`) → O4 `Add thesis` / `Leave uncovered`<br>4. Theme `event` & `view` feed (`RELATES_TO` theme) | — |
 | **Catalyst detail** | Single `claim_catalysts` row + parent `claim_theses` + linked `event_id` node (if Occurred) + its C6 rows + eligible C4 events + grading by hand | Never shows thesis-level pre-event facts as C4 matches; shows thesis-level C6 clearly on the parent thesis. |
 | **Rumor card (`view:rumor`)** | `nodes.{name, summary, as_of}` + `AUTHORED_BY -> entity:person.{name, role, organization, accuracy}` (+ O3 edit) + incoming `SUPPORTS` / `CONTRADICTS` edges (+ O2 edit) | Never shows a document-level reliability score or a "Confirm with another source" button. |
 | **Process note** | `pipeline.ingest` output: created/matched `nodes` + `extracted` `edges` + updated `view:consensus` + suggested C4 and C6 links, once suggestions are built | No invented "source reliability" dropdown or cross-note duplicate-event merge toggle. |
@@ -322,7 +318,7 @@ Demo date: **1 Feb 2027**. Every thesis is Undecided and every catalyst was adde
 
 The sample idea isn't a record. Saved, it makes one Undecided Apple thesis under Edge AI, and each sample card saved adds one catalyst dated 1 Feb 2027.
 
-**Needs review opens with two items:** Past due on `cat_battery`, and Prediction on `cat_holiday` (from `ev_q1_earnings`). Event match on the two iOS catalysts joins them once suggestions are built, which makes four. **New evidence** opens with four records: the rumor, the battery test, the survey (it contradicts Apple Bull and supports Apple Bear), and Groq's channel check.
+**Needs review opens with three items:** Past due on `cat_battery`, and Prediction on `cat_holiday` twice, once under each event linked to it (`ev_retail_check` and `ev_q1_earnings`). Event match on the two iOS catalysts joins them once suggestions are built, which makes five. **New evidence** opens with four records: the rumor, the battery test, the survey (it contradicts Apple Bull and supports Apple Bear), and Groq's supplier call.
 
 ### Source notes → exact ontology records, edges, and claim roles
 
@@ -332,21 +328,21 @@ The date beside a source note is its record's date, not a stored publish date.
 
 | Source note (date) | Stored node | Extracted edges | Claim-graph role |
 | --- | --- | --- | --- |
-| Apple iOS 20 beta release notes (`20 Nov 2026`) | `ev_siri_gate`: `event:news` (`occurred`, `20 Nov 2026`) | `ABOUT -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"Apple limits new Siri AI..."` |
-| Carrier holiday promo filings (`12 Dec 2026`) | `ev_carrier_promo`: `event:news` (`occurred`, `12 Dec 2026`) | `ABOUT -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"US carriers launch holiday..."` |
-| EU/China compliance filing (`28 Nov 2026`) | `ev_eu_delay`: `event:news` (`occurred`, `28 Nov 2026`) | `ABOUT -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"Apple confirms a Siri AI delay..."` |
-| **Verizon & Best Buy retail check** (`15 Dec 2026`) | `vw_retail_check`: `view:channel_check` (`as_of: 15 Dec 2026`) | `ABOUT -> Apple`; `RELATES_TO -> Edge AI` | **Catalyst-level C6** (`supports`) on `"US carriers launch holiday..."` (`15 Dec >= 12 Dec`) |
-| **Apple Q1 FY27 earnings** (+11% units, 37m age, `28 Jan 2027`) | `ev_q1_earnings`: `event:earnings` (`occurred`, `28 Jan 2027`) | `ABOUT -> Apple`; `RELATES_TO -> Edge AI`; `CONTRADICTS -> vw_build_rumor` | **Catalyst-level C6** (`supports`) on `"US carriers launch holiday..."` (`28 Jan >= 12 Dec`), suggested, and the record behind `cat_gate`; also ontology `CONTRADICTS` on rumor |
-| **iOS 20.3 release announcement** (`25 Jan 2027`) | `ev_ios203_default`: `event:news` (`occurred`, `25 Jan 2027`) | `ABOUT -> Apple`; `RELATES_TO -> Edge AI` | Eligible C4 event for `cat_bull_ios` and `cat_bear_ios`, asked separately |
-| **CIRP retention survey** (68% daily standalone AI, `25 Jan 2027`) | `ev_cirp_survey`: `event:fact` (`occurred`, `25 Jan 2027`) | `ABOUT -> Apple`; `AUTHORED_BY -> CIRP` (`institution`); `RELATES_TO -> Edge AI`; `CONTRADICTS -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`): `contradicts` Apple Bull, `supports` Apple Bear. Never triggers C4. |
-| **TechInsights A20 Pro battery lab test** (4% drain, `29 Jan 2027`) | `ev_battery_test`: `event:fact` (`occurred`, `29 Jan 2027`) | `ABOUT -> Apple`; `AUTHORED_BY -> TechInsights` (`institution`); `RELATES_TO -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`, `supports` Apple Bull). Can't attach to `cat_battery` while its event is Waiting, and never triggers C4. |
-| **Forwarded chat message** (10% iPhone 18 build cut, `30 Jan 2027`) | `vw_build_rumor`: `view:rumor` (`as_of: 30 Jan 2027`, `stance: bearish`) | `ABOUT -> Apple`; `AUTHORED_BY -> per_unrated_contact` (`accuracy: null`); `RELATES_TO -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`, `contradicts` Apple Bull). Weighted by author `accuracy` and incoming `CONTRADICTS` edges. |
-| **Morgan Stanley supply-chain note** (`31 Jan 2027`) | `vw_ms_note`: `view:analyst_report` (`as_of: 31 Jan 2027`, `stance: bullish`) | `ABOUT -> Apple`; `AUTHORED_BY -> Erik Woodring` (`entity:person`, `accuracy: high`); `CONTRADICTS -> vw_build_rumor` | Ontology challenge to `vw_build_rumor` (`view:analyst_report --CONTRADICTS--> view:rumor`). Visible on Rumor card and Apple Signals. |
-| **Groq background** (`9` and `10 Jan 2027`) | Stored by the pipeline: `event:fact` (latency benchmark), `event:news` and `view:analyst_report` (broker initiation) | `ABOUT -> Groq`. Full edges in [groq-run.json](groq-run.json) | None. Evidence for Market consensus on Groq |
-| **Packaging supplier call on Groq** (about 52% gross margin, `22 Jan 2027`) | Stored by the pipeline: `vw_groq_channel`: `view:channel_check` (`stance: bearish`), and an `event:meeting` for the same call | `ABOUT -> Groq`. Full edges in [groq-run.json](groq-run.json) | The view is **thesis-level C6** (`catalyst_id = NULL`, `contradicts` Groq Bull). Does **not** trigger C4 or attach to `"Groq guides gross margin below 60%"` while `Waiting`. |
-| **Groq Q4 FY26 earnings call** (54% gross margin guidance, 65% target withdrawn, `1 Feb 2027`) | Stored by the pipeline: `event:earnings` (`occurred`), called `ev_groq_q4_earnings` in this file, and two views stored as `pm_view` | `ABOUT -> Groq`. Full edges in [groq-run.json](groq-run.json) | Added through Add source. The event is **C4 `event_id`** on `cat_groq_gm`, **and catalyst-level C6** (`1 Feb >= 1 Feb`, `supports` the outcome). The match and the link are set by hand |
-| **TSMC supplier call** (`20 Nov 2026`) | `vw_tsmc_ramp`: `view:channel_check` (`as_of: 20 Nov 2026`) | `ABOUT -> TSMC`; `RELATES_TO -> Edge AI` | None. Evidence for Market consensus on TSMC |
-| **Cerebras customer pilot** (`18 Nov 2026`) | `ev_cerebras_pilot`: `event:fact` (`occurred`, `18 Nov 2026`) | `ABOUT -> Cerebras`; `RELATES_TO -> SRAM Latency`; `Cerebras --EXPOSED_TO (positive)--> SRAM Latency` | Uncovered company under `SRAM Latency` (O4 discovery → `Add thesis` / `Leave uncovered`). |
+| Apple iOS 20 beta release notes (`20 Nov 2026`) | `ev_siri_gate`: `event:news` (`occurred`, `20 Nov 2026`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"Apple limits new Siri AI..."` |
+| Carrier holiday promo filings (`12 Dec 2026`) | `ev_carrier_promo`: `event:news` (`occurred`, `12 Dec 2026`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"US carriers launch holiday..."` |
+| EU/China compliance filing (`28 Nov 2026`) | `ev_eu_delay`: `event:news` (`occurred`, `28 Nov 2026`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **C4 `event_id`** on Apple Bull `"Apple confirms a Siri AI delay..."` |
+| **Verizon & Best Buy retail check** (`15 Dec 2026`) | `ev_retail_check`: `event:meeting` (`occurred`, `15 Dec 2026`), private channel information | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | **Catalyst-level C6** (`supports`) on `"US carriers launch holiday..."` (`15 Dec >= 12 Dec`). An event, so it also asks the prediction question, and is eligible C4 for `cat_battery` |
+| **Apple Q1 FY27 earnings** (+11% units, 37m age, `28 Jan 2027`) | `ev_q1_earnings`: `event:earnings` (`occurred`, `28 Jan 2027`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI`; `CONTRADICTS -> vw_build_rumor` | **Catalyst-level C6** (`supports`) on `"US carriers launch holiday..."` (`28 Jan >= 12 Dec`), suggested, and the record behind `cat_gate`; also ontology `CONTRADICTS` on rumor |
+| **iOS 20.3 release announcement** (`25 Jan 2027`) | `ev_ios203_default`: `event:news` (`occurred`, `25 Jan 2027`) | `RELATES_TO -> Apple`; `RELATES_TO -> Edge AI` | Eligible C4 event for `cat_bull_ios` and `cat_bear_ios`, asked separately |
+| **CIRP retention survey** (68% daily standalone AI, `25 Jan 2027`) | `ev_cirp_survey`: `event:news` (`occurred`, `25 Jan 2027`), sourced public data | `RELATES_TO -> Apple`; `AUTHORED_BY -> CIRP` (`institution`); `RELATES_TO -> Edge AI`; `CONTRADICTS -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`): `contradicts` Apple Bull, `supports` Apple Bear. Eligible C4 for `cat_battery`; no catalyst has matched it. |
+| **TechInsights A20 Pro battery lab test** (4% drain, `29 Jan 2027`) | `ev_battery_test`: `event:news` (`occurred`, `29 Jan 2027`), sourced public data | `RELATES_TO -> Apple`; `AUTHORED_BY -> TechInsights` (`institution`); `RELATES_TO -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`, `supports` Apple Bull). Eligible C4 for `cat_battery` (Trace 3). Can't attach to `cat_battery` as evidence while its event is Waiting. |
+| **Forwarded chat message** (10% iPhone 18 build cut, `30 Jan 2027`) | `vw_build_rumor`: `view:rumor` (`as_of: 30 Jan 2027`, `sentiment: negative`) | `RELATES_TO -> Apple`; `AUTHORED_BY -> per_unrated_contact` (`accuracy: null`); `RELATES_TO -> Edge AI` | **Thesis-level C6** (`catalyst_id = NULL`, `contradicts` Apple Bull). Weighted by author `accuracy` and incoming `CONTRADICTS` edges. |
+| **Morgan Stanley supply-chain note** (`31 Jan 2027`) | `vw_ms_note`: `view:analyst_report` (`as_of: 31 Jan 2027`, `sentiment: positive`) | `RELATES_TO -> Apple`; `AUTHORED_BY -> Erik Woodring` (`entity:person`, `accuracy: high`); `CONTRADICTS -> vw_build_rumor` | Ontology challenge to `vw_build_rumor` (`view:analyst_report --CONTRADICTS--> view:rumor`). Visible on Rumor card and Apple Signals. |
+| **Groq background** (`9` and `10 Jan 2027`) | Stored by the pipeline: `event:news` (latency benchmark and a news item) and `view:analyst_report` (broker initiation) | `RELATES_TO -> Groq`. Full edges in [groq-run.json](groq-run.json) | None. Evidence for Market consensus on Groq |
+| **Packaging supplier call on Groq** (about 52% gross margin, `22 Jan 2027`) | Stored by the pipeline: `ev_groq_channel`: `event:meeting` (`occurred`, `22 Jan 2027`, `sentiment: negative`), private channel information | `RELATES_TO -> Groq`. Full edges in [groq-run.json](groq-run.json), stored before this change | **Thesis-level C6** (`catalyst_id = NULL`, `contradicts` Groq Bull). Eligible C4 for `"Groq guides gross margin below 60%"`; the PM matches the earnings instead (Trace 4). Can't attach to that catalyst as evidence while it is `Waiting`. |
+| **Groq Q4 FY26 earnings call** (54% gross margin guidance, 65% target withdrawn, `1 Feb 2027`) | Stored by the pipeline: `event:earnings` (`occurred`), called `ev_groq_q4_earnings` in this file, and two views stored as `pm_view` | `RELATES_TO -> Groq`. Full edges in [groq-run.json](groq-run.json) | Added through Add source. The event is **C4 `event_id`** on `cat_groq_gm`, **and catalyst-level C6** (`1 Feb >= 1 Feb`, `supports` the outcome). The match and the link are set by hand |
+| **TSMC supplier call** (`20 Nov 2026`) | `ev_tsmc_ramp`: `event:meeting` (`occurred`, `20 Nov 2026`), private channel information | `RELATES_TO -> TSMC`; `RELATES_TO -> Edge AI` | None. Evidence for Market consensus on TSMC |
+| **Cerebras customer pilot** (`18 Nov 2026`) | `ev_cerebras_pilot`: `event:news` (`occurred`, `18 Nov 2026`) | `RELATES_TO -> Cerebras`; `RELATES_TO -> SRAM Latency`; `Cerebras --EXPOSED_TO (positive)--> SRAM Latency` | Uncovered company under `SRAM Latency` (O4 discovery → `Add thesis` / `Leave uncovered`). |
 
 ---
 
@@ -354,21 +350,21 @@ The date beside a source note is its record's date, not a stored publish date.
 
 #### Trace 1. One event, two theses
 
-1. `ev_ios203_default` is `news`, `occurred`, `ABOUT` Apple, and dated 25 Jan 2027. That's between 1 Nov 2026 and 28 Feb 2027, so it's eligible for `cat_bull_ios` and `cat_bear_ios`.
+1. `ev_ios203_default` is `news`, `occurred`, `RELATES_TO` Apple, and dated 25 Jan 2027. That's between 1 Nov 2026 and 28 Feb 2027, so it's eligible for `cat_bull_ios` and `cat_bear_ios`.
 2. Two questions, one for each catalyst. Each asks whether this is the event we watch for, and offers Yes, this is it and Leave waiting.
 3. Yes on `cat_bull_ios` stores `occurred` and `event_id`. `cat_bear_ios` stays Waiting until it's answered.
 
 #### Trace 2. An outcome, and the thesis beside it
 
-1. `cat_holiday` has occurred. `vw_retail_check` and `ev_q1_earnings` are linked as new evidence. The earnings are an event, so they raise the question. The channel check is listed under it.
-2. The PM chooses Yes, it came true. `followed` is stored, and both links become `confirmed`.
+1. `cat_holiday` has occurred. `ev_retail_check` and `ev_q1_earnings` are linked as new evidence. Both are events, so each raises the prediction question under its own heading.
+2. The PM chooses Yes, it came true. `followed` is stored, and both links become `confirmed`. Both agree with the grade, so neither asks again.
 3. Nothing asks about Apple Bull. Its page shows the grade, and its own evidence: `ev_battery_test` (supports), `ev_cirp_survey` and `vw_build_rumor` (contradicts).
 4. If the PM accepts or rejects it, with a reason, those three links become `confirmed`.
 
-#### Trace 3. Past due, and a fact that can't resolve it
+#### Trace 3. Past due, and a lab test that can resolve it
 
-1. `ev_battery_test` is a `fact`, so it can't resolve `cat_battery`. It's linked to Apple Bull.
-2. `by_date` was 31 Jan, so Past due is raised. Five events are eligible, and three are already matched. The PM chooses Did not occur. The outcome is never graded, and the thesis stays Undecided.
+1. `ev_battery_test` is sourced data, so it's an `event:news`, dated 29 Jan 2027, inside `cat_battery`'s window. It can be matched to `cat_battery`, and it's also linked to Apple Bull as new evidence.
+2. `by_date` was 31 Jan, so Past due is raised. Eight events are eligible, and three are already matched. The PM chooses whether the lab test is the event to watch for. Matching it stores `occurred` and `event_id`, ends Past due and raises the prediction question. Choosing Did not occur instead means the outcome is never graded. Either way the thesis stays Undecided.
 
 #### Trace 4. Rejected, then quiet
 
@@ -412,7 +408,7 @@ No other field or table is added except a note's publish date, Observations, the
 7. **No other new fields in this version, except a note's publish date, Observations, the metric list, reporting currency, the measurable test and a relationship's period.** No suggestions table, processed date or history table.
 8. **Notes are append-only.** An append is a new note, and a note with a matched event is never extracted again.
 9. **Market consensus excludes `pm_view`,** and is separate from the House view in `claim_theses`.
-10. **`fact` stays an event type** and never resolves a catalyst.
+10. **Event types are `news`, `earnings` and `meeting`,** and each that occurred can resolve a catalyst. Something that shouldn't resolve one is a view. (Changed 3 Dec 2026: `fact` and `catalyst` were removed.)
 11. **Only an event raises a question** about a prediction. Views are shown and never ask. The two date questions, Past due and Settle by, are reminders and not suggestions.
 
 12. **Clashing theses are allowed.** Two opposing theses can both be Accept, and the PM reconciles them. The app doesn't warn.
@@ -443,7 +439,7 @@ Not covered: real ingestion of a source, suggestions, every screen outside the q
 
 1. **Locking.** Saved catalysts and grades can still be edited or removed, as built. Performance scores need a lock or a history.
 2. **Login,** and who predicted, graded and settled.
-3. **Weak events.** A `fact`, such as a survey, is an event node and can raise a question about a prediction. How strong an event is isn't stored.
+3. **Weak events.** Any occurred event can raise a question about a prediction. How strong an event is isn't stored.
 4. **Company page.** Back to waiting for an answered event or prediction. Predictions, grades and grouped evidence where the PM settles a thesis. Saying how many questions Reject closes.
 5. **Who links evidence to a thesis.** No ontology edge reaches a thesis, so until suggestions exist a record like Q3 reaches nothing unless someone links it.
-6. **Dates and types in ingestion.** Month-only dates aren't stored, some real acts are stored as `fact`, and some outside views are stored as `pm_view`.
+6. **Dates and types in ingestion.** Month-only dates aren't stored, an untyped event is stored as `news`, and some outside views are stored as `pm_view`.

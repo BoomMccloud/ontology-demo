@@ -101,14 +101,14 @@ class _LLM:
                     for i, (event, day) in enumerate(self.events[name].items())],
             edges=[*(ExtractedEdge(from_ref=f"e_{c}", to_ref="t", relation="EXPOSED_TO",
                                    facets=[FacetKV(key="sentiment", value="positive")]) for c in COMPANIES),
-                   *(ExtractedEdge(from_ref=f"ev{i}", to_ref="e_NVIDIA", relation="ABOUT")
+                   *(ExtractedEdge(from_ref=f"ev{i}", to_ref="e_NVIDIA", relation="RELATES_TO")
                      for i in range(len(self.events[name])))],
             observations=self.said[name],
         )
 
     def synthesize_consensus(self, **given: Any) -> ConsensusSynthesis:
         self.calls.append(f"consensus {given!r}")
-        return ConsensusSynthesis(stance="buy", support_strength="strong", conviction="high", summary="s", pillars=["p"])
+        return ConsensusSynthesis(sentiment="positive", support_strength="strong", conviction="high", summary="s", pillars=["p"])
 
     def suggest_evidence(self, *, theses: list[Any], records: list[Any], **more: Any) -> EvidenceSuggestions:
         self.calls.append(f"suggest {theses!r} {records!r} {more!r}")
