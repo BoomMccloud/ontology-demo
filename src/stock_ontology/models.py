@@ -30,7 +30,6 @@ from stock_ontology.vocab import (
     EXTRACTED_VIEW_TYPES,
     SENTIMENT,
     STAGE,
-    STANCE,
     SUPPORT_STRENGTH,
     VALID_SENTIMENTS,  # noqa: F401  (re-exported for callers)
     VIEW_TYPE,
@@ -40,7 +39,6 @@ from stock_ontology.vocab import (
     EventType,
     Sentiment,
     Stage,
-    Stance,
     SupportStrength,
     Vocabulary,
     ViewType,
@@ -51,28 +49,13 @@ from stock_ontology.vocab import (
 logger = logging.getLogger(__name__)
 
 NodeType = Literal["entity", "event", "view", "theme"]
-SentimentSource = Literal["edge", "node", "stance"]
+SentimentSource = Literal["edge", "node"]
 ObservationKind = Literal["actual", "guidance", "street_estimate"]
-STANCE_TO_SENTIMENT: dict[str, Sentiment] = {
-    "bullish": "positive",
-    "bearish": "negative",
-    "neutral": "neutral",
-}
-
-
-def derive_sentiment_from_stance(stance: Any) -> Sentiment | None:
-    """Map a view stance string onto a canonical Sentiment, or None if unrecognized."""
-    if not isinstance(stance, str):
-        return None
-    canonical = STANCE.coerce(stance)
-    return STANCE_TO_SENTIMENT.get(canonical) if canonical is not None else None
-
-
 def resolve_item_sentiment(
     node_facets: dict[str, Any],
     edge_facets: dict[str, Any] | None = None,
 ) -> tuple[Sentiment | None, SentimentSource | None]:
-    """Resolve effective sentiment using edge override -> node sentiment -> view stance fallback."""
+    """Resolve effective sentiment using edge override -> node sentiment."""
     if edge_facets:
         edge_sent = normalize_sentiment(edge_facets.get("sentiment"))
         if edge_sent is not None:
@@ -81,10 +64,6 @@ def resolve_item_sentiment(
     node_sent = normalize_sentiment(node_facets.get("sentiment"))
     if node_sent is not None:
         return node_sent, "node"
-
-    stance_sent = derive_sentiment_from_stance(node_facets.get("stance"))
-    if stance_sent is not None:
-        return stance_sent, "stance"
 
     return None, None
 
@@ -227,12 +206,13 @@ CoercedEntityType = Annotated[EntityType | None, BeforeValidator(ENTITY_TYPE.coe
 CoercedEventType = Annotated[EventType | None, BeforeValidator(EVENT_TYPE.coerce)]
 CoercedEventStatus = Annotated[EventStatus, _ingest_coercer(EVENT_STATUS)]
 CoercedViewType = Annotated[ViewType | None, BeforeValidator(VIEW_TYPE.coerce)]
-CoercedStance = Annotated[Stance, _ingest_coercer(STANCE)]
 CoercedSupportStrength = Annotated[SupportStrength, _ingest_coercer(SUPPORT_STRENGTH)]
 CoercedConviction = Annotated[Conviction, _ingest_coercer(CONVICTION)]
 CoercedStage = Annotated[Stage | None, BeforeValidator(STAGE.coerce)]
 # An unknown sentiment is treated as missing, so `resolve_item_sentiment` precedence applies.
 CoercedSentiment = Annotated[Sentiment | None, BeforeValidator(SENTIMENT.coerce)]
+# Consensus always states a sentiment: an unknown one becomes `neutral`.
+CoercedConsensusSentiment = Annotated[Sentiment, BeforeValidator(lambda raw: SENTIMENT.coerce(raw) or "neutral")]
 
 
 def _sent_as_required(*fields: str, nullable: tuple[str, ...] = ()) -> ConfigDict:
@@ -288,7 +268,7 @@ _ExtractedPeriod = Annotated[Period | None, WrapValidator(_period_or_raw)]
 
 
 class ExtractedEvent(BaseModel):
-    """Event (fact, news, earnings, catalyst, or meeting) extracted from a document."""
+    """Event (news, earnings, or meeting) extracted from a document."""
 
     model_config = _sent_as_required("event_type", nullable=("event_date",))
 
@@ -296,7 +276,7 @@ class ExtractedEvent(BaseModel):
     name: str = Field(description="Short title of the event or factual observation.")
     summary: str = Field(description="Detailed unstructured description of what happened or was observed.")
     event_type: CoercedEventType = Field(
-        default="fact",
+        default="news",
         description=f"Event subtype: {_choices(EVENT_TYPE.members)}.",
     )
     event_date: str | None = Field(
@@ -318,7 +298,7 @@ class ExtractedEvent(BaseModel):
         description=(
             f"Directional polarity for the primary subject: {_choices(SENTIMENT.members)}. "
             "Use 'mixed' when an event helps one company and hurts another "
-            "(and put per-company overrides on ABOUT edges)."
+            "(and put per-company overrides on RELATES_TO edges)."
         ),
     )
     facets: list[FacetKV] = Field(
@@ -339,15 +319,11 @@ class ExtractedView(BaseModel):
         default="analyst_report",
         description=f"Subtype: {_choices(EXTRACTED_VIEW_TYPES)} (never 'consensus').",
     )
-    stance: CoercedStance = Field(
-        default="neutral",
-        description=f"Directional stance: {_choices(STANCE.members)}.",
-    )
     sentiment: CoercedSentiment = Field(
         default=None,
         description=(
-            f"Directional polarity: {_choices(SENTIMENT.members)}. "
-            "Consistent with stance; if omitted, derived from stance."
+            f"Directional polarity: {_choices(SENTIMENT.members)}. A buy rating or bullish call is positive, "
+            "a sell rating or bearish call negative, a hold rating neutral."
         ),
     )
     support_strength: CoercedSupportStrength = Field(
@@ -400,7 +376,7 @@ class ExtractedEdge(BaseModel):
             "Uppercase canonical relation name (`from_ref -> to_ref`): "
             "BUY (buyer -> seller), COMPETE (company <-> company), OWNS (parent -> child), "
             "WORKS_AT (person -> company/institution), EXPOSED_TO (entity -> theme with sentiment facet), "
-            "ABOUT, AUTHORED_BY, SUPPORTS, CONTRADICTS, RELATES_TO (event/view -> theme)."
+            "RELATES_TO (event/view -> entity/theme), AUTHORED_BY, SUPPORTS, CONTRADICTS."
         )
     )
     facets: list[FacetKV] = Field(
@@ -408,7 +384,7 @@ class ExtractedEdge(BaseModel):
         description=(
             "Optional edge facets such as rationale, confidence, order, as_of, "
             f"or sentiment ({'|'.join(SENTIMENT.members)} on EXPOSED_TO entity->theme edges "
-            "and on ABOUT edges when a multi-company event/view impacts entities differently)."
+            "and on RELATES_TO edges when a multi-company event/view impacts entities differently)."
         ),
     )
 
@@ -524,7 +500,7 @@ class ViewStageResult(BaseModel):
 class ConsensusSynthesis(BaseModel):
     """Pipeline-synthesized market consensus view for a single company entity."""
 
-    stance: CoercedStance = Field(description=f"Market stance: {_choices(STANCE.members)}.")
+    sentiment: CoercedConsensusSentiment = Field(description=f"Market sentiment: {_choices(SENTIMENT.members)}.")
     support_strength: CoercedSupportStrength = Field(
         description=f"Overall evidence strength: {_choices(SUPPORT_STRENGTH.members)}."
     )

@@ -131,10 +131,10 @@ def _build_diagram_links(
         "entity_entity": _combine(["entity->entity"], ("BUY", "WORKS_AT"), max_len=26),
         "view_view": _combine(["view->view"], ("SUPPORTS", "SUPERSEDES"), max_len=26),
         "entity_theme": entity_theme,
-        "event_entity": _combine(["event->entity"], ("ABOUT", "AUTHORED_BY"), max_len=24),
+        "event_entity": _combine(["event->entity"], ("RELATES_TO", "AUTHORED_BY"), max_len=24),
         "view_theme": view_theme,
         "event_view": _combine(["event->view"], ("SUPPORTS", "CONTRADICTS"), max_len=28),
-        "view_entity": _combine(["view->entity"], ("ABOUT", "AUTHORED_BY"), max_len=20),
+        "view_entity": _combine(["view->entity"], ("RELATES_TO", "AUTHORED_BY"), max_len=20),
         "event_theme": _combine(["event->theme"], ("SUPPORTS", "RELATES_TO"), max_len=20),
     }
 
@@ -887,7 +887,6 @@ def build_ontology_context(
             "view_type",
             "stage",
             "sentiment",
-            "stance",
             "event_date",
             "as_of",
         }
@@ -974,7 +973,6 @@ def build_ontology_context(
                     "summary": n.summary,
                     "subtype": subtype_val,
                     "effective_sentiment": eff_sent,
-                    "stance": str(n.facets.get("stance") or "") or None,
                     "status": str(n.facets.get("status") or "") or None,
                     "date": node_date(n) or None,
                     "edge_count": edge_counts.get(n.id, 0),

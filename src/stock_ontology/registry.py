@@ -271,7 +271,7 @@ class CompanySuggestion(BaseModel):
     summary: str = ""
     signal_count: int = 0
     has_consensus: bool = False
-    consensus_stance: str | None = None
+    consensus_sentiment: str | None = None
     nearest_official: NearestMatch | None = None
     mapped_to: str | None = None
     reviewer_note: str | None = None
@@ -495,6 +495,22 @@ class OntologyRegistry(_OmitsEmptyAddedFields):
         if problems:
             raise ValueError("Registry metadata_max_length: " + "; ".join(problems))  # noqa: TRY003
         return value
+
+    @model_validator(mode="after")
+    def _relation_names_are_unique(self) -> OntologyRegistry:
+        """Each relation name, alias and inverse alias names one relation, so a relation folded into
+        another as an alias (`ABOUT` into `RELATES_TO`) cannot be declared again."""
+        owner: dict[str, str] = {}
+        clashes: list[str] = []
+        for spec in self.relations:
+            for raw in {spec.name, *spec.aliases, *spec.inverse_aliases}:
+                norm = normalize_relation_name(raw)
+                if norm in owner and owner[norm] != spec.name:
+                    clashes.append(f"{norm} ({owner[norm]}, {spec.name})")
+                owner.setdefault(norm, spec.name)
+        if clashes:
+            raise ValueError("Registry relation names or aliases are declared twice: " + ", ".join(sorted(clashes)))  # noqa: TRY003
+        return self
 
     @model_validator(mode="after")
     def _enum_facets_have_vocabularies(self) -> OntologyRegistry:
@@ -1091,7 +1107,7 @@ class OntologyRegistry(_OmitsEmptyAddedFields):
                 existing.summary = incoming.summary
                 existing.signal_count = incoming.signal_count
                 existing.has_consensus = incoming.has_consensus
-                existing.consensus_stance = incoming.consensus_stance
+                existing.consensus_sentiment = incoming.consensus_sentiment
                 existing.nearest_official = incoming.nearest_official
                 existing.last_seen_at = ts
                 if existing.status != "pending":
@@ -1232,13 +1248,6 @@ def create_minimal_registry() -> OntologyRegistry:
         metadata_max_length=dict(METADATA_MAX_LENGTH),
         relations=[
             RelationSpec(
-                name="ABOUT",
-                description="Connects an event or view to the entity or theme it concerns.",
-                from_types=["event", "view"],
-                to_types=["entity", "theme"],
-                traversal_group="core",
-            ),
-            RelationSpec(
                 name="AUTHORED_BY",
                 description="Connects an event or view to the authoring person or institution.",
                 from_types=["event", "view"],
@@ -1270,10 +1279,10 @@ def create_minimal_registry() -> OntologyRegistry:
             ),
             RelationSpec(
                 name="RELATES_TO",
-                description="Connects an event or view to a theme.",
+                description="Connects an event or view to the entity or theme it concerns.",
                 from_types=["event", "view"],
-                to_types=["theme"],
-                aliases=["RELATED_TO"],
+                to_types=["entity", "theme"],
+                aliases=["ABOUT", "RELATED_TO"],
                 traversal_group="core",
             ),
             RelationSpec(

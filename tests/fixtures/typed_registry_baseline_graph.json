@@ -61,7 +61,7 @@
    "event:Blackwell NVL72 Q4 Ramp",
    {
     "event_date": "2026-10-15",
-    "event_type": "fact",
+    "event_type": "news",
     "sentiment": "neutral",
     "source": {
      "file_path": "NVDA/2026-10-15_q3_preview.md",
@@ -91,7 +91,7 @@
    "event:TSMC Doubling CoWoS Capacity",
    {
     "event_date": "2026-11-05",
-    "event_type": "fact",
+    "event_type": "news",
     "sentiment": "neutral",
     "source": {
      "file_path": "TSMC/2026-11-05_cowos_capacity_note.md",
@@ -104,7 +104,7 @@
    "event:Vertiv Orders +37% YoY",
    {
     "event_date": "2026-11-12",
-    "event_type": "fact",
+    "event_type": "news",
     "sentiment": "neutral",
     "source": {
      "file_path": "VRT/2026-11-12_liquid_cooling_brief.md",
@@ -129,13 +129,12 @@
      "file_path": "NVDA/2026-11-10_supply_chain_call.md",
      "folder": "NVDA"
     },
-    "stance": "bearish",
     "support_strength": "weak",
     "view_type": "rumor"
    }
   ],
   [
-   "view:Consensus: Bullish NVIDIA",
+   "view:Consensus: Positive NVIDIA",
    {
     "as_of": "2026-11-23",
     "conviction": "high",
@@ -144,7 +143,6 @@
      "Execution & supply/power pacing stays on track"
     ],
     "sentiment": "positive",
-    "stance": "bullish",
     "status": "active",
     "support_strength": "strong",
     "synthesized_from_count": 4,
@@ -152,7 +150,7 @@
    }
   ],
   [
-   "view:Consensus: Bullish TSMC",
+   "view:Consensus: Positive TSMC",
    {
     "as_of": "2026-11-23",
     "conviction": "high",
@@ -161,7 +159,6 @@
      "Execution & supply/power pacing stays on track"
     ],
     "sentiment": "positive",
-    "stance": "bullish",
     "status": "active",
     "support_strength": "strong",
     "synthesized_from_count": 1,
@@ -169,7 +166,7 @@
    }
   ],
   [
-   "view:Consensus: Bullish Vertiv",
+   "view:Consensus: Positive Vertiv",
    {
     "as_of": "2026-11-23",
     "conviction": "high",
@@ -178,7 +175,6 @@
      "Execution & supply/power pacing stays on track"
     ],
     "sentiment": "positive",
-    "stance": "bullish",
     "status": "active",
     "support_strength": "strong",
     "synthesized_from_count": 2,
@@ -195,7 +191,6 @@
      "file_path": "VRT/2026-11-12_liquid_cooling_brief.md",
      "folder": "VRT"
     },
-    "stance": "bullish",
     "support_strength": "strong",
     "view_type": "analyst_report"
    }
@@ -210,7 +205,6 @@
      "file_path": "TSMC/2026-11-05_cowos_capacity_note.md",
      "folder": "TSMC"
     },
-    "stance": "bullish",
     "support_strength": "strong",
     "view_type": "pm_view"
    }
@@ -227,7 +221,6 @@
      "file_path": "NVDA/2026-10-15_q3_preview.md",
      "folder": "NVDA"
     },
-    "stance": "bullish",
     "support_strength": "strong",
     "view_type": "analyst_report"
    }
@@ -314,14 +307,14 @@
   [
    "event:Blackwell NVL72 Q4 Ramp",
    "entity:NVIDIA",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }
   ],
   [
    "event:Blackwell NVL72 Q4 Ramp",
-   "view:Consensus: Bullish NVIDIA",
+   "view:Consensus: Positive NVIDIA",
    "SUPPORTS",
    {
     "basis": "synthesized",
@@ -347,7 +340,7 @@
   [
    "event:GB200 Rack Thermal Call",
    "entity:NVIDIA",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }
@@ -362,7 +355,7 @@
   ],
   [
    "event:GB200 Rack Thermal Call",
-   "view:Consensus: Bullish NVIDIA",
+   "view:Consensus: Positive NVIDIA",
    "SUPPORTS",
    {
     "basis": "synthesized",
@@ -372,14 +365,14 @@
   [
    "event:TSMC Doubling CoWoS Capacity",
    "entity:TSMC",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }
   ],
   [
    "event:TSMC Doubling CoWoS Capacity",
-   "view:Consensus: Bullish TSMC",
+   "view:Consensus: Positive TSMC",
    "SUPPORTS",
    {
     "basis": "synthesized",
@@ -389,14 +382,14 @@
   [
    "event:Vertiv Orders +37% YoY",
    "entity:Vertiv",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }
   ],
   [
    "event:Vertiv Orders +37% YoY",
-   "view:Consensus: Bullish Vertiv",
+   "view:Consensus: Positive Vertiv",
    "SUPPORTS",
    {
     "basis": "synthesized",
@@ -406,14 +399,14 @@
   [
    "view:Colo Substation Delay Rumor",
    "entity:NVIDIA",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }
   ],
   [
    "view:Colo Substation Delay Rumor",
-   "view:Consensus: Bullish NVIDIA",
+   "view:Consensus: Positive NVIDIA",
    "CONTRADICTS",
    {
     "basis": "synthesized",
@@ -421,27 +414,27 @@
    }
   ],
   [
-   "view:Consensus: Bullish NVIDIA",
+   "view:Consensus: Positive NVIDIA",
    "entity:NVIDIA",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "synthesized",
     "consensus_link": true
    }
   ],
   [
-   "view:Consensus: Bullish TSMC",
+   "view:Consensus: Positive TSMC",
    "entity:TSMC",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "synthesized",
     "consensus_link": true
    }
   ],
   [
-   "view:Consensus: Bullish Vertiv",
+   "view:Consensus: Positive Vertiv",
    "entity:Vertiv",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "synthesized",
     "consensus_link": true
@@ -450,7 +443,7 @@
   [
    "view:Industrial Desk: Buy Vertiv",
    "entity:Vertiv",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }
@@ -458,7 +451,7 @@
   [
    "view:Internal Desk: Bullish TSMC",
    "entity:TSMC",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }
@@ -466,7 +459,7 @@
   [
    "view:Morgan Tech: Buy NVDA",
    "entity:NVIDIA",
-   "ABOUT",
+   "RELATES_TO",
    {
     "basis": "extracted"
    }

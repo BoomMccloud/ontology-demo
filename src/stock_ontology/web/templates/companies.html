@@ -42,8 +42,8 @@
             <td><a href="/entity/{{ comp.id }}">{{ comp.name }}</a></td>
             <td>{{ comp.sector or t('common.none') }}</td>
             <td>
-              {% if comp.consensus and comp.consensus.stance %}
-                <span class="badge badge-{{ comp.consensus.stance }}">{{ t_enum('stance', comp.consensus.stance) }}</span>
+              {% if comp.consensus and comp.consensus.sentiment %}
+                <span class="badge badge-{{ comp.consensus.sentiment }}">{{ t_enum('sentiment', comp.consensus.sentiment) }}</span>
               {% else %}
                 <span class="source-cite">{{ t('home.no_consensus') }}</span>
               {% endif %}

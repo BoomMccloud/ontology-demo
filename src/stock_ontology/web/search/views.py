@@ -26,7 +26,6 @@ from stock_ontology.vocab import (
     CONVICTION,
     NODE_FACET_VOCABS,
     SENTIMENT_FILTER_VALUES,
-    STANCE,
     SUBTYPE_FACET,
     SUPPORT_STRENGTH,
 )
@@ -89,7 +88,6 @@ def build_search_filter_options(db: GraphStore, registry: OntologyRegistry | Non
             nt: list(NODE_FACET_VOCABS[nt]["status"].members) for nt in NODE_TYPES if "status" in NODE_FACET_VOCABS[nt]
         },
         "sentiments": list(SENTIMENT_FILTER_VALUES),
-        "stances": list(STANCE.members),
         "support_strengths": list(SUPPORT_STRENGTH.members),
         "convictions": list(CONVICTION.members),
         "relations": [spec.name for spec in registry.relations] if registry is not None else [],
@@ -106,7 +104,6 @@ def _format_search_hit(db: GraphStore, hit: SearchHit, data_dir: Path) -> dict[s
         "subtype": node_subtype(node),
         "effective_sentiment": eff_sent,
         "sentiment_source": sent_src,
-        "stance": str(node.facets.get("stance") or "") or None,
         "date": node_date(node) or None,
         "source_file": source_file,
         "source_label": source_label or None,
@@ -155,7 +152,7 @@ def build_search_results(
 
 # Enum-valued filters shown as chips: (filter key, enum group). Labels are `search.filter_<key>`.
 _ENUM_FILTERS = (
-    ("sentiment", "sentiment"), ("stance", "stance"), ("support_strength", "support_strength"),
+    ("sentiment", "sentiment"), ("support_strength", "support_strength"),
     ("conviction", "conviction"), ("relation", "relation"),
 )
 # Free-text filters shown verbatim: (filter key, label key suffix).

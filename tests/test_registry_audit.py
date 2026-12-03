@@ -226,7 +226,6 @@ def _seed_audit_db(db_path: Path) -> None:
                     summary="Buy view with drifted facet key.",
                     facets={
                         "view_type": "analyst_report",
-                        "stance": "buy",
                         "catalyst_to_watch": "Q4 ramp",
                     },
                     source_doc_id="doc_1",
@@ -243,14 +242,14 @@ def _seed_audit_db(db_path: Path) -> None:
                 id="ed_about",
                 from_id="evt_legacy",
                 to_id="ent_nvda",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 source_doc_id="doc_1", facets={"basis": "extracted"},
             ),
             Edge(
                 id="ed_about_2",
                 from_id="evt_new",
                 to_id="ent_amd",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 source_doc_id="doc_1", facets={"basis": "extracted"},
             ),
             Edge(
@@ -301,7 +300,7 @@ def test_minimal_registry_save_load_and_resolution(tmp_path: Path) -> None:
     loaded = load_registry(reg_path)
 
     assert loaded.version == 1
-    assert len(loaded.relations) == 11
+    assert len(loaded.relations) == 10
     assert len(loaded.companies) == 5
     assert len(loaded.themes) == 5
 
@@ -311,9 +310,9 @@ def test_minimal_registry_save_load_and_resolution(tmp_path: Path) -> None:
     assert normalize_ticker("  ") is None
     assert normalize_ticker(None) is None
 
-    exact_rel = loaded.resolve_relation("ABOUT")
+    exact_rel = loaded.resolve_relation("RELATES_TO")
     assert exact_rel is not None
-    assert exact_rel.canonical == "ABOUT"
+    assert exact_rel.canonical == "RELATES_TO"
     assert exact_rel.match_kind == "exact"
     assert exact_rel.flip_direction is False
 
@@ -442,7 +441,7 @@ def test_minimal_registry_save_load_and_resolution(tmp_path: Path) -> None:
 
     assert loaded.resolve_theme("Quantum Computing Risk") is None
     assert loaded.resolve_facet_key("view", "catalyst_to_watch") == "catalysts_to_watch"
-    assert loaded.resolve_facet_key("view", "stance") == "stance"
+    assert loaded.resolve_facet_key("view", "sentiment") == "sentiment"
 
 
 def test_audit_detects_unmapped_drift_direction_and_false_merges(tmp_path: Path) -> None:
@@ -853,7 +852,7 @@ def _seed_pending_db(db_path: Path) -> None:
         db.insert_pending_edge(Edge(id="p2", from_id="vw_1", to_id="ent_nvda", relation="PRODUCES", facets={"basis": "extracted"}))
         db.insert_pending_edge(Edge(id="p3", from_id="vw_1", to_id="ent_nvda", relation="FROBNICATES", facets={"basis": "extracted"}))
         # A pending row the registry already maps waits for repair; it is not a suggestion.
-        db.insert_pending_edge(Edge(id="p4", from_id="vw_1", to_id="ent_nvda", relation="ABOUT", facets={"basis": "extracted"}))
+        db.insert_pending_edge(Edge(id="p4", from_id="vw_1", to_id="ent_nvda", relation="RELATES_TO", facets={"basis": "extracted"}))
 
 
 def test_audit_merges_pending_edges_into_unmapped_relation_suggestions(tmp_path: Path) -> None:

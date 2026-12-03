@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from stock_ontology import vocab
-from stock_ontology.models import ConsensusSynthesis, ExtractedEvent, ExtractedView, derive_sentiment_from_stance
+from stock_ontology.models import ConsensusSynthesis, ExtractedEvent, ExtractedView
 
 
 @pytest.mark.parametrize(
@@ -16,28 +16,29 @@ from stock_ontology.models import ConsensusSynthesis, ExtractedEvent, ExtractedV
         (vocab.coerce_entity_type, "Spaceship", None),
         (vocab.coerce_event_type, "News", "news"),
         (vocab.coerce_event_type, "gossip", None),
+        (vocab.coerce_event_type, "fact", None),
+        (vocab.coerce_event_type, "catalyst", None),
         (vocab.coerce_event_status, "Rumored", "rumored"),
         (vocab.coerce_event_status, "rumoured", "rumored"),
         (vocab.coerce_event_status, "maybe", None),
         (vocab.coerce_view_type, "Analyst Report", "analyst_report"),
-        (vocab.coerce_view_type, "channel-check", "channel_check"),
+        (vocab.coerce_view_type, "channel-check", None),
         (vocab.coerce_view_type, "Rumour", "rumor"),
         (vocab.coerce_view_type, "house_consensus", "consensus"),
         (vocab.coerce_view_type, "hunch", None),
         (vocab.coerce_view_status, "Superseded", "superseded"),
         (vocab.coerce_view_status, "stale", "superseded"),
         (vocab.coerce_view_status, "archived", None),
-        (vocab.coerce_stance, "Bullish", "bullish"),
-        (vocab.coerce_stance, "Outperform", "bullish"),
-        (vocab.coerce_stance, "overweight", "bullish"),
-        (vocab.coerce_stance, "underperform", "bearish"),
-        (vocab.coerce_stance, "Underweight", "bearish"),
-        (vocab.coerce_stance, "Buy", "bullish"),
-        (vocab.coerce_stance, "sell", "bearish"),
-        (vocab.coerce_stance, "hold", "neutral"),
-        (vocab.coerce_stance, "Cautious", "bearish"),
-        (vocab.coerce_stance, "unknown", "neutral"),
-        (vocab.coerce_stance, "moonshot", None),
+        (vocab.coerce_sentiment, "Bullish", "positive"),
+        (vocab.coerce_sentiment, "Outperform", "positive"),
+        (vocab.coerce_sentiment, "overweight", "positive"),
+        (vocab.coerce_sentiment, "underperform", "negative"),
+        (vocab.coerce_sentiment, "Underweight", "negative"),
+        (vocab.coerce_sentiment, "Buy", "positive"),
+        (vocab.coerce_sentiment, "sell", "negative"),
+        (vocab.coerce_sentiment, "hold", "neutral"),
+        (vocab.coerce_sentiment, "Cautious", "negative"),
+        (vocab.coerce_sentiment, "moonshot", None),
         (vocab.coerce_sentiment, "Negative", "negative"),
         (vocab.coerce_sentiment, "ecstatic", None),
         (vocab.coerce_support_strength, "STRONG", "strong"),
@@ -78,27 +79,31 @@ def test_every_member_coerces_to_itself_and_every_alias_targets_a_member() -> No
             assert v.coerce(alias) == target
 
 
-def test_stance_canon_merges_ratings_into_directions() -> None:
-    assert vocab.STANCE.members == ("bullish", "bearish", "neutral")
+def test_the_cleaned_vocabularies_have_only_their_members() -> None:
+    assert vocab.EVENT_TYPE.members == ("news", "earnings", "meeting")
+    assert vocab.EVENT_TYPE.fallback == "news"
+    assert vocab.VIEW_TYPE.members == ("rumor", "analyst_report", "pm_view", "consensus")
+    assert "stance" not in vocab.NODE_FACET_VOCABS["view"] and not hasattr(vocab, "STANCE")
+    assert vocab.SENTIMENT.members == ("positive", "negative", "neutral", "mixed")
 
 
 def test_ingest_fallback_and_repair_rules_differ_for_unknown_values() -> None:
-    assert vocab.STANCE.coerce_or_fallback("Moonshot") == "neutral"
-    assert vocab.STANCE.canonicalize_stored("Moonshot") == "moonshot"
-    assert vocab.STANCE.canonicalize_stored(" Outperform ") == "bullish"
+    assert vocab.SUPPORT_STRENGTH.coerce_or_fallback("Huge") == "moderate"
+    assert vocab.SUPPORT_STRENGTH.canonicalize_stored("Huge") == "huge"
+    assert vocab.SENTIMENT.canonicalize_stored(" Outperform ") == "positive"
     assert vocab.SENTIMENT.coerce_or_fallback("ecstatic") is None
 
 
 def test_canonicalize_node_facets_touches_only_vocab_keys_for_that_node_type() -> None:
-    facets = {"stance": "Bullish", "status": "stale", "ticker": "ACME", "author": "Jane Roe"}
+    facets = {"support_strength": "Strong", "status": "stale", "ticker": "ACME", "author": "Jane Roe"}
     assert vocab.canonicalize_node_facets("view", facets) == {
-        "stance": "bullish",
+        "support_strength": "strong",
         "status": "superseded",
         "ticker": "ACME",
         "author": "Jane Roe",
     }
-    # `stance` is not an event vocabulary, so it is left alone on an event.
-    assert vocab.canonicalize_node_facets("event", {"stance": "Bullish"}) == {"stance": "Bullish"}
+    # `support_strength` is not an event vocabulary, so it is left alone on an event.
+    assert vocab.canonicalize_node_facets("event", {"support_strength": "Strong"}) == {"support_strength": "Strong"}
     assert vocab.canonicalize_edge_facets({"sentiment": "Positive", "rationale": "X"}) == {
         "sentiment": "positive",
         "rationale": "X",
@@ -106,21 +111,24 @@ def test_canonicalize_node_facets_touches_only_vocab_keys_for_that_node_type() -
 
 
 def test_out_of_vocabulary_node_facets_reports_non_members() -> None:
-    assert vocab.out_of_vocabulary_node_facets("view", {"stance": "moonshot", "view_type": "rumor"}) == {
-        "stance": "moonshot"
+    assert vocab.out_of_vocabulary_node_facets("view", {"sentiment": "moonshot", "view_type": "rumor"}) == {
+        "sentiment": "moonshot"
     }
 
 
 def test_extraction_models_coerce_through_vocab() -> None:
-    view = ExtractedView(temp_id="v", name="n", summary="s", view_type="Rumour", stance="Outperform", sentiment="Ecstatic")
-    assert (view.view_type, view.stance, view.sentiment) == ("rumor", "bullish", None)
+    view = ExtractedView(temp_id="v", name="n", summary="s", view_type="Rumour", sentiment="Ecstatic")
+    assert (view.view_type, view.sentiment) == ("rumor", None)
+    assert ExtractedView(temp_id="v", name="n", summary="s", view_type="rumor", sentiment="Outperform").sentiment == "positive"
     # A required subtype outside the vocabulary stays missing (the pipeline regenerates);
     # an optional enum keeps its fallback.
     event = ExtractedEvent(temp_id="e", name="n", summary="s", event_type="Gossip", status="Maybe")
     assert (event.event_type, event.status, event.sentiment) == (None, "occurred", "neutral")
-    assert ExtractedEvent(temp_id="e", name="n", summary="s", event_type="fact").event_type == "fact"
-    schema = ExtractedView.model_json_schema()["properties"]["stance"]
-    assert schema["enum"] == list(vocab.STANCE.members)
+    # An omitted event type is `news` (the human's decision of 2026-12-03); `fact` is no longer a member.
+    assert ExtractedEvent(temp_id="e", name="n", summary="s").event_type == "news"
+    assert ExtractedEvent(temp_id="e", name="n", summary="s", event_type="fact").event_type is None
+    assert "stance" not in ExtractedView.model_json_schema()["properties"]
+    assert "stance" not in ConsensusSynthesis.model_json_schema()["properties"]
 
 
 @pytest.mark.parametrize(
@@ -156,11 +164,11 @@ def test_audit_counts_and_lists_out_of_vocabulary_stored_values(tmp_path) -> Non
     from stock_ontology.registry import create_minimal_registry
 
     nodes = [
-        Node(id="vw_a", node_type="view", name="A", summary=".", facets={"view_type": "rumor", "stance": "moonshot"}),
-        Node(id="vw_b", node_type="view", name="B", summary=".", facets={"view_type": "hunch", "stance": "moonshot"}),
+        Node(id="vw_a", node_type="view", name="A", summary=".", facets={"view_type": "rumor", "conviction": "moonshot"}),
+        Node(id="vw_b", node_type="view", name="B", summary=".", facets={"view_type": "hunch", "conviction": "moonshot"}),
         Node(id="thm_c", node_type="theme", name="C", summary=".", facets={"stage": "emerging"}),
-        # `stance` is not an event vocabulary, so it is not reported on an event.
-        Node(id="evt_d", node_type="event", name="D", summary=".", facets={"event_type": "news", "stance": "odd"}),
+        # `conviction` is not an event vocabulary, so it is not reported on an event.
+        Node(id="evt_d", node_type="event", name="D", summary=".", facets={"event_type": "news", "conviction": "odd"}),
     ]
     # Legacy rows with values outside the vocabulary, written under a registry with no facet schema.
     legacy = create_minimal_registry().model_copy(update={"facet_schema": {}})
@@ -171,21 +179,21 @@ def test_audit_counts_and_lists_out_of_vocabulary_stored_values(tmp_path) -> Non
 
     assert report.summary.out_of_vocabulary_value_count == 3
     assert [(v.node_type, v.facet, v.value, v.count) for v in report.out_of_vocabulary_values] == [
-        ("view", "stance", "moonshot", 2),
+        ("view", "conviction", "moonshot", 2),
         ("view", "view_type", "hunch", 1),
     ]
 
 
-def test_cautious_stance_folds_into_bearish_with_low_conviction() -> None:
-    view = ExtractedView(temp_id="v", name="n", summary="s", stance="Cautious", conviction="high", view_type="analyst_report")
-    assert (view.stance, view.conviction) == ("bearish", "low")
-    syn = ConsensusSynthesis(stance="cautious", support_strength="weak", conviction="medium", summary="s")
-    assert (syn.stance, syn.conviction) == ("bearish", "low")
-    assert derive_sentiment_from_stance("cautious") == "negative"
-    repaired = vocab.canonicalize_node_facets("view", {"stance": "cautious", "conviction": "medium"})
-    assert repaired == {"stance": "bearish", "conviction": "low"}
-    untouched = vocab.canonicalize_node_facets("view", {"stance": "bearish", "conviction": "high"})
-    assert untouched == {"stance": "bearish", "conviction": "high"}
+def test_cautious_sentiment_folds_into_negative_with_low_conviction() -> None:
+    view = ExtractedView(temp_id="v", name="n", summary="s", sentiment="Cautious", conviction="high", view_type="analyst_report")
+    assert (view.sentiment, view.conviction) == ("negative", "low")
+    syn = ConsensusSynthesis(sentiment="cautious", support_strength="weak", conviction="medium", summary="s")
+    assert (syn.sentiment, syn.conviction) == ("negative", "low")
+    assert ConsensusSynthesis(sentiment="moonshot", support_strength="weak", conviction="medium", summary="s").sentiment == "neutral"
+    repaired = vocab.canonicalize_node_facets("view", {"sentiment": "cautious", "conviction": "medium"})
+    assert repaired == {"sentiment": "negative", "conviction": "low"}
+    untouched = vocab.canonicalize_node_facets("view", {"sentiment": "negative", "conviction": "high"})
+    assert untouched == {"sentiment": "negative", "conviction": "high"}
 
 
 # ---------------------------------------------------------------------------
@@ -392,7 +400,7 @@ def test_load_registry_refuses_schema_missing_code_minimum_or_malformed(tmp_path
     "mutate",
     [
         lambda fs: fs["node"]["view"]["target_price"].update({"kind": "text"}),
-        lambda fs: fs["node"]["view"]["stance"].update({"required": True}),
+        lambda fs: fs["node"]["view"]["sentiment"].update({"required": True}),
         lambda fs: fs["node"]["event"].update({"headline": {"kind": "text", "required": False}}),
         lambda fs: fs["node"].update({"entity:company": {"ticker": {"kind": "text", "required": True}}}),
     ],
@@ -496,12 +504,12 @@ def test_optional_enum_is_stored_as_its_member_or_refused() -> None:
     from stock_ontology.registry import FacetSchemaError
 
     reg = _shipped()
-    assert reg.check_facets("view", {"view_type": "rumor", "stance": "Buy"})["stance"] == "bullish"
-    with pytest.raises(FacetSchemaError, match="stance"):
-        reg.check_facets("view", {"view_type": "rumor", "stance": "maybe"})
+    assert reg.check_facets("view", {"view_type": "rumor", "sentiment": "Buy"})["sentiment"] == "positive"
+    with pytest.raises(FacetSchemaError, match="sentiment"):
+        reg.check_facets("view", {"view_type": "rumor", "sentiment": "maybe"})
     with pytest.raises(FacetSchemaError, match="sentiment"):
         reg.check_facets(None, {"basis": "extracted", "sentiment": "giddy"})
-    assert reg.drop_uncoercible_optional("view", {"view_type": "rumor", "stance": "maybe"}) == {"view_type": "rumor"}
+    assert reg.drop_uncoercible_optional("view", {"view_type": "rumor", "sentiment": "maybe"}) == {"view_type": "rumor"}
 
 
 @pytest.mark.parametrize(
@@ -588,10 +596,10 @@ def test_registry_refuses_malformed_metadata_limits(tmp_path, value, named) -> N
 
 
 def test_drop_uncoercible_optional_keeps_required_and_undeclared_facets() -> None:
-    facets = {"view_type": "hunch", "target_price": "$650", "as_of": "Q3", "stance": "bullish", "desk": [1]}
+    facets = {"view_type": "hunch", "target_price": "$650", "as_of": "Q3", "sentiment": "positive", "desk": [1]}
     assert _shipped().drop_uncoercible_optional("view", facets) == {
         "view_type": "hunch",
-        "stance": "bullish",
+        "sentiment": "positive",
         "desk": [1],
     }
     assert _shipped().drop_uncoercible_optional(None, {"sentiment": 3, "basis": "extracted"}) == {"basis": "extracted"}

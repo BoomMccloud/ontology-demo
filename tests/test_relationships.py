@@ -44,7 +44,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PLACEHOLDER_RE = re.compile(r"\{([^{}]+)\}")
 
 EXPECTED_OFFICIAL_RELATIONS = {
-    "ABOUT",
+    "RELATES_TO",
     "AUTHORED_BY",
     "SUPPORTS",
     "CONTRADICTS",
@@ -230,7 +230,7 @@ def _seed_read_consolidation_db(db_path: Path) -> None:
                 name="Liquid Cooling Rack Order",
                 summary="New CDU order for high-density AI racks.",
                 facets={
-                    "event_type": "fact",
+                    "event_type": "news",
                     "event_date": "2026-10-20",
                     "sentiment": "positive",
                     "source": {"file_path": "VRT/2026-10-20_rack.md"},
@@ -255,7 +255,7 @@ def _seed_read_consolidation_db(db_path: Path) -> None:
                 source_doc_id="doc_4",
             ),
             # Indirect event link to thm_power
-            Edge(id="e_ev_vrt", from_id="evt_rack", to_id="ent_vrt", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"}),
+            Edge(id="e_ev_vrt", from_id="evt_rack", to_id="ent_vrt", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"}),
             Edge(id="e_ev_pwr", from_id="evt_rack", to_id="thm_power", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"}),
             # Negative theme exposure across docs (one reversed)
             Edge(id="e_vt1", from_id="ent_vrt", to_id="thm_tariff", relation="HURT_BY", source_doc_id="doc_1", facets={"basis": "extracted"}),
@@ -482,7 +482,7 @@ class _WriteNormalizationFakeLLM:
         )
 
     def synthesize_consensus(self, **_: Any) -> ConsensusSynthesis:
-        return ConsensusSynthesis(stance="neutral", support_strength="weak", conviction="low", summary="Neutral.")
+        return ConsensusSynthesis(sentiment="neutral", support_strength="weak", conviction="low", summary="Neutral.")
 
 
 def test_write_side_normalization_oov_queueing_and_catalog_signatures(tmp_path: Path) -> None:
@@ -801,17 +801,17 @@ class _TwoNoteDeletionFakeLLM:
                 ExtractedTheme(temp_id="t_pwr", name="AI Power", summary="Power bottleneck.", stage="accelerating"),
             ],
             events=[
-                ExtractedEvent(temp_id=evt_id, name=evt_name, summary=f"Fact from {rel_path}.", sentiment="positive", event_type="fact"),
+                ExtractedEvent(temp_id=evt_id, name=evt_name, summary=f"Fact from {rel_path}.", sentiment="positive", event_type="news"),
             ],
             edges=[
-                ExtractedEdge(from_ref=evt_id, to_ref="c_vrt", relation="ABOUT"),
+                ExtractedEdge(from_ref=evt_id, to_ref="c_vrt", relation="RELATES_TO"),
                 supply_edge,
                 theme_edge,
             ],
         )
 
     def synthesize_consensus(self, **_: Any) -> ConsensusSynthesis:
-        return ConsensusSynthesis(stance="buy", support_strength="moderate", conviction="medium", summary="Bullish.")
+        return ConsensusSynthesis(sentiment="positive", support_strength="moderate", conviction="medium", summary="Bullish.")
 
 
 def test_guardrail_event_view_dedup_and_single_note_deletion_retention(tmp_path: Path) -> None:
@@ -823,7 +823,7 @@ def test_guardrail_event_view_dedup_and_single_note_deletion_retention(tmp_path:
             node_type="event",
             name="Rack Ramp",
             summary="Blackwell shipping.",
-            facets={"event_type": "fact", "event_date": "2026-10-15", "sentiment": "neutral"},
+            facets={"event_type": "news", "event_date": "2026-10-15", "sentiment": "neutral"},
             source_doc_id="doc_1",
         )
         vw = Node(
@@ -831,19 +831,19 @@ def test_guardrail_event_view_dedup_and_single_note_deletion_retention(tmp_path:
             node_type="view",
             name="Margin Risk",
             summary="Watch GM.",
-            facets={"view_type": "analyst_report", "as_of": "2026-10-16", "stance": "hold", "sentiment": "neutral"},
+            facets={"view_type": "analyst_report", "as_of": "2026-10-16", "sentiment": "neutral"},
             source_doc_id="doc_1",
         )
         for idx, node in enumerate([nvda, evt, vw]):
             db.upsert_node(node, embedding=_unit_vec(idx))
-        # Secondary non-ABOUT edge inserted first, ABOUT edge with entity-level sentiment override second.
+        # Secondary non-RELATES_TO edge inserted first, RELATES_TO edge with entity-level sentiment override second.
         insert_legacy_edge(db, Edge(id="e_m1", from_id="evt_multi", to_id="ent_nvda", relation="MENTIONS", source_doc_id="doc_1", facets={"basis": "extracted"}))
         db.upsert_edge(
             Edge(
                 id="e_a1",
                 from_id="evt_multi",
                 to_id="ent_nvda",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "positive", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
@@ -854,7 +854,7 @@ def test_guardrail_event_view_dedup_and_single_note_deletion_retention(tmp_path:
                 id="e_a2",
                 from_id="vw_multi",
                 to_id="ent_nvda",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "negative", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
@@ -865,12 +865,12 @@ def test_guardrail_event_view_dedup_and_single_note_deletion_retention(tmp_path:
         sig = ro.query_entity_signals("ent_nvda")
         assert len(ov["events"]) == 1
         assert ov["events"][0]["id"] == "evt_multi"
-        assert ov["events"][0]["relation"] == "ABOUT"
+        assert ov["events"][0]["relation"] == "RELATES_TO"
         assert ov["events"][0]["effective_sentiment"] == "positive"
 
         assert len(ov["views"]) == 1
         assert ov["views"][0]["id"] == "vw_multi"
-        assert ov["views"][0]["relation"] == "ABOUT"
+        assert ov["views"][0]["relation"] == "RELATES_TO"
         assert ov["views"][0]["effective_sentiment"] == "negative"
 
         assert {it["id"] for it in sig["items"]} == {"evt_multi", "vw_multi"}
@@ -998,7 +998,7 @@ def test_check_note_edge_is_the_one_edge_rule_for_corrections() -> None:
     registry = load_registry(Path(__file__).resolve().parents[1] / "ontology_registry.json")
     a, b = (Node(id=node_id, node_type="entity", name=node_id, summary="",
                  facets={"entity_type": "company", "sector": "Tech"}) for node_id in ("a", "b"))
-    event = Node(id="evt", node_type="event", name="An announcement", summary="", facets={"event_type": "fact"})
+    event = Node(id="evt", node_type="event", name="An announcement", summary="", facets={"event_type": "news"})
     theme = Node(id="theme", node_type="theme", name="A theme", summary="", facets={"stage": "emerging"})
 
     def rejected(relation: str, start: Any, end: Any, **kwargs: Any) -> tuple[str, str]:

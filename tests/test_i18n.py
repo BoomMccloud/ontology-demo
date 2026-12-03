@@ -139,13 +139,13 @@ def test_translate_helpers_enums_subtypes_facets_and_via() -> None:
     assert translate("home.browse_by_company", lang="zh") == "按公司浏览"
     assert translate("nonexistent.key", lang="ko") == "nonexistent.key"
 
-    assert translate_enum("stance", "buy", lang="zh") == "买入"
-    assert translate_enum("stance", "BUY", lang="ko") == "매수"
+    assert translate_enum("sentiment", "positive", lang="zh") == "正面"
+    assert translate_enum("sentiment", "POSITIVE", lang="ko") == "긍정"
     assert translate_enum("sentiment", "negative", lang="ja") == "ネガティブ"
     assert translate_enum("relation", "SUPPLIES_TO", lang="es") == "SUMINISTRA A"
     assert translate_enum("bool", True, lang="fr") == "Oui"
     assert translate_enum("bool", False, lang="en") == "No"
-    assert translate_enum("stance", "custom_rating", lang="zh") == "custom_rating"
+    assert translate_enum("sentiment", "custom_rating", lang="zh") == "custom_rating"
 
     assert translate_subtype("company", lang="zh", node_type="entity") == "公司"
     assert translate_subtype("rumor", lang="ko", node_type="view") == "루머"
@@ -378,7 +378,7 @@ def test_thesis_pages_and_claim_forms_render_in_every_language(tmp_path: Path) -
             db.upsert_node(Node(id=node_id, node_type="event", name=node_id, summary="s",
                                 facets={"event_type": "news", "status": "occurred", "event_date": "2020-01-01"}),
                            embedding=[1.0] + [0.0] * (WEB_DIM - 1))
-            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="ABOUT",
+            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="RELATES_TO",
                                 facets={"basis": "extracted"}))
         theses = {status: db.claims.add_theses(
             "thm_power", ["ent_nvda"], f"Cooling wins: {status}.", sentiment, past)[0]

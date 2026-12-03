@@ -30,7 +30,7 @@ Rules that are easy to get wrong:
   ontology edge reaches them.
 - A catalyst's watched event is a discrete, falsifiable, dated action. Only an
   `event:news`, `event:earnings` or `event:meeting` that occurred can resolve it.
-  Facts, views and rumors are evidence and never do. A routine guaranteed event,
+  Views and rumors are evidence and never do. A routine guaranteed event,
   like "reports quarterly earnings", isn't a catalyst.
 - Only a PM settles or reopens a thesis. The app raises questions about
   predictions, never about theses, and never answers them.

@@ -30,12 +30,12 @@ from stock_ontology.vocab import EVENT_STATUS, SENTIMENT_FILTER_VALUES, SIGNAL_C
 AGENT_SYSTEM_PROMPT = """You are an investment research assistant for portfolio managers at a stock fund.
 You query a strictly read-only 4-node stock ontology database containing:
 - entity (companies, people, institutions, sectors, regions)
-- event (facts, earnings, news, meetings, catalysts; each carries `facets.source` and `facets.sentiment`: `positive` | `negative` | `neutral` | `mixed`, with optional per-company `ABOUT` edge overrides)
-- view (rumors, analyst reports, channel checks, PM views, and pipeline-synthesized market `consensus` views; carries `stance` plus `facets.sentiment`, with optional per-company `ABOUT` edge overrides)
+- event (news, earnings, meetings; each carries `facets.source` and `facets.sentiment`: `positive` | `negative` | `neutral` | `mixed`, with optional per-company `RELATES_TO` edge overrides)
+- view (rumors, analyst reports, PM views, and pipeline-synthesized market `consensus` views; carries `facets.sentiment`, with optional per-company `RELATES_TO` edge overrides)
 - theme (meta-narratives / investment theses)
 
 Rules:
-1. Always ground claims in tool outputs from the ontology database. Never fabricate facts, stances, or sources.
+1. Always ground claims in tool outputs from the ontology database. Never fabricate facts, sentiments, or sources.
 2. Cite exact source file paths (`facets.source.file_path`) and dates when referencing events or views.
 3. For UX #1 (when a PM presents a new meeting note or update and asks if it changes the market consensus):
    - Call `get_entity_overview` for the relevant company/companies.
@@ -48,7 +48,7 @@ Rules:
    - List the affected companies, separating beneficiaries from headwinds/risks, explaining the link and citing source files.
 5. For counting/filtering questions (e.g., "how many negative rumors or news have we heard about this company?"):
    - Call `query_entity_signals` with the appropriate filters (`sentiments`, `categories`, `node_types`, `statuses`, `date_from`, `date_to`).
-   - Report the exact deterministic counts from tool output (`total_matched`, `counts_by_sentiment`, `counts_by_subtype`), list each matching item with its date, `effective_sentiment` (noting when an `ABOUT` edge override sets the company-specific polarity), and source file path (`facets.source.file_path`).
+   - Report the exact deterministic counts from tool output (`total_matched`, `counts_by_sentiment`, `counts_by_subtype`), list each matching item with its date, `effective_sentiment` (noting when a `RELATES_TO` edge override sets the company-specific polarity), and source file path (`facets.source.file_path`).
    - If `unclassified_in_scope` is greater than 0, explicitly note how many older items in scope lack a `sentiment` facet and mention that running `stock-ontology ingest --force` classifies legacy notes.
 """
 
@@ -144,7 +144,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": list(SENTIMENT_FILTER_VALUES),
                     },
-                    "description": "Optional filter on effective sentiment (supports per-company ABOUT edge overrides).",
+                    "description": "Optional filter on effective sentiment (supports per-company RELATES_TO edge overrides).",
                 },
                 "categories": {
                     "type": "array",
@@ -185,7 +185,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "find_theme_companies",
         "description": (
             "Find the companies affected by an investment theme, including exposure polarity, "
-            "consensus stance, and source citations."
+            "consensus sentiment, and source citations."
         ),
         "parameters": {
             "type": "object",

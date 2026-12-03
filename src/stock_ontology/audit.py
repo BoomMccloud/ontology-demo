@@ -740,7 +740,7 @@ def run_ontology_audit(
                 summary=node.summary,
                 signal_count=signal_count,
                 has_consensus=cons is not None,
-                consensus_stance=str(cons.facets.get("stance")) if cons is not None else None,
+                consensus_sentiment=str(cons.facets.get("sentiment")) if cons is not None else None,
                 nearest_official=nearest_official,
             )
         )

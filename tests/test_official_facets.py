@@ -28,7 +28,7 @@ def _write_mutated(tmp_path: Path, mutate) -> Path:
 @pytest.mark.parametrize(
     ("mutate", "named"),
     [
-        (lambda fv: fv["node"]["view"]["stance"]["aliases"].update({"moonshot": "buy"}), "aliases"),
+        (lambda fv: fv["node"]["view"]["sentiment"]["aliases"].update({"moonshot": "positive"}), "aliases"),
         (lambda fv: fv["node"]["entity"]["entity_type"].update({"fallback": "person"}), "fallback"),
         (lambda fv: fv["edge"]["basis"]["members"].update({"extracted": "Something else."}), "'extracted'"),
         (lambda fv: fv["edge"].pop("basis"), "edge.basis"),
@@ -117,7 +117,7 @@ def _node_count(db: OntologyDB) -> int:
 @pytest.mark.parametrize(
     "facets",
     [
-        {"stance": "bullish", "as_of": "2026-10-15"},
+        {"sentiment": "positive", "as_of": "2026-10-15"},
         {"view_type": "analyst_report", "target_price": "about six hundred"},
     ],
     ids=["missing-view_type", "non-numeric-target_price"],
@@ -132,7 +132,7 @@ def test_upsert_node_refuses_missing_required_or_wrong_kind_facet(tmp_path: Path
 @pytest.mark.parametrize(
     "facets",
     [
-        {"stance": "bullish", "as_of": "2026-10-15"},
+        {"sentiment": "positive", "as_of": "2026-10-15"},
         {"view_type": "analyst_report", "target_price": "about six hundred"},
     ],
     ids=["missing-view_type", "non-numeric-target_price"],
@@ -196,7 +196,7 @@ class _RegeneratingFakeLLM:
         from stock_ontology.models import ExtractionResult
 
         self.extract_calls.append(source_meta["file_path"])
-        view = {"temp_id": "v1", "name": "Omega rumor", "summary": "Omega may slip a quarter.", "stance": "bearish"}
+        view = {"temp_id": "v1", "name": "Omega rumor", "summary": "Omega may slip a quarter.", "sentiment": "negative"}
         if len(self.extract_calls) > self.omit_times:
             view["view_type"] = "rumor"
         # Parsed like a provider response: the raw payload simply has no `view_type` key.
@@ -212,7 +212,7 @@ class _RegeneratingFakeLLM:
                     }
                 ],
                 "views": [view],
-                "edges": [{"from_ref": "v1", "to_ref": "e1", "relation": "ABOUT"}],
+                "edges": [{"from_ref": "v1", "to_ref": "e1", "relation": "RELATES_TO"}],
             }
         )
 
@@ -287,14 +287,14 @@ class _DollarTargetFakeLLM(_RegeneratingFakeLLM):
                         "name": "Omega target",
                         "summary": "Omega is worth $650.",
                         "view_type": "analyst_report",
-                        "stance": "bullish",
+                        "sentiment": "positive",
                         "facets": [
                             {"key": "target_price", "value": "$650"},
                             {"key": "author", "value": "Desk"},
                         ],
                     }
                 ],
-                "edges": [{"from_ref": "v1", "to_ref": "e1", "relation": "ABOUT"}],
+                "edges": [{"from_ref": "v1", "to_ref": "e1", "relation": "RELATES_TO"}],
             }
         )
 
@@ -519,7 +519,7 @@ def test_ingest_skips_unmapped_edge_keeps_mapped_edge_and_note(tmp_path: Path) -
             {"temp_id": "v1", "name": "Omega rumor", "summary": "Omega may slip.", "view_type": "rumor"}
         ],
         "edges": [
-            {"from_ref": "v1", "to_ref": "e1", "relation": "ABOUT"},
+            {"from_ref": "v1", "to_ref": "e1", "relation": "RELATES_TO"},
             {"from_ref": "v1", "to_ref": "e1", "relation": "FROBNICATES"},
         ],
     }
@@ -528,7 +528,7 @@ def test_ingest_skips_unmapped_edge_keeps_mapped_edge_and_note(tmp_path: Path) -
         assert _note_errors(report) == []
         assert rel in db.get_ingestion_log()
         relations = [r[0] for r in db.conn.execute("SELECT relation FROM edges")]
-        assert relations == ["ABOUT"]
+        assert relations == ["RELATES_TO"]
 
 
 def test_load_registry_refuses_registry_without_facet_schema(tmp_path: Path) -> None:
@@ -541,7 +541,7 @@ def test_load_registry_refuses_registry_without_facet_schema(tmp_path: Path) -> 
 def test_upsert_node_refuses_optional_enum_outside_vocabulary(tmp_path: Path) -> None:
     with OntologyDB(tmp_path / "s.db", embedding_dim=DIM, registry=_shipped_registry()) as db:
         with pytest.raises(ValueError):
-            db.upsert_node(_view({"view_type": "rumor", "stance": "maybe"}))
+            db.upsert_node(_view({"view_type": "rumor", "sentiment": "maybe"}))
         assert _node_count(db) == 0
 
 
@@ -557,7 +557,7 @@ def test_ingest_drops_optional_enum_outside_vocabulary_and_keeps_note(tmp_path: 
                 "facets": [{"key": "status", "value": "maybe"}, {"key": "author", "value": "Desk"}],
             }
         ],
-        "edges": [{"from_ref": "v1", "to_ref": "e1", "relation": "ABOUT"}],
+        "edges": [{"from_ref": "v1", "to_ref": "e1", "relation": "RELATES_TO"}],
     }
     db, report, rel = _ingest(tmp_path, payload)
     with db:

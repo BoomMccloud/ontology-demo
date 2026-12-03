@@ -290,7 +290,7 @@ def test_web_ontology_view_connected_to_registry_and_audit(tmp_path: Path) -> No
             summary="Bullish GPU demand.",
             facets={
                 "view_type": "analyst_report",
-                "stance": "buy",
+                "sentiment": "positive",
                 "catalyst_to_watch": "Rubin ramp",
             },
             source_doc_id="doc_1",
@@ -312,8 +312,8 @@ def test_web_ontology_view_connected_to_registry_and_audit(tmp_path: Path) -> No
             db.upsert_node(node, embedding=vec)
 
         for edge in (
-            Edge(id="ed1", from_id="evt_q3", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"}),
-            Edge(id="ed2", from_id="vw_note", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"}),
+            Edge(id="ed1", from_id="evt_q3", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"}),
+            Edge(id="ed2", from_id="vw_note", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"}),
             Edge(id="ed3", from_id="ent_vrt", to_id="ent_nvda", relation="SUPPLIES_TO", facets={"basis": "extracted"}),
             Edge(id="ed4", from_id="ent_vrt", to_id="ent_nvda", relation="COMPETES_WITH", facets={"basis": "extracted"}),
             Edge(id="ed5", from_id="ent_nvda", to_id="ent_kenji", relation="HAS_EMPLOYEE", facets={"basis": "extracted"}),
@@ -352,7 +352,7 @@ def test_web_ontology_view_connected_to_registry_and_audit(tmp_path: Path) -> No
     assert r_health.status_code == 200
     health_reg = r_health.json()["registry"]
     assert health_reg["loaded"] is True
-    assert health_reg["official_relations"] == 11
+    assert health_reg["official_relations"] == 10
     assert health_reg["pending_suggestions"] == {"relations": 1, "companies": 2, "themes": 1}
 
     # 2. The explicit Entity explorer retains its registry KPIs and SVG relationship counts.
@@ -1042,7 +1042,7 @@ def test_schema_tab_shows_the_event_pair_of_supersedes(tmp_path: Path) -> None:
         page = client.get("/ontology", params={"tab": "schema", "lang": "en", **params}).text
         shown = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
         assert "View → View Event → Event" in shown, params
-    assert "Event &rarr; Event" not in client.get("/ontology", params={"tab": "schema", "relation": "ABOUT"}).text
+    assert "Event &rarr; Event" not in client.get("/ontology", params={"tab": "schema", "relation": "RELATES_TO"}).text
 
 
 @pytest.mark.parametrize("case", ["set-period", "clear-period", "add-other-period", "add-other-role", "add-identical"])

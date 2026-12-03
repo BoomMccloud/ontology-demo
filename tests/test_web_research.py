@@ -74,7 +74,6 @@ def test_web_renders_sentiment_badges_and_edge_overrides(tmp_path: Path) -> None
             summary="Channel rumor warns on QCOM share loss.",
             facets={
                 "view_type": "rumor",
-                "stance": "cautious",
                 "sentiment": "negative",
                 "support_strength": "weak",
                 "conviction": "medium",
@@ -89,7 +88,7 @@ def test_web_renders_sentiment_badges_and_edge_overrides(tmp_path: Path) -> None
             name="Legacy Product Fact",
             summary="Earlier unannotated observation.",
             facets={
-                "event_type": "fact",
+                "event_type": "news",
                 "event_date": "2026-09-01",
                 "status": "occurred",
                 "source": {"file_path": "AAPL/2026-09-01_old.md"},
@@ -105,7 +104,7 @@ def test_web_renders_sentiment_badges_and_edge_overrides(tmp_path: Path) -> None
                 id="ed_aapl",
                 from_id="evt_modem",
                 to_id="ent_aapl",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "positive", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
@@ -115,7 +114,7 @@ def test_web_renders_sentiment_badges_and_edge_overrides(tmp_path: Path) -> None
                 id="ed_qcom",
                 from_id="evt_modem",
                 to_id="ent_qcom",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "negative", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
@@ -124,10 +123,10 @@ def test_web_renders_sentiment_badges_and_edge_overrides(tmp_path: Path) -> None
             Edge(id="ed_thm", from_id="evt_modem", to_id="thm_edge", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="ed_vw", from_id="vw_rumor", to_id="ent_qcom", relation="ABOUT", source_doc_id="doc_2", facets={"basis": "extracted"})
+            Edge(id="ed_vw", from_id="vw_rumor", to_id="ent_qcom", relation="RELATES_TO", source_doc_id="doc_2", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="ed_leg", from_id="evt_legacy", to_id="ent_aapl", relation="ABOUT", source_doc_id="doc_0", facets={"basis": "extracted"})
+            Edge(id="ed_leg", from_id="evt_legacy", to_id="ent_aapl", relation="RELATES_TO", source_doc_id="doc_0", facets={"basis": "extracted"})
         )
 
     settings = Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path)
@@ -174,7 +173,7 @@ def test_web_1997_home_minimal_link_cap(tmp_path: Path) -> None:
                     summary="Buy thesis.",
                     facets={
                         "view_type": "consensus",
-                        "stance": "buy",
+                        "sentiment": "positive",
                         "conviction": "high",
                         "as_of": "2026-11-21",
                     },
@@ -233,7 +232,7 @@ def test_home_themes_table_counts_companies_views_and_events(tmp_path: Path) -> 
             Node(id="ent_b", node_type="entity", name="Beta Wire", summary="s", facets={"entity_type": "company", "ticker": "BTW"}),
             Node(id="vw_1", node_type="view", name="Grid Bull Case", summary="s", facets={"view_type": "analyst_report"}),
             Node(id="vw_2", node_type="view", name="Grid Bear Case", summary="s", facets={"view_type": "analyst_report"}),
-            Node(id="evt_1", node_type="event", name="Interconnect Queue Report", summary="s", facets={"event_type": "fact"}),
+            Node(id="evt_1", node_type="event", name="Interconnect Queue Report", summary="s", facets={"event_type": "news"}),
         ]
         for idx, n in enumerate(nodes):
             db.upsert_node(n, embedding=unit_vec(idx))
@@ -242,9 +241,9 @@ def test_home_themes_table_counts_companies_views_and_events(tmp_path: Path) -> 
             Edge(id="e2", from_id="ent_b", to_id="thm_grid", relation="EXPOSED_TO", facets={"basis": "extracted"}),
             Edge(id="e3", from_id="vw_1", to_id="thm_grid", relation="SUPPORTS", facets={"basis": "extracted"}),
             # A second edge to the same view must not double-count it.
-            Edge(id="e4", from_id="vw_1", to_id="thm_grid", relation="ABOUT", facets={"basis": "extracted"}),
+            Edge(id="e4", from_id="vw_1", to_id="thm_grid", relation="RELATES_TO", facets={"basis": "extracted"}),
             Edge(id="e5", from_id="vw_2", to_id="thm_grid", relation="CONTRADICTS", facets={"basis": "extracted"}),
-            Edge(id="e6", from_id="evt_1", to_id="thm_grid", relation="ABOUT", facets={"basis": "extracted"}),
+            Edge(id="e6", from_id="evt_1", to_id="thm_grid", relation="RELATES_TO", facets={"basis": "extracted"}),
         ]:
             db.upsert_edge(edge)
 
@@ -314,7 +313,7 @@ def _seed_presentation_db(db_path: Path) -> None:
                 node_type="event",
                 name="Fab Visit",
                 summary="Earlier site visit.",
-                facets={"event_type": "fact", "event_date": "2026-08-01", "status": "occurred"},
+                facets={"event_type": "news", "event_date": "2026-08-01", "status": "occurred"},
                 source_doc_id="doc_o",
             ),
             Node(
@@ -324,7 +323,6 @@ def _seed_presentation_db(db_path: Path) -> None:
                 summary="Channel hears wafer price hikes.",
                 facets={
                     "view_type": "rumor",
-                    "stance": "cautious",
                     "sentiment": "negative",
                     "support_strength": "strong",
                     "conviction": "medium",
@@ -337,9 +335,9 @@ def _seed_presentation_db(db_path: Path) -> None:
         for idx, n in enumerate(nodes):
             db.upsert_node(n, embedding=unit_vec(idx))
         for edge in [
-            Edge(id="p1", from_id="evt_capex", to_id="ent_tsmc", relation="ABOUT", facets={"sentiment": "positive", "basis": "extracted"}, source_doc_id="doc_c"),
-            Edge(id="p2", from_id="evt_old", to_id="ent_tsmc", relation="ABOUT", source_doc_id="doc_o", facets={"basis": "extracted"}),
-            Edge(id="p3", from_id="vw_rumor", to_id="ent_tsmc", relation="ABOUT", source_doc_id="doc_r", facets={"basis": "extracted"}),
+            Edge(id="p1", from_id="evt_capex", to_id="ent_tsmc", relation="RELATES_TO", facets={"sentiment": "positive", "basis": "extracted"}, source_doc_id="doc_c"),
+            Edge(id="p2", from_id="evt_old", to_id="ent_tsmc", relation="RELATES_TO", source_doc_id="doc_o", facets={"basis": "extracted"}),
+            Edge(id="p3", from_id="vw_rumor", to_id="ent_tsmc", relation="RELATES_TO", source_doc_id="doc_r", facets={"basis": "extracted"}),
             Edge(id="p4", from_id="ent_tsmc", to_id="thm_ai", relation="EXPOSED_TO", facets={"sentiment": "positive", "basis": "extracted"}),
             Edge(id="p5", from_id="ent_asml", to_id="ent_tsmc", relation="SUPPLIES_TO", facets={"basis": "extracted"}),
             Edge(id="p6", from_id="ent_wei", to_id="ent_tsmc", relation="WORKS_AT", facets={"basis": "extracted"}),
@@ -352,7 +350,7 @@ def _seed_presentation_db(db_path: Path) -> None:
             node_type="view",
             name="Consensus: Hold TSMC",
             summary="Hold pending capex clarity.",
-            facets={"stance": "hold", "as_of": "2026-09-01", "view_type": "analyst_report"},
+            facets={"sentiment": "neutral", "as_of": "2026-09-01", "view_type": "analyst_report"},
         )
         db.upsert_consensus_view("ent_tsmc", old_cons, unit_vec(8), ["evt_old"], [])
         new_cons = Node(
@@ -361,7 +359,7 @@ def _seed_presentation_db(db_path: Path) -> None:
             name="Consensus: Buy TSMC",
             summary="Buy on AI demand.",
             facets={
-                "stance": "buy",
+                "sentiment": "positive",
                 "support_strength": "strong",
                 "conviction": "high",
                 "as_of": "2026-11-15",
@@ -397,7 +395,6 @@ def test_entity_page_templates_only_see_presentation_models(tmp_path: Path) -> N
     fab = events.split('id="node-evt_old"', 1)[1].split("</tr>", 1)[0]
     assert "entity impact" not in fab
     views = text.split('id="sec-views"', 1)[1].split("</section>", 1)[0]
-    assert '<span class="badge badge-bearish">bearish</span>' in views
     assert '<span class="badge badge-negative">negative</span>' in views
     assert '<span class="badge badge-strong">strong</span>' in views
     assert "rumor" in views and "2026-11-12" in views
@@ -417,7 +414,7 @@ def test_entity_page_templates_only_see_presentation_models(tmp_path: Path) -> N
     assert "Capex Raise" in t_events and '<span class="badge badge-positive">positive</span>' in t_events
     assert "Author: Ana Lee" in t_events
     t_views = theme_page.text.split('id="sec-views"', 1)[1].split("</section>", 1)[0]
-    assert "Pricing Rumor" in t_views and '<span class="badge badge-bearish">bearish</span>' in t_views
+    assert "Pricing Rumor" in t_views and '<span class="badge badge-negative">negative</span>' in t_views
 
     # 2. The view model hands templates presentation models only.
     with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as db:
@@ -500,7 +497,7 @@ def test_theme_page_separates_stated_exposure_from_evidence_mentions(tmp_path: P
                 node_type="event",
                 name="Yield Miss",
                 summary="s",
-                facets={"event_type": "fact", "event_date": "2026-11-01", "sentiment": "negative"},
+                facets={"event_type": "news", "event_date": "2026-11-01", "sentiment": "negative"},
             ),
         ]
         for idx, node in enumerate(nodes):
@@ -513,9 +510,9 @@ def test_theme_page_separates_stated_exposure_from_evidence_mentions(tmp_path: P
             Edge(id="e2", from_id="ent_exp", to_id="thm_x", relation="EXPOSED_TO",
                  facets={"basis": "extracted", "sentiment": "mixed"}, source_doc_id="doc_b"),
             Edge(id="e3", from_id="evt_x", to_id="thm_x", relation="RELATES_TO", facets={"basis": "extracted"}),
-            Edge(id="e4", from_id="evt_x", to_id="ent_exp", relation="ABOUT",
+            Edge(id="e4", from_id="evt_x", to_id="ent_exp", relation="RELATES_TO",
                  facets={"basis": "extracted", "sentiment": "positive"}),
-            Edge(id="e5", from_id="evt_x", to_id="ent_men", relation="ABOUT", facets={"basis": "extracted"}),
+            Edge(id="e5", from_id="evt_x", to_id="ent_men", relation="RELATES_TO", facets={"basis": "extracted"}),
         ]:
             db.upsert_edge(edge)
 
@@ -527,7 +524,7 @@ def test_theme_page_separates_stated_exposure_from_evidence_mentions(tmp_path: P
     exposed = ctx["exposed_companies"][0]
     assert exposed.exposure == "mixed"
     assert sorted(note.sentiment for note in exposed.notes) == ["mixed", "positive"], "each note keeps its stance"
-    assert exposed.evidence[0].sentiment == "positive", "the company's ABOUT edge sets evidence sentiment"
+    assert exposed.evidence[0].sentiment == "positive", "the company's RELATES_TO edge sets evidence sentiment"
     mentioned = ctx["mentioned_companies"][0]
     assert mentioned.exposure is None and mentioned.notes == ()
     assert mentioned.evidence[0].sentiment is None, "the event's own sentiment is not company exposure"
@@ -545,7 +542,7 @@ def _seed_basis_theme_db(db_path: Path) -> None:
             node_type="view",
             name=name,
             summary=f"{name}.",
-            facets={"view_type": view_type, "stance": "buy", "as_of": "2026-11-20"},
+            facets={"view_type": view_type, "sentiment": "positive", "as_of": "2026-11-20"},
             source_doc_id="doc_b",
         )
 
@@ -580,11 +577,11 @@ def _seed_basis_theme_db(db_path: Path) -> None:
             db.upsert_node(n, embedding=unit_vec(idx))
         edges = [
             ("eb1", "vw_extracted", "RELATES_TO", "thm_eai", {"basis": "extracted"}),
-            ("eb2", "vw_extracted", "ABOUT", "ent_orcl", {"basis": "extracted"}),
+            ("eb2", "vw_extracted", "RELATES_TO", "ent_orcl", {"basis": "extracted"}),
             ("eb3", "vw_legacy", "RELATES_TO", "thm_eai", {}),  # no basis counts as extracted
-            ("eb4", "vw_legacy", "ABOUT", "ent_orcl", {}),
+            ("eb4", "vw_legacy", "RELATES_TO", "ent_orcl", {}),
             ("eb5", "vw_soft", "RELATES_TO", "thm_eai", {"basis": "synthesized"}),
-            ("eb6", "vw_soft", "ABOUT", "ent_msft", {"basis": "extracted"}),
+            ("eb6", "vw_soft", "RELATES_TO", "ent_msft", {"basis": "extracted"}),
         ]
         for eid, src, rel, dst, facets in edges:
             stored = facets or {"basis": "extracted"}
@@ -599,7 +596,7 @@ def _seed_basis_theme_db(db_path: Path) -> None:
             node_type="view",
             name="Consensus: Buy Microsoft",
             summary="Copilot seats drive upside.",
-            facets={"view_type": "consensus", "stance": "buy", "pillars": ["Copilot seat growth"]},
+            facets={"view_type": "consensus", "sentiment": "positive", "pillars": ["Copilot seat growth"]},
         )
         # The theme is LLM-picked evidence for Microsoft's consensus: a synthesized SUPPORTS edge.
         db.upsert_consensus_view("ent_msft", cons, unit_vec(9), ["thm_eai"], [])
@@ -692,7 +689,7 @@ def test_every_claim_form_sends_what_its_job_takes_and_readers_get_none(tmp_path
             db.upsert_node(Node(id=node_id, node_type="event", name=node_id, summary="s",
                                 facets={"event_type": "news", "status": "occurred", "event_date": f"2020-01-0{day}"}),
                            embedding=unit_vec(day))
-            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="ABOUT",
+            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id="ent_nvda", relation="RELATES_TO",
                                 facets={"basis": "extracted"}))
         (thesis,) = db.claims.add_theses("thm_power", ["ent_nvda"], "S", "negative", past)
 
@@ -848,7 +845,7 @@ def test_every_replacement_is_shown_and_an_event_with_no_page_is_a_plain_name(tm
     with OntologyDB(db_path, embedding_dim=DIM) as db:
         for node_id, name in (("evt_new", "Second Raise"), ("evt_alone", "Raise & Pause")):
             db.upsert_node(Node(id=node_id, node_type="event", name=name, summary="", facets={"event_type": "news"}))
-        db.upsert_edge(Edge(id="about_new", from_id="evt_new", to_id="ent_tsmc", relation="ABOUT", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="about_new", from_id="evt_new", to_id="ent_tsmc", relation="RELATES_TO", facets={"basis": "extracted"}))
         for newer in ("evt_new", "evt_alone"):
             db.upsert_edge(Edge(id=f"sup_{newer}", from_id=newer, to_id="evt_capex", relation="SUPERSEDES",
                                 facets={"basis": "extracted"}))

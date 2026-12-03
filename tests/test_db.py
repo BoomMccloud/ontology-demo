@@ -149,7 +149,7 @@ def test_delete_document_artifacts_preserves_canonical_nodes() -> None:
             node_type="event",
             name="Supply Check",
             summary="CoWoS tight",
-            facets={"event_type": "fact"},
+            facets={"event_type": "news"},
             source_doc_id="doc_2",
         )
 
@@ -157,16 +157,16 @@ def test_delete_document_artifacts_preserves_canonical_nodes() -> None:
             db.upsert_node(n, embedding=_unit_vec(idx))
 
         db.upsert_edge(
-            Edge(id="e1", from_id="evt_1", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"})
+            Edge(id="e1", from_id="evt_1", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="e2", from_id="vw_1", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"})
+            Edge(id="e2", from_id="vw_1", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
             Edge(id="e3", from_id="evt_1", to_id="thm_ai", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="e4", from_id="evt_2", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_2", facets={"basis": "extracted"})
+            Edge(id="e4", from_id="evt_2", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_2", facets={"basis": "extracted"})
         )
 
         assert db.get_doc_affected_company_ids("doc_1") == {"ent_nvda"}
@@ -239,7 +239,7 @@ def test_consensus_supersession_and_theme_and_bfs_traversal() -> None:
             Edge(id="ed2", from_id="evt_call", to_id="thm_power", relation="RELATES_TO", source_doc_id="doc_call", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="ed3", from_id="evt_call", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_call", facets={"basis": "extracted"})
+            Edge(id="ed3", from_id="evt_call", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_call", facets={"basis": "extracted"})
         )
         db.upsert_edge(
             Edge(id="ed4", from_id="ent_tsmc", to_id="ent_nvda", relation="SUPPLIES_TO", facets={"basis": "extracted"})
@@ -250,7 +250,7 @@ def test_consensus_supersession_and_theme_and_bfs_traversal() -> None:
             node_type="view",
             name="Consensus: Hold NVIDIA",
             summary="Wait on mask respin",
-            facets={"stance": "hold", "pillars": ["Blackwell yield stabilizes"], "view_type": "analyst_report"},
+            facets={"sentiment": "neutral", "pillars": ["Blackwell yield stabilizes"], "view_type": "analyst_report"},
         )
         db.upsert_consensus_view("ent_nvda", c1, _unit_vec(6), supporting_ids=["evt_call"], contradicting_ids=[])
         assert db.get_entity_consensus("ent_nvda").id == "vw_cons_1"
@@ -260,7 +260,7 @@ def test_consensus_supersession_and_theme_and_bfs_traversal() -> None:
             node_type="view",
             name="Consensus: Buy NVIDIA",
             summary="Blackwell ramping cleanly",
-            facets={"stance": "buy", "pillars": ["Hyperscaler capex >25%"], "view_type": "analyst_report"},
+            facets={"sentiment": "positive", "pillars": ["Hyperscaler capex >25%"], "view_type": "analyst_report"},
         )
         db.upsert_consensus_view("ent_nvda", c2, _unit_vec(7), supporting_ids=["evt_call"], contradicting_ids=[])
 
@@ -345,13 +345,12 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
             summary="Rumor suggests faster share loss than guided.",
             facets={
                 "view_type": "rumor",
-                "stance": "bearish",
                 "sentiment": "negative",
                 "as_of": "2026-11-16",
             },
             source_doc_id="doc_1",
         )
-        # Legacy view without explicit sentiment (derives negative from cautious stance).
+        # A cautious view, stored with negative sentiment.
         vw_legacy_cautious = Node(
             id="vw_legacy_cautious",
             node_type="view",
@@ -359,7 +358,7 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
             summary="Cautious on handset demand.",
             facets={
                 "view_type": "analyst_report",
-                "stance": "cautious",
+                "sentiment": "negative",
                 "as_of": "2026-10-01",
             },
             source_doc_id="doc_legacy",
@@ -399,7 +398,6 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
             summary="Balanced risk/reward.",
             facets={
                 "view_type": "consensus",
-                "stance": "hold",
                 "sentiment": "neutral",
                 "status": "active",
                 "as_of": "2026-11-20",
@@ -426,7 +424,7 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
                 id="ed_aapl",
                 from_id="evt_modem",
                 to_id="ent_aapl",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "positive", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
@@ -436,7 +434,7 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
                 id="ed_qcom",
                 from_id="evt_modem",
                 to_id="ent_qcom",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "negative", "basis": "extracted"},
                 source_doc_id="doc_1",
             )
@@ -446,7 +444,7 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
                 id="ed_nvda",
                 from_id="evt_modem",
                 to_id="ent_nvda",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 source_doc_id="doc_1", facets={"basis": "extracted"},
             )
         )
@@ -466,19 +464,19 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
                 id="ed_rn_about",
                 from_id="evt_rumored_news",
                 to_id="ent_qcom",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 source_doc_id="doc_1", facets={"basis": "extracted"},
             )
         )
         db.upsert_edge(
-            Edge(id="ed_vrumor", from_id="vw_rumor", to_id="ent_qcom", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"})
+            Edge(id="ed_vrumor", from_id="vw_rumor", to_id="ent_qcom", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
             Edge(
                 id="ed_vleg",
                 from_id="vw_legacy_cautious",
                 to_id="ent_qcom",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 source_doc_id="doc_legacy", facets={"basis": "extracted"},
             )
         )
@@ -487,7 +485,7 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
                 id="ed_eleg",
                 from_id="evt_legacy_news",
                 to_id="ent_qcom",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 source_doc_id="doc_legacy", facets={"basis": "extracted"},
             )
         )
@@ -531,15 +529,15 @@ def test_query_entity_signals_sentiment_categories_and_edge_overrides() -> None:
         assert qcom_neg["counts_by_node_type"] == {"event": 2, "view": 1}
         assert qcom_neg["rumored_event_count"] == 1
         assert qcom_neg["unclassified_in_scope"] == 1
-        # Deduplication picked the ABOUT edge for evt_rumored_news.
+        # Deduplication picked the RELATES_TO edge for evt_rumored_news.
         rn_item = next(it for it in qcom_neg["items"] if it["id"] == "evt_rumored_news")
-        assert rn_item["relation"] == "ABOUT"
+        assert rn_item["relation"] == "RELATES_TO"
 
-        # All categories with negative sentiment includes legacy cautious view via stance fallback.
+        # All categories with negative sentiment include the cautious view.
         qcom_all_neg = db.query_entity_signals("ent_qcom", sentiments=["negative"])
         assert qcom_all_neg["total_matched"] == 4
         legacy_vw = next(it for it in qcom_all_neg["items"] if it["id"] == "vw_legacy_cautious")
-        assert legacy_vw["sentiment_source"] == "stance"
+        assert legacy_vw["sentiment_source"] == "node"
 
         # Date range filter.
         qcom_window = db.query_entity_signals(
@@ -721,7 +719,7 @@ def test_extraction_catalog_lists_registry_relation_names(tmp_path: Path) -> Non
 
     assert len(llm.catalogs) == 1
     assert "Canonical edge relations" in llm.catalogs[0]
-    for name in ("ABOUT", "BUY", "COMPETE", "OWNS", "WORKS_AT", "EXPOSED_TO"):
+    for name in ("RELATES_TO", "BUY", "COMPETE", "OWNS", "WORKS_AT", "EXPOSED_TO"):
         assert name in llm.catalogs[0]
 
 
@@ -747,11 +745,11 @@ def test_cli_repair_reports_changes_then_zero_on_rerun(
             embedding=_wiring_vec(1),
         )
         db.upsert_node(
-            Node(id="evt_orphan", node_type="event", name="Orphan", summary="o", source_doc_id="doc_gone", facets={"event_type": "fact"}),
+            Node(id="evt_orphan", node_type="event", name="Orphan", summary="o", source_doc_id="doc_gone", facets={"event_type": "news"}),
             embedding=_wiring_vec(2),
         )
         db.upsert_edge(Edge(id="e1", from_id="ent_a", to_id="ent_b", relation="COMPETES_WITH", facets={"basis": "extracted"}))
-        db.upsert_edge(Edge(id="e2", from_id="evt_orphan", to_id="ent_a", relation="ABOUT", source_doc_id="doc_gone", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="e2", from_id="evt_orphan", to_id="ent_a", relation="RELATES_TO", source_doc_id="doc_gone", facets={"basis": "extracted"}))
     save_registry(create_minimal_registry(), reg_path)
     args = ["repair", "--db", str(db_path), "--registry", str(reg_path), "--json"]
 
@@ -1508,7 +1506,7 @@ def test_schema_stamp_is_stable_for_identical_content_and_key_order() -> None:
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda raw: raw["facet_vocabularies"]["node"]["view"]["stance"]["members"].update({"bullish": "Changed."}),
+        lambda raw: raw["facet_vocabularies"]["node"]["view"]["sentiment"]["members"].update({"positive": "Changed."}),
         lambda raw: raw["facet_schema"]["node"]["view"].update({"horizon": {"kind": "text", "required": False}}),
         lambda raw: raw["metadata_max_length"].update({"summary": 999}),
     ],
@@ -1925,15 +1923,15 @@ def _record(db: OntologyDB, node_id: str, about: str | None = "ent_a", doc: str 
     db.upsert_node(Node(id=node_id, node_type=node_type, name=node_id, summary="s", facets=facets, source_doc_id=doc),
                    embedding=_unit_vec(len(node_id)))
     if about:
-        db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=about, relation="ABOUT",
+        db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=about, relation="RELATES_TO",
                             facets={"basis": "extracted"}))
 
 
 def test_eligible_records_are_dated_external_and_about_the_company(tmp_path: Path) -> None:
     with _claim_db(tmp_path / "claims.db") as db:
-        for kind in ("news", "earnings", "meeting", "fact", "catalyst"):
+        for kind in ("news", "earnings", "meeting"):
             _record(db, f"e_{kind}", event_type=kind, status="occurred", event_date="2027-02-10")
-        for kind in ("analyst_report", "channel_check", "rumor", "pm_view", "consensus"):
+        for kind in ("analyst_report", "rumor", "pm_view", "consensus"):
             _record(db, f"v_{kind}", view_type=kind, as_of="2027-02-11")
         _record(db, "e_early", event_type="news", status="occurred", event_date="2027-02-09")
         _record(db, "e_rumored", event_type="news", status="rumored", event_date="2027-02-10")
@@ -1947,14 +1945,13 @@ def test_eligible_records_are_dated_external_and_about_the_company(tmp_path: Pat
         db.conn.execute("UPDATE nodes SET facets_json = json_set(facets_json, '$.event_date', 'Q3 2027') WHERE id = 'e_undated'")
         db.conn.commit()
 
-        evidence = {"e_news", "e_earnings", "e_meeting", "e_fact", "e_catalyst", "e_early", "v_analyst_report",
-                    "v_channel_check", "v_rumor"}
+        evidence = {"e_news", "e_earnings", "e_meeting", "e_early", "v_analyst_report", "v_rumor"}
         assert {r["id"] for r in db.claims.evidence_records("ent_a")} == evidence
         assert {r["id"]: (r["node_type"], r["date"]) for r in db.claims.evidence_records("ent_a")}["v_rumor"] == (
             "view", "2027-02-11")
         assert {r["id"] for r in db.claims.evidence_records("ent_a", since="2027-02-10")} == evidence - {"e_early"}
         assert {r["id"] for r in db.claims.evidence_records("ent_a", since="2027-02-11")} == {
-            "v_analyst_report", "v_channel_check", "v_rumor"}
+            "v_analyst_report", "v_rumor"}
         triggers = {"e_news", "e_earnings", "e_meeting"}
         assert {r["id"] for r in db.claims.trigger_events("ent_a", "2027-02-10", "2027-02-10")} == triggers
         assert {r["id"] for r in db.claims.trigger_events("ent_a", "2027-02-09", "2027-02-10")} == {*triggers, "e_early"}
@@ -2066,7 +2063,7 @@ def _old_note_db(path: Path) -> None:
             ("own", "ent_d", "{}", "doc_old"), ("again", "ent_a", '{"basis": "extracted"}', "doc_old"),
             ("synth", "ent_b", '{"basis": "synthesized"}', "doc_old"), ("other", "ent_d", "{}", "doc_new"),
         ]:
-            db.conn.execute("INSERT INTO edges VALUES (?, 'evt_1', ?, 'ABOUT', ?, ?, 'now')", (edge_id, node_id, facets, doc))
+            db.conn.execute("INSERT INTO edges VALUES (?, 'evt_1', ?, 'RELATES_TO', ?, ?, 'now')", (edge_id, node_id, facets, doc))
         db.conn.execute("INSERT INTO pending_edges VALUES ('held', 'ent_c', 'evt_1', 'ODD', '{}', 'doc_old', 'now')")
         db.conn.commit()
 

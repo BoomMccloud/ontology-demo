@@ -14,6 +14,7 @@ from stock_ontology.db import OntologyDB
 from stock_ontology.models import (
     ConsensusSynthesis,
     Edge,
+    FacetKV,
     ExtractedEdge,
     ExtractedEntity,
     ExtractedEvent,
@@ -65,7 +66,7 @@ class _VocabFakeLLM:
         themes: list[Node],
     ) -> ConsensusSynthesis:
         return ConsensusSynthesis(
-            stance="buy",
+            sentiment="positive",
             support_strength="moderate",
             conviction="medium",
             summary=f"Consensus buy for {company.name}.",
@@ -125,7 +126,7 @@ def test_ingest_stores_mixed_case_and_alias_enum_values_canonically(tmp_path: Pa
                 name="Desk Rumour On Acme",
                 summary="Desk hears of a big order.",
                 view_type="Rumour",
-                stance="Bullish",
+                sentiment="Bullish",
                 support_strength="Strong",
                 conviction="HIGH",
                 as_of="2026-11-21",
@@ -135,8 +136,7 @@ def test_ingest_stores_mixed_case_and_alias_enum_values_canonically(tmp_path: Pa
                 name="Broker Outperform On Acme",
                 summary="Broker rates Acme outperform.",
                 view_type="Analyst_Report",
-                stance="Outperform",
-                sentiment="Positive",
+                sentiment="Outperform",
                 as_of="2026-11-21",
             ),
         ],
@@ -144,9 +144,9 @@ def test_ingest_stores_mixed_case_and_alias_enum_values_canonically(tmp_path: Pa
             ExtractedTheme(temp_id="t1", name="Warehouse Automation", summary="Robots in warehouses.", stage="Emerging"),
         ],
         edges=[
-            ExtractedEdge(from_ref="ev1", to_ref="e_acme", relation="ABOUT"),
-            ExtractedEdge(from_ref="vw1", to_ref="e_acme", relation="ABOUT"),
-            ExtractedEdge(from_ref="vw2", to_ref="e_acme", relation="ABOUT"),
+            ExtractedEdge(from_ref="ev1", to_ref="e_acme", relation="RELATES_TO"),
+            ExtractedEdge(from_ref="vw1", to_ref="e_acme", relation="RELATES_TO"),
+            ExtractedEdge(from_ref="vw2", to_ref="e_acme", relation="RELATES_TO"),
             ExtractedEdge(from_ref="e_acme", to_ref="e_beta", relation="competes-with"),
         ],
     )
@@ -162,21 +162,18 @@ def test_ingest_stores_mixed_case_and_alias_enum_values_canonically(tmp_path: Pa
         assert _facets(
             _one(db, "Desk Rumour On Acme", "view"),
             "view_type",
-            "stance",
             "sentiment",
             "support_strength",
             "conviction",
         ) == {
             "view_type": "rumor",
-            "stance": "bullish",
             "sentiment": "positive",
             "support_strength": "strong",
             "conviction": "high",
         }
-        # Stance merge: `outperform` is an alias of `bullish`.
-        assert _facets(_one(db, "Broker Outperform On Acme", "view"), "view_type", "stance", "sentiment") == {
+        # Rating merge: `outperform` is an alias of `positive`.
+        assert _facets(_one(db, "Broker Outperform On Acme", "view"), "view_type", "sentiment") == {
             "view_type": "analyst_report",
-            "stance": "bullish",
             "sentiment": "positive",
         }
         assert _one(db, "Warehouse Automation", "theme").facets["stage"] == "emerging"
@@ -184,10 +181,10 @@ def test_ingest_stores_mixed_case_and_alias_enum_values_canonically(tmp_path: Pa
             r["relation"]
             for r in db.conn.execute("SELECT relation FROM edges WHERE source_doc_id IS NOT NULL").fetchall()
         }
-        assert note_relations == {"ABOUT", "COMPETE"}
-        # Acme's consensus view adds its own ABOUT link and SUPPORTS edges from the fake synthesis.
+        assert note_relations == {"RELATES_TO", "COMPETE"}
+        # Acme's consensus view adds its own RELATES_TO link and SUPPORTS edges from the fake synthesis.
         relations = {r["relation"] for r in db.conn.execute("SELECT relation FROM edges").fetchall()}
-        assert relations == {"ABOUT", "COMPETE", "SUPPORTS"}
+        assert relations == {"RELATES_TO", "COMPETE", "SUPPORTS"}
 
 
 def test_ingest_stores_field_fallback_for_out_of_vocabulary_values(tmp_path: Path) -> None:
@@ -202,7 +199,7 @@ def test_ingest_stores_field_fallback_for_out_of_vocabulary_values(tmp_path: Pat
                 temp_id="ev1",
                 name="Acme Gossip",
                 summary="Hallway gossip.",
-                event_type="fact",
+                event_type="news",
                 event_date="2026-11-21",
                 status="Maybe",
                 sentiment="Ecstatic",
@@ -214,7 +211,6 @@ def test_ingest_stores_field_fallback_for_out_of_vocabulary_values(tmp_path: Pat
                 name="Acme Hunch",
                 summary="A hunch.",
                 view_type="analyst_report",
-                stance="Moonshot",
                 sentiment="Ecstatic",
                 support_strength="Huge",
                 conviction="Total",
@@ -225,40 +221,38 @@ def test_ingest_stores_field_fallback_for_out_of_vocabulary_values(tmp_path: Pat
                 name="Acme Bear Case",
                 summary="Bearish.",
                 view_type="pm_view",
-                stance="bearish",
                 sentiment="Ecstatic",
+                facets=[FacetKV(key="sentiment", value="bearish")],
                 as_of="2026-11-21",
             ),
         ],
         themes=[ExtractedTheme(temp_id="t1", name="Warehouse Automation", summary="Robots.", stage="accelerating")],
         edges=[
-            ExtractedEdge(from_ref="ev1", to_ref="e_acme", relation="ABOUT"),
-            ExtractedEdge(from_ref="vw1", to_ref="e_acme", relation="ABOUT"),
-            ExtractedEdge(from_ref="vw2", to_ref="e_acme", relation="ABOUT"),
+            ExtractedEdge(from_ref="ev1", to_ref="e_acme", relation="RELATES_TO"),
+            ExtractedEdge(from_ref="vw1", to_ref="e_acme", relation="RELATES_TO"),
+            ExtractedEdge(from_ref="vw2", to_ref="e_acme", relation="RELATES_TO"),
         ],
     )
     with _ingest(tmp_path, extraction) as db:
         assert _one(db, "Acme Robotics", "entity").facets["entity_type"] == "company"
         assert _facets(_one(db, "Acme Gossip", "event"), "event_type", "status", "sentiment") == {
-            "event_type": "fact",
+            "event_type": "news",
             "status": "occurred",
             "sentiment": "neutral",
         }
         assert _facets(
             _one(db, "Acme Hunch", "view"),
             "view_type",
-            "stance",
             "sentiment",
             "support_strength",
             "conviction",
         ) == {
             "view_type": "analyst_report",
-            "stance": "neutral",
             "sentiment": "neutral",
             "support_strength": "moderate",
             "conviction": "medium",
         }
-        # Unknown sentiment is treated as missing, so the stance-derived value applies.
+        # Unknown sentiment is treated as missing, so the sentiment facet applies.
         assert _one(db, "Acme Bear Case", "view").facets["sentiment"] == "negative"
         assert _one(db, "Warehouse Automation", "theme").facets["stage"] == "accelerating"
 
@@ -269,7 +263,7 @@ def test_retired_consensus_view_is_stored_as_superseded(tmp_path: Path) -> None:
         events=[
             ExtractedEvent(temp_id="ev1", name="Acme Order", summary="Big order.", event_type="news", event_date="2026-11-21")
         ],
-        edges=[ExtractedEdge(from_ref="ev1", to_ref="e_acme", relation="ABOUT")],
+        edges=[ExtractedEdge(from_ref="ev1", to_ref="e_acme", relation="RELATES_TO")],
     )
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -347,7 +341,7 @@ def _seed_legacy(db: OntologyDB) -> None:
     ]
     for i, node in enumerate(nodes):
         db.upsert_node(node, embedding=_embed(str(i)))
-    db.upsert_edge(Edge(id="e_about", from_id="evt_1", to_id="ent_acme", relation="ABOUT", source_doc_id="doc_legacy", facets={"basis": "extracted"}))
+    db.upsert_edge(Edge(id="e_about", from_id="evt_1", to_id="ent_acme", relation="RELATES_TO", source_doc_id="doc_legacy", facets={"basis": "extracted"}))
     _force_facets(db, "ent_acme", {"entity_type": "Company", "ticker": "ACME"})
     _force_facets(db, "evt_1", {"event_type": "News", "status": "Rumored", "sentiment": "Negative"})
     _force_facets(
@@ -355,7 +349,6 @@ def _seed_legacy(db: OntologyDB) -> None:
         "vw_1",
         {
             "view_type": "Analyst_Report",
-            "stance": "Bullish",
             "sentiment": "Positive",
             "support_strength": "Strong",
             "conviction": "High",
@@ -364,10 +357,10 @@ def _seed_legacy(db: OntologyDB) -> None:
     _force_facets(
         db,
         "vw_cons_acme",
-        {"view_type": "consensus", "stance": "buy", "sentiment": "positive", "status": "stale"},
+        {"view_type": "consensus", "sentiment": "positive", "status": "stale"},
     )
     _force_facets(db, "thm_1", {"stage": "Emerging"})
-    _force_facets(db, "vw_odd", {"view_type": "pm_view", "stance": "Moonshot", "sentiment": "neutral"})
+    _force_facets(db, "vw_odd", {"view_type": "pm_view", "sentiment": "Moonshot", "conviction": "low"})
     _force_edge_facets(db, "e_about", {"sentiment": "Negative"})
 
 
@@ -388,9 +381,8 @@ def test_repair_canonicalizes_legacy_enum_facets_and_is_idempotent(tmp_path: Pat
             "status": "rumored",
             "sentiment": "negative",
         }
-        assert _facets(node("vw_1"), "view_type", "stance", "sentiment", "support_strength", "conviction") == {
+        assert _facets(node("vw_1"), "view_type", "sentiment", "support_strength", "conviction") == {
             "view_type": "analyst_report",
-            "stance": "bullish",
             "sentiment": "positive",
             "support_strength": "strong",
             "conviction": "high",
@@ -415,8 +407,8 @@ def test_repair_drops_out_of_vocabulary_optional_enum_that_audit_reported(tmp_pa
         odd = db.get_node("vw_odd")
         assert odd is not None
         # The ingest rule: an optional enum outside its vocabulary is dropped, never mapped to a fallback.
-        assert "stance" not in odd.facets
-        assert odd.facets["view_type"] == "pm_view" and odd.facets["sentiment"] == "neutral"
+        assert "sentiment" not in odd.facets
+        assert odd.facets["view_type"] == "pm_view" and odd.facets["conviction"] == "low"
         audit_dump = run_ontology_audit(db, create_minimal_registry()).model_dump_json()
         assert "moonshot" not in audit_dump.casefold()
 
@@ -431,28 +423,28 @@ def _seed_signals(db: OntologyDB) -> None:
         Node(id="ent_acme", node_type="entity", name="Acme Robotics", summary="Robots.", facets={"entity_type": "company"}),
         Node(id="evt_news", node_type="event", name="Acme News", summary=".", facets={"event_type": "news", "status": "occurred", "sentiment": "positive", "event_date": "2026-11-01"}),
         Node(id="evt_rum", node_type="event", name="Acme Rumored", summary=".", facets={"event_type": "news", "status": "rumored", "sentiment": "neutral", "event_date": "2026-11-02"}),
-        Node(id="evt_fact", node_type="event", name="Acme Fact", summary=".", facets={"event_type": "fact", "status": "occurred", "event_date": "2026-11-03"}),
-        Node(id="evt_cat", node_type="event", name="Acme Catalyst", summary=".", facets={"event_type": "catalyst", "status": "upcoming", "sentiment": "mixed", "event_date": "2026-11-04"}),
-        Node(id="vw_rum", node_type="view", name="Acme Rumor View", summary=".", facets={"view_type": "rumor", "stance": "bearish", "as_of": "2026-11-05"}),
-        Node(id="vw_ar", node_type="view", name="Acme Analyst", summary=".", facets={"view_type": "analyst_report", "stance": "buy", "sentiment": "mixed", "as_of": "2026-11-06"}),
-        Node(id="vw_pm", node_type="view", name="Acme PM", summary=".", facets={"view_type": "pm_view", "stance": "hold", "as_of": "2026-11-07"}),
-        Node(id="vw_cc", node_type="view", name="Acme Channel", summary=".", facets={"view_type": "channel_check", "stance": "neutral", "sentiment": "neutral", "as_of": "2026-11-08"}),
+        Node(id="evt_earn", node_type="event", name="Acme Earnings", summary=".", facets={"event_type": "earnings", "status": "occurred", "event_date": "2026-11-03"}),
+        Node(id="evt_meet", node_type="event", name="Acme Meeting", summary=".", facets={"event_type": "meeting", "status": "upcoming", "sentiment": "mixed", "event_date": "2026-11-04"}),
+        Node(id="vw_rum", node_type="view", name="Acme Rumor View", summary=".", facets={"view_type": "rumor", "sentiment": "negative", "as_of": "2026-11-05"}),
+        Node(id="vw_ar", node_type="view", name="Acme Analyst", summary=".", facets={"view_type": "analyst_report", "sentiment": "mixed", "as_of": "2026-11-06"}),
+        Node(id="vw_pm", node_type="view", name="Acme PM", summary=".", facets={"view_type": "pm_view", "as_of": "2026-11-07"}),
+        Node(id="vw_ar2", node_type="view", name="Acme Second Analyst", summary=".", facets={"view_type": "analyst_report", "sentiment": "neutral", "as_of": "2026-11-08"}),
     ]
     for i, node in enumerate(nodes):
         db.upsert_node(node, embedding=_embed(str(i)))
     edges = [
         ("evt_news", {}),
         ("evt_rum", {"sentiment": "negative"}),
-        ("evt_fact", {}),
-        ("evt_cat", {"sentiment": "positive"}),
+        ("evt_earn", {}),
+        ("evt_meet", {"sentiment": "positive"}),
         ("vw_rum", {}),
         ("vw_ar", {}),
         ("vw_pm", {"sentiment": "positive"}),
-        ("vw_cc", {}),
+        ("vw_ar2", {}),
     ]
     for nid, facets in edges:
         db.upsert_edge(
-            Edge(id=f"e_{nid}", from_id=nid, to_id="ent_acme", relation="ABOUT", facets={**facets, "basis": "extracted"})
+            Edge(id=f"e_{nid}", from_id=nid, to_id="ent_acme", relation="RELATES_TO", facets={**facets, "basis": "extracted"})
         )
 
 
@@ -460,7 +452,7 @@ def test_agent_and_web_signal_filters_return_identical_items(tmp_path: Path) -> 
     with OntologyDB(tmp_path / "ontology.db", embedding_dim=DIM, read_only=False) as db:
         _seed_signals(db)
         sentiments = [None, "positive", "negative", "neutral", "mixed", "unclassified", "Unknown", " NONE "]
-        categories = [None, "rumor", "Rumors", "news", "fact", "Facts", "catalyst", "analyst_report", "Analyst Reports", "pm_view", "channel_check", "earnings"]
+        categories = [None, "rumor", "Rumors", "news", "meeting", "Meetings", "analyst_report", "Analyst Reports", "pm_view", "earnings"]
         mismatches = []
         for sent in sentiments:
             for cat in categories:

@@ -70,11 +70,11 @@ class _JourneyLLM:
                     temp_id="ev_q3",
                     name=EVENT,
                     summary="Acme reported Q3 orders up 40% year over year.",
-                    event_type="fact",
+                    event_type="news",
                     event_date="2026-11-20",
                 )
             ],
-            edges=[ExtractedEdge(from_ref="ev_q3", to_ref="e_acme", relation="ABOUT")],
+            edges=[ExtractedEdge(from_ref="ev_q3", to_ref="e_acme", relation="RELATES_TO")],
         )
 
     def synthesize_consensus(self, *, company: Node, events: list[Node], **_: Any) -> ConsensusSynthesis:
@@ -82,7 +82,7 @@ class _JourneyLLM:
         if len(self.consensus_calls) == 1:
             raise _WorkerKilled
         return ConsensusSynthesis(
-            stance="buy",
+            sentiment="positive",
             support_strength="strong",
             conviction="high",
             summary=CONSENSUS_SUMMARY,
@@ -219,10 +219,10 @@ class _ScriptLLM:
             events=[
                 ExtractedEvent(
                     temp_id="ev", name=text.strip().splitlines()[0][:80], summary="Evidence.",
-                    event_type="fact", event_date="2026-11-20",
+                    event_type="news", event_date="2026-11-20",
                 )
             ],
-            edges=[ExtractedEdge(from_ref="ev", to_ref="e_acme", relation="ABOUT")],
+            edges=[ExtractedEdge(from_ref="ev", to_ref="e_acme", relation="RELATES_TO")],
         )
 
     def synthesize_consensus(self, *, company: Node, events: list[Node], **_: Any) -> ConsensusSynthesis:
@@ -230,7 +230,7 @@ class _ScriptLLM:
         if self.on_consensus is not None:
             self.on_consensus(len(self.consensus_calls), company)
         return ConsensusSynthesis(
-            stance="buy", support_strength="strong", conviction="high", summary=self.summary,
+            sentiment="positive", support_strength="strong", conviction="high", summary=self.summary,
             pillars=["Orders growth"], supporting_node_ids=[ev.id for ev in events],
         )
 
@@ -1326,7 +1326,7 @@ def test_what_a_companys_test_may_name_comes_from_its_registry() -> None:
 class _Desk:
     """A thesis on NVIDIA with one Waiting catalyst, a fixed-clock worker, and a scripted LLM.
 
-    `thm_power`, `ent_nvda` and the fact `evt_q3` (ABOUT `ent_nvda`, 2026-10-15) come from `seed_web_db`."""
+    `thm_power`, `ent_nvda` and the fact `evt_q3` (RELATES_TO `ent_nvda`, 2026-10-15) come from `seed_web_db`."""
 
     def __init__(self, tmp_path: Path) -> None:
         from stock_ontology.services import ProcessingService
@@ -1381,7 +1381,7 @@ class _Desk:
         with self.write() as db:
             db.upsert_node(Node(id=node_id, node_type="view" if view else "event", name=node_id, summary="s",
                                 facets={**facets, **dated}))
-            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=about, relation="ABOUT",
+            db.upsert_edge(Edge(id=f"edge_{node_id}", from_id=node_id, to_id=about, relation="RELATES_TO",
                                 facets={"basis": "extracted"}, source_doc_id=None, created_at=self.clock()))
         return node_id
 
@@ -1548,7 +1548,7 @@ def test_the_model_is_offered_only_what_each_target_can_take_and_other_links_are
     desk.claim("thesis.settle", thesis_id=settled, status="reject", reason="R")
     desk.record("evt_new", "2026-12-05")  # dated the day of the match
     desk.record("vw_early", "2026-12-04", view="rumor")
-    desk.record("vw_tsmc", "2026-12-06", about="ent_tsmc", view="channel_check")
+    desk.record("vw_tsmc", "2026-12-06", about="ent_tsmc", view="analyst_report")
     desk.record("vw_own", "2026-12-06", view="pm_view")
     desk.record("vw_undated", None, view="rumor")
     desk.record("evt_kenji", "2026-12-06", about="ent_kenji")  # about no company
@@ -1897,8 +1897,8 @@ def _companies(tmp_path: Path, letters: str) -> tuple[Settings, _Clock]:
             db.upsert_node(Node(id=f"ent_{n}", node_type="entity", name=f"Company {n}", summary="s",
                                 facets={"entity_type": "company", "sector": "Tech"}))
             db.upsert_node(Node(id=f"evt_{n}", node_type="event", name=f"Event {n}", summary="s",
-                                facets={"event_type": "fact"}))
-            db.upsert_edge(Edge(id=f"edg_{n}", from_id=f"evt_{n}", to_id=f"ent_{n}", relation="ABOUT",
+                                facets={"event_type": "news"}))
+            db.upsert_edge(Edge(id=f"edg_{n}", from_id=f"evt_{n}", to_id=f"ent_{n}", relation="RELATES_TO",
                                 facets={"basis": "extracted"}))
     return settings, clock
 

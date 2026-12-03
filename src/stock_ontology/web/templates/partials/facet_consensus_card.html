@@ -3,8 +3,8 @@
   <div class="entry-title-row u-bdb-1px-solid-4a453b u-pb-6px u-mb-10px">
     <h2 class="u-bd-none u-m-0 u-p-0">{{ t('consensus.heading') }}</h2>
     <div>
-      {% if consensus.stance %}
-        <span class="badge badge-{{ consensus.stance }}">{{ t_enum('stance', consensus.stance) }}</span>
+      {% if consensus.sentiment %}
+        <span class="badge badge-{{ consensus.sentiment }}">{{ t_enum('sentiment', consensus.sentiment) }}</span>
       {% endif %}
       {% if consensus.support_strength %}
         <span class="badge badge-{{ consensus.support_strength }}">{{ t('consensus.support_badge', value=t_enum('support_strength', consensus.support_strength)) }}</span>
@@ -58,7 +58,7 @@
       <ul class="u-m-6px-0-0 u-pl-20px u-fs-0p9rem">
         {% for old in prior_consensuses %}
           <li>
-            <span class="badge">{{ t_enum('stance', old.stance) }}</span>
+            <span class="badge">{{ t_enum('sentiment', old.sentiment) }}</span>
             <span class="mono">{{ old.as_of }}</span> &mdash; {{ old.summary }}
           </li>
         {% endfor %}

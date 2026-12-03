@@ -202,7 +202,7 @@ def test_router_fallback_across_error_types_and_operations() -> None:
     nvda = Node(id="ent_nvda", node_type="entity", name="NVIDIA", summary="GPU leader")
     extraction = ExtractionResult()
     consensus = ConsensusSynthesis(
-        stance="buy",
+        sentiment="positive",
         support_strength="strong",
         conviction="high",
         summary="Strong demand.",
@@ -247,7 +247,7 @@ def test_router_fallback_across_error_types_and_operations() -> None:
     syn_res = router.synthesize_consensus(
         company=nvda, events=[], views=[], themes=[]
     )
-    assert syn_res.stance == "bullish"
+    assert syn_res.sentiment == "positive"
 
     # The 503 and the network timeout fall back as well.
     syn1 = router.synthesize_consensus(
@@ -508,7 +508,7 @@ def test_router_cooldown_and_disabled_fallback_and_all_failed() -> None:
 
     def _syn(summary: str) -> ConsensusSynthesis:
         return ConsensusSynthesis(
-            stance="buy", support_strength="strong", conviction="high", summary=summary, pillars=["p"]
+            sentiment="positive", support_strength="strong", conviction="high", summary=summary, pillars=["p"]
         )
 
     def _synthesize(router: LLMRouter) -> ConsensusSynthesis:
@@ -630,7 +630,7 @@ def test_openai_anthropic_and_compat_http_adapters() -> None:
                             "id": "toolu_struct_1",
                             "name": "ConsensusSynthesis",
                             "input": {
-                                "stance": "buy",
+                                "sentiment": "positive",
                                 "support_strength": "strong",
                                 "conviction": "high",
                                 "summary": "Anthropic synthesis",
@@ -687,7 +687,7 @@ def test_openai_anthropic_and_compat_http_adapters() -> None:
         views=[],
         themes=[],
     )
-    assert syn.stance == "bullish"
+    assert syn.sentiment == "positive"
     assert ant.supports_embeddings is False
 
     # Router configured with Anthropic first + OpenAI fallback handles embeddings via OpenAI.

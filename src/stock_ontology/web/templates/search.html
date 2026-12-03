@@ -12,7 +12,6 @@
       <span class="mono">{{ t_enum('node_type', item.node_type) }}</span>
       {% if item.subtype %}<span class="badge">{{ t_subtype(item.subtype, item.node_type) }}</span>{% endif %}
       {% if item.effective_sentiment %}<span class="badge badge-{{ item.effective_sentiment }}">{{ t_enum('sentiment', item.effective_sentiment) }}</span>{% endif %}
-      {% if item.stance %}<span class="badge badge-{{ item.stance }}">{{ t_enum('stance', item.stance) }}</span>{% endif %}
       {% if item.date %}<span class="source-cite">{{ item.date }}</span>{% endif %}
     </div>
     {{ event_marks(item.marks, t) }}

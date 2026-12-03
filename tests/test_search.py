@@ -125,8 +125,8 @@ def _seed(db_path: Path) -> None:
         db.upsert_edge(Edge(id="e1", from_id="ent_nvda", to_id="thm_power", relation="EXPOSED_TO", facets={"basis": "extracted"}))
         # Raw alias of a registry relation, stored the way older ingests left it.
         db.upsert_edge(Edge(id="e2", from_id="ent_tsmc", to_id="ent_nvda", relation="supplies to", facets={"basis": "extracted"}))
-        db.upsert_edge(Edge(id="e3", from_id="evt_q3", to_id="ent_nvda", relation="ABOUT", facets={"basis": "extracted"}))
-        db.upsert_edge(Edge(id="e4", from_id="evt_q1", to_id="ent_nvda", relation="ABOUT", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="e3", from_id="evt_q3", to_id="ent_nvda", relation="RELATES_TO", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="e4", from_id="evt_q1", to_id="ent_nvda", relation="RELATES_TO", facets={"basis": "extracted"}))
 
 
 def _run(tmp_path: Path, query: str, **kwargs: Any) -> Any:
@@ -317,8 +317,8 @@ def test_from_raw_parses_group_qualified_subtype_and_status_values() -> None:
     unknown = SearchFilters.from_raw(subtype="foo:bar")
     assert (unknown.subtype_node_type, unknown.subtype) == (None, "foo:bar")
 
-    new = SearchFilters.from_raw(support_strength=" Weak ", conviction="HIGH", relation="about")
-    assert (new.support_strength, new.conviction, new.relation) == ("weak", "high", "ABOUT")
+    new = SearchFilters.from_raw(support_strength=" Weak ", conviction="HIGH", relation="relates to")
+    assert (new.support_strength, new.conviction, new.relation) == ("weak", "high", "RELATES_TO")
     assert new.narrows_nodes
 
     # The agent's search_nodes builds filters with node_type only; the new fields stay unset.
@@ -335,14 +335,14 @@ def test_get_relation_node_ids_keeps_every_relation_per_neighbor(tmp_path: Path)
             subtype = {"entity_type": "company"} if nt == "entity" else {"event_type": "news"}
             db.upsert_node(Node(id=nid, node_type=nt, name=nid, summary="", facets=subtype), embedding=_unit_vec(idx))
         # evt_1 has two edges to ent_a; the best-edge collapse in get_entity_connected_nodes keeps one.
-        db.upsert_edge(Edge(id="e1", from_id="evt_1", to_id="ent_a", relation="ABOUT", facets={"basis": "extracted"}))
-        insert_legacy_edge(db, Edge(id="e2", from_id="evt_1", to_id="ent_a", relation="RELATES_TO", facets={"basis": "extracted"}))
-        db.upsert_edge(Edge(id="e3", from_id="evt_2", to_id="ent_b", relation="ABOUT", facets={"basis": "extracted"}))
-        insert_legacy_edge(db, Edge(id="e4", from_id="ent_a", to_id="evt_2", relation="RELATES_TO", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="e1", from_id="evt_1", to_id="ent_a", relation="RELATES_TO", facets={"basis": "extracted"}))
+        insert_legacy_edge(db, Edge(id="e2", from_id="evt_1", to_id="ent_a", relation="MENTIONS", facets={"basis": "extracted"}))
+        db.upsert_edge(Edge(id="e3", from_id="evt_2", to_id="ent_b", relation="RELATES_TO", facets={"basis": "extracted"}))
+        insert_legacy_edge(db, Edge(id="e4", from_id="ent_a", to_id="evt_2", relation="MENTIONS", facets={"basis": "extracted"}))
 
     with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as db:
-        assert db.get_relation_node_ids("ABOUT") == {"evt_1", "evt_2", "ent_a", "ent_b"}
-        assert db.get_relation_node_ids("ABOUT", entity_id="ent_a") == {"evt_1"}
-        assert db.get_relation_node_ids("RELATES_TO", entity_id="ent_a") == {"evt_1", "evt_2"}
-        assert db.get_relation_node_ids("ABOUT", entity_id="ent_b") == {"evt_2"}
+        assert db.get_relation_node_ids("RELATES_TO") == {"evt_1", "evt_2", "ent_a", "ent_b"}
+        assert db.get_relation_node_ids("RELATES_TO", entity_id="ent_a") == {"evt_1"}
+        assert db.get_relation_node_ids("MENTIONS", entity_id="ent_a") == {"evt_1", "evt_2"}
+        assert db.get_relation_node_ids("RELATES_TO", entity_id="ent_b") == {"evt_2"}
         assert db.get_relation_node_ids("MISSING") == set()

@@ -108,7 +108,7 @@ class FakePipelineLLM:
                         temp_id="ev1",
                         name="Blackwell NVL72 Q4 Ramp",
                         summary="NVIDIA is ramping GB200 NVL72 racks in Q4; 2026 hyperscaler capex +18% YoY.",
-                        event_type="fact",
+                        event_type="news",
                         event_date="2026-10-15",
                         status="occurred",
                         facets=[FacetKV(key="source_kind", value="analyst_report")],
@@ -120,7 +120,7 @@ class FakePipelineLLM:
                         name="Morgan Tech: Buy NVDA",
                         summary="High-conviction Buy on >85% AI training share and CUDA moat; watch 120kW rack power.",
                         view_type="analyst_report",
-                        stance="buy",
+                        sentiment="positive",
                         support_strength="strong",
                         conviction="high",
                         as_of="2026-10-15",
@@ -129,8 +129,8 @@ class FakePipelineLLM:
                 ],
                 themes=[],
                 edges=[
-                    ExtractedEdge(from_ref="ev1", to_ref="e_nvda", relation="ABOUT"),
-                    ExtractedEdge(from_ref="vw1", to_ref="e_nvda", relation="ABOUT"),
+                    ExtractedEdge(from_ref="ev1", to_ref="e_nvda", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="vw1", to_ref="e_nvda", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="ev1", to_ref="vw1", relation="SUPPORTS"),
                     ExtractedEdge(from_ref="e_tsmc", to_ref="e_nvda", relation="SUPPLIES_TO"),
                 ],
@@ -192,8 +192,8 @@ class FakePipelineLLM:
                             if not delayed
                             else "Near-term NVDA shipments likely slip significantly."
                         ),
-                        view_type="rumor" if not delayed else "channel_check",
-                        stance="cautious" if not delayed else "bearish",
+                        view_type="rumor" if not delayed else "analyst_report",
+                        sentiment="cautious" if not delayed else "negative",
                         support_strength="weak" if not delayed else "strong",
                         conviction="low" if not delayed else "high",
                         as_of="2026-11-10",
@@ -208,8 +208,8 @@ class FakePipelineLLM:
                     )
                 ],
                 edges=[
-                    ExtractedEdge(from_ref="ev_call", to_ref="e_nvda", relation="ABOUT"),
-                    ExtractedEdge(from_ref="vw_rumor", to_ref="e_nvda", relation="ABOUT"),
+                    ExtractedEdge(from_ref="ev_call", to_ref="e_nvda", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="vw_rumor", to_ref="e_nvda", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="ev_call", to_ref="e_kenji", relation="AUTHORED_BY"),
                     ExtractedEdge(from_ref="ev_call", to_ref="t_power", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="e_vrt", to_ref="t_power", relation="BENEFITS_FROM"),
@@ -241,7 +241,7 @@ class FakePipelineLLM:
                         temp_id="ev_cowos",
                         name="TSMC Doubling CoWoS Capacity",
                         summary="TSMC targeting 2x monthly CoWoS wafer capacity by mid-2026; NVDA ~55-60% share.",
-                        event_type="fact",
+                        event_type="news",
                         event_date="2026-11-05",
                     )
                 ],
@@ -251,15 +251,15 @@ class FakePipelineLLM:
                         name="Internal Desk: Bullish TSMC",
                         summary="Near-monopoly pricing power on AI wafers and CoWoS.",
                         view_type="pm_view",
-                        stance="bullish",
+                        sentiment="positive",
                         support_strength="strong",
                         conviction="high",
                         as_of="2026-11-05",
                     )
                 ],
                 edges=[
-                    ExtractedEdge(from_ref="ev_cowos", to_ref="e_tsmc", relation="ABOUT"),
-                    ExtractedEdge(from_ref="vw_tsm", to_ref="e_tsmc", relation="ABOUT"),
+                    ExtractedEdge(from_ref="ev_cowos", to_ref="e_tsmc", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="vw_tsm", to_ref="e_tsmc", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="e_tsmc", to_ref="e_nvda", relation="SUPPLIES_TO"),
                 ],
             )
@@ -281,7 +281,7 @@ class FakePipelineLLM:
                         temp_id="ev_vrt",
                         name="Vertiv Orders +37% YoY",
                         summary="Organic orders +37% YoY with record $7.4B backlog; December Investor Day ahead.",
-                        event_type="fact",
+                        event_type="news",
                         event_date="2026-11-12",
                     )
                 ],
@@ -291,7 +291,7 @@ class FakePipelineLLM:
                         name="Industrial Desk: Buy Vertiv",
                         summary="Direct beneficiary of rack power density doubling.",
                         view_type="analyst_report",
-                        stance="buy",
+                        sentiment="positive",
                         support_strength="strong",
                         conviction="high",
                         as_of="2026-11-12",
@@ -306,8 +306,8 @@ class FakePipelineLLM:
                     )
                 ],
                 edges=[
-                    ExtractedEdge(from_ref="ev_vrt", to_ref="e_vrt", relation="ABOUT"),
-                    ExtractedEdge(from_ref="vw_vrt", to_ref="e_vrt", relation="ABOUT"),
+                    ExtractedEdge(from_ref="ev_vrt", to_ref="e_vrt", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="vw_vrt", to_ref="e_vrt", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="e_vrt", to_ref="t_power", relation="BENEFITS_FROM"),
                 ],
             )
@@ -390,11 +390,11 @@ class FakePipelineLLM:
                     temp_id="ev_custom",
                     name="Custom Note Observation",
                     summary=text.strip()[:120],
-                    event_type="fact",
+                    event_type="news",
                     event_date="2026-11-20",
                 )
             ],
-            edges=[ExtractedEdge(from_ref="ev_custom", to_ref="e_custom", relation="ABOUT")],
+            edges=[ExtractedEdge(from_ref="ev_custom", to_ref="e_custom", relation="RELATES_TO")],
         )
 
     def synthesize_consensus(
@@ -409,9 +409,9 @@ class FakePipelineLLM:
         has_major_delay = any("MAJOR DELAY" in ev.summary for ev in events)
         stance = "hold" if has_major_delay else "buy"
         support_ids = [ev.id for ev in events[:2]]
-        contradict_ids = [vw.id for vw in views if vw.facets.get("stance") in ("cautious", "bearish")]
+        contradict_ids = [vw.id for vw in views if vw.facets.get("sentiment") == "negative"]
         return ConsensusSynthesis(
-            stance=stance,
+            sentiment=stance,
             support_strength="moderate" if has_major_delay else "strong",
             conviction="medium" if has_major_delay else "high",
             summary=f"Synthesized {stance.upper()} view for {company.name} across {len(events)} events and {len(views)} views.",
@@ -457,7 +457,7 @@ def test_pipeline_ingest_idempotent_edit_delete_and_resolution(tmp_path: Path) -
         assert nvda is not None
         cons1 = db.get_entity_consensus(nvda.id)
         assert cons1 is not None
-        assert cons1.facets["stance"] == "bullish"
+        assert cons1.facets["sentiment"] == "positive"
         assert len(cons1.facets["pillars"]) == 2
 
         # 2. Second run with unchanged files must skip all 5 with 0 LLM calls.
@@ -510,7 +510,7 @@ def test_pipeline_ingest_idempotent_edit_delete_and_resolution(tmp_path: Path) -
         cons2 = db.get_entity_consensus(nvda.id)
         assert cons2 is not None
         assert cons2.id != cons1.id
-        assert cons2.facets["stance"] == "neutral"
+        assert cons2.facets["sentiment"] == "neutral"
         old_cons = db.get_node(cons1.id)
         assert old_cons is not None and old_cons.facets["status"] == "superseded"
 
@@ -586,7 +586,7 @@ class _AnalystFolderFakeLLM(FakePipelineLLM):
                         temp_id="ev_multi",
                         name="AI Silicon & Packaging Supply Check",
                         summary="TSMC CoWoS expansion paces NVIDIA Rubin shipments while Vertiv supplies liquid cooling.",
-                        event_type="fact",
+                        event_type="news",
                         event_date="2026-11-21",
                     ),
                     ExtractedEvent(
@@ -603,7 +603,7 @@ class _AnalystFolderFakeLLM(FakePipelineLLM):
                         name="Jason: Constructive on AI Supply Chain",
                         summary="Stay constructive across NVIDIA, TSMC, and Vertiv as rack power density rises.",
                         view_type="pm_view",
-                        stance="bullish",
+                        sentiment="positive",
                         support_strength="strong",
                         conviction="high",
                         as_of="2026-11-21",
@@ -618,15 +618,15 @@ class _AnalystFolderFakeLLM(FakePipelineLLM):
                     )
                 ],
                 edges=[
-                    ExtractedEdge(from_ref="ev_multi", to_ref="e_nvda", relation="ABOUT"),
-                    ExtractedEdge(from_ref="ev_multi", to_ref="e_tsmc", relation="ABOUT"),
-                    ExtractedEdge(from_ref="ev_multi", to_ref="e_vrt", relation="ABOUT"),
+                    ExtractedEdge(from_ref="ev_multi", to_ref="e_nvda", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="ev_multi", to_ref="e_tsmc", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="ev_multi", to_ref="e_vrt", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="ev_multi", to_ref="e_jason", relation="AUTHORED_BY"),
-                    ExtractedEdge(from_ref="vw_jason", to_ref="e_nvda", relation="ABOUT"),
-                    ExtractedEdge(from_ref="vw_jason", to_ref="e_tsmc", relation="ABOUT"),
-                    ExtractedEdge(from_ref="vw_jason", to_ref="e_vrt", relation="ABOUT"),
+                    ExtractedEdge(from_ref="vw_jason", to_ref="e_nvda", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="vw_jason", to_ref="e_tsmc", relation="RELATES_TO"),
+                    ExtractedEdge(from_ref="vw_jason", to_ref="e_vrt", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="vw_jason", to_ref="e_jason", relation="AUTHORED_BY"),
-                    # Theme-only event: intentionally no ABOUT edge to any entity.
+                    # Theme-only event: intentionally no RELATES_TO edge to any entity.
                     ExtractedEdge(from_ref="ev_macro_theme", to_ref="t_power", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="ev_macro_theme", to_ref="e_jason", relation="AUTHORED_BY"),
                     ExtractedEdge(from_ref="e_tsmc", to_ref="e_nvda", relation="SUPPLIES_TO"),
@@ -663,7 +663,7 @@ class _AnalystFolderFakeLLM(FakePipelineLLM):
                     )
                 ],
                 edges=[
-                    ExtractedEdge(from_ref="ev_sarah", to_ref="e_vrt", relation="ABOUT"),
+                    ExtractedEdge(from_ref="ev_sarah", to_ref="e_vrt", relation="RELATES_TO"),
                     ExtractedEdge(from_ref="ev_sarah", to_ref="e_sarah", relation="AUTHORED_BY"),
                 ],
             )
@@ -685,11 +685,11 @@ class _AnalystFolderFakeLLM(FakePipelineLLM):
                         temp_id="ev_flat",
                         name="NVIDIA Flat Note Check",
                         summary="Root-level note confirming stable GPU lead times.",
-                        event_type="fact",
+                        event_type="news",
                         event_date="2026-11-21",
                     )
                 ],
-                edges=[ExtractedEdge(from_ref="ev_flat", to_ref="e_nvda", relation="ABOUT")],
+                edges=[ExtractedEdge(from_ref="ev_flat", to_ref="e_nvda", relation="RELATES_TO")],
             )
 
         raise AssertionError(f"Unexpected file path in test: {rel_path}")  # noqa: TRY003
@@ -744,7 +744,8 @@ def test_pipeline_decouples_folders_from_companies(tmp_path: Path) -> None:
         macro_ev = db.find_by_name_or_alias("Grid Queue Bottleneck Update", node_type="event")
         assert macro_ev is not None
         assert not any(
-            edge["relation"] == "ABOUT" for edge in db.get_incident_edges(macro_ev.id)
+            edge["relation"] == "RELATES_TO" and edge["neighbor"]["node_type"] == "entity"
+            for edge in db.get_incident_edges(macro_ev.id)
         )
         assert macro_ev.facets["source"]["file_path"] == "JASON/2026-11-21_semis_wrap.md"
         assert macro_ev.facets["source"]["folder"] == "JASON"
@@ -764,7 +765,7 @@ def test_pipeline_decouples_folders_from_companies(tmp_path: Path) -> None:
             assert comp is not None
             cons = db.get_entity_consensus(comp.id)
             assert cons is not None
-            assert cons.facets["stance"] == "bullish"
+            assert cons.facets["sentiment"] == "positive"
 
 
 class _FailingDocFakeLLM(FakePipelineLLM):
@@ -855,7 +856,7 @@ class _SentimentFakeLLM(FakePipelineLLM):
                     temp_id="ev_default",
                     name="Routine Filing",
                     summary="Standard quarterly filing.",
-                    event_type="fact",
+                    event_type="news",
                     event_date="2026-11-20",
                 ),
             ],
@@ -865,7 +866,7 @@ class _SentimentFakeLLM(FakePipelineLLM):
                     name="Bullish Desk View",
                     summary="Strong demand.",
                     view_type="pm_view",
-                    stance="bullish",
+                    sentiment="positive",
                     as_of="2026-11-21",
                 ),
                 ExtractedView(
@@ -873,7 +874,6 @@ class _SentimentFakeLLM(FakePipelineLLM):
                     name="Mixed Analyst Take",
                     summary="Near-term caution but long-term positive.",
                     view_type="analyst_report",
-                    stance="cautious",
                     sentiment="MIXED",
                     as_of="2026-11-21",
                 ),
@@ -882,23 +882,23 @@ class _SentimentFakeLLM(FakePipelineLLM):
                 ExtractedEdge(
                     from_ref="ev_neg",
                     to_ref="e_nvda",
-                    relation="ABOUT",
+                    relation="RELATES_TO",
                     facets=[FacetKV(key="sentiment", value="Negative")],
                 ),
                 ExtractedEdge(
                     from_ref="ev_neg",
                     to_ref="e_amd",
-                    relation="ABOUT",
+                    relation="RELATES_TO",
                     facets=[FacetKV(key="sentiment", value="Positive")],
                 ),
                 ExtractedEdge(
                     from_ref="ev_default",
                     to_ref="e_nvda",
-                    relation="ABOUT",
+                    relation="RELATES_TO",
                     facets=[FacetKV(key="sentiment", value="unknown_junk")],
                 ),
-                ExtractedEdge(from_ref="vw_derived", to_ref="e_nvda", relation="ABOUT"),
-                ExtractedEdge(from_ref="vw_mixed", to_ref="e_amd", relation="ABOUT"),
+                ExtractedEdge(from_ref="vw_derived", to_ref="e_nvda", relation="RELATES_TO"),
+                ExtractedEdge(from_ref="vw_mixed", to_ref="e_amd", relation="RELATES_TO"),
             ],
         )
 
@@ -912,7 +912,7 @@ class _SentimentFakeLLM(FakePipelineLLM):
     ) -> ConsensusSynthesis:
         stance = "hold" if company.name == "AMD" else "buy"
         return ConsensusSynthesis(
-            stance=stance,
+            sentiment=stance,
             support_strength="moderate",
             conviction="medium",
             summary=f"Consensus {stance} for {company.name}.",
@@ -1111,15 +1111,15 @@ class _MidNoteFailureFakeLLM(FakePipelineLLM):
             ],
             events=[
                 ExtractedEvent(
-                    temp_id="ev1", name="Zeta Order Win", summary="Won a hyperscaler order.", event_type="fact"
+                    temp_id="ev1", name="Zeta Order Win", summary="Won a hyperscaler order.", event_type="news"
                 ),
                 ExtractedEvent(
-                    temp_id="ev2", name="Zeta POISON Launch", summary="Launched a new module.", event_type="fact"
+                    temp_id="ev2", name="Zeta POISON Launch", summary="Launched a new module.", event_type="news"
                 ),
             ],
             edges=[
-                ExtractedEdge(from_ref="ev1", to_ref="e_zeta", relation="ABOUT"),
-                ExtractedEdge(from_ref="ev2", to_ref="e_zeta", relation="ABOUT"),
+                ExtractedEdge(from_ref="ev1", to_ref="e_zeta", relation="RELATES_TO"),
+                ExtractedEdge(from_ref="ev2", to_ref="e_zeta", relation="RELATES_TO"),
             ],
         )
 
@@ -1218,8 +1218,8 @@ class _LegacyRefFakeLLM(FakePipelineLLM):
             entities=[
                 ExtractedEntity(temp_id="e_lgc", name="LGC", summary="Legacy holdco.", entity_type="company")
             ],
-            events=[ExtractedEvent(temp_id="ev1", name="LGC Dividend", summary="Raised its dividend.", event_type="fact")],
-            edges=[ExtractedEdge(from_ref="ev1", to_ref="Legacy Corp", relation="ABOUT")],
+            events=[ExtractedEvent(temp_id="ev1", name="LGC Dividend", summary="Raised its dividend.", event_type="news")],
+            edges=[ExtractedEdge(from_ref="ev1", to_ref="Legacy Corp", relation="RELATES_TO")],
         )
 
 
@@ -1444,8 +1444,8 @@ class _RolledBackNoteFakeLLM(_MidNoteFailureFakeLLM):
                     entity_type="company",
                 )
             ],
-            events=[ExtractedEvent(temp_id="ev1", name=event_name, summary="Zeta update.", event_type="fact")],
-            edges=[ExtractedEdge(from_ref="ev1", to_ref="e_zeta", relation="ABOUT")],
+            events=[ExtractedEvent(temp_id="ev1", name=event_name, summary="Zeta update.", event_type="news")],
+            edges=[ExtractedEdge(from_ref="ev1", to_ref="e_zeta", relation="RELATES_TO")],
         )
 
 
@@ -1691,8 +1691,8 @@ class _BasisFakeLLM(FakePipelineLLM):
                     temp_id="vw_caution",
                     name="Cautious Channel Check",
                     summary="Rack deliveries may slip.",
-                    view_type="channel_check",
-                    stance="cautious",
+                    view_type="analyst_report",
+                    sentiment="cautious",
                     as_of="2026-11-21",
                 ),
             ],
@@ -1708,7 +1708,7 @@ class _BasisFakeLLM(FakePipelineLLM):
                 ExtractedEdge(
                     from_ref="ev_ramp",
                     to_ref="e_nvda",
-                    relation="ABOUT",
+                    relation="RELATES_TO",
                     facets=[
                         FacetKV(key="basis", value="synthesized"),
                         FacetKV(key="role", value="primary_subject"),
@@ -1719,7 +1719,7 @@ class _BasisFakeLLM(FakePipelineLLM):
                 ExtractedEdge(
                     from_ref="vw_caution",
                     to_ref="e_nvda",
-                    relation="ABOUT",
+                    relation="RELATES_TO",
                     facets=[FacetKV(key="basis", value="Synthesized")],
                 ),
                 ExtractedEdge(from_ref="ev_ramp", to_ref="t_power", relation="RELATES_TO"),
@@ -1776,7 +1776,7 @@ def test_pipeline_sets_edge_basis_by_code_not_by_llm(tmp_path: Path) -> None:
 
         edges = _stored_edges(db)
         synthesized_relations = {e["relation"] for e in edges if e["touches_consensus"]}
-        assert {"ABOUT", "SUPPORTS", "CONTRADICTS", "SUPERSEDES"} <= synthesized_relations, synthesized_relations
+        assert {"RELATES_TO", "SUPPORTS", "CONTRADICTS", "SUPERSEDES"} <= synthesized_relations, synthesized_relations
         assert any(not e["touches_consensus"] for e in edges)
 
         wrong = [
@@ -1788,7 +1788,7 @@ def test_pipeline_sets_edge_basis_by_code_not_by_llm(tmp_path: Path) -> None:
 
         # Non-official edge facets are stored as before.
         about = [
-            e["facets"] for e in edges if e["relation"] == "ABOUT" and e["facets"].get("role") == "primary_subject"
+            e["facets"] for e in edges if e["relation"] == "RELATES_TO" and e["facets"].get("role") == "primary_subject"
             and e["source_doc_id"] == first_doc
         ]
         assert len(about) == 1
@@ -1828,7 +1828,7 @@ class _SchemaBreakingFakeLLM(FakePipelineLLM):
                     }
                 ],
                 "events": [event],
-                "edges": [{"from_ref": "ev1", "to_ref": "e1", "relation": "ABOUT"}],
+                "edges": [{"from_ref": "ev1", "to_ref": "e1", "relation": "RELATES_TO"}],
             }
         )
 
@@ -2036,7 +2036,7 @@ def test_ingest_report_counts_pending_relations_once_per_kept_extraction(tmp_pat
         assert report.errors == []
         assert report.unmapped_relations_pending == {"FROBNICATES": 2, "PARTNERS_WITH": 1}
         relations = {r[0] for r in db.conn.execute("SELECT relation FROM edges")}
-        assert relations.isdisjoint({"FROBNICATES", "PARTNERS_WITH"}) and "ABOUT" in relations
+        assert relations.isdisjoint({"FROBNICATES", "PARTNERS_WITH"}) and "RELATES_TO" in relations
         # The count matches the rows held, each with its raw relation and the note's doc id.
         pending = db.conn.execute("SELECT relation, source_doc_id, facets_json FROM pending_edges").fetchall()
         assert sorted(r[0] for r in pending) == ["FROBNICATES", "PARTNERS_WITH", "frobnicates"]
@@ -2332,10 +2332,10 @@ def _company(temp_id: str, name: str, ticker: str) -> ExtractedEntity:
 def _authored_view(temp_id: str, name: str, view_type: str, about: str, author: str) -> tuple[ExtractedView, list[ExtractedEdge]]:
     view = ExtractedView(
         temp_id=temp_id, name=name, summary=f"{name} says demand is turning.", view_type=view_type,
-        stance="buy", support_strength="moderate", conviction="medium", as_of="2026-11-20",
+        sentiment="positive", support_strength="moderate", conviction="medium", as_of="2026-11-20",
     )
     return view, [
-        ExtractedEdge(from_ref=temp_id, to_ref=about, relation="ABOUT"),
+        ExtractedEdge(from_ref=temp_id, to_ref=about, relation="RELATES_TO"),
         ExtractedEdge(from_ref=temp_id, to_ref=author, relation="AUTHORED_BY"),
     ]
 
@@ -2424,7 +2424,7 @@ class _ConsensusWireProvider:
                 assert schema is ConsensusSynthesis, schema
                 self.consensus_requests.append({"system": system_instruction, "prompt": prompt})
                 return ConsensusSynthesis(
-                    stance="buy", support_strength="moderate", conviction="medium",
+                    sentiment="positive", support_strength="moderate", conviction="medium",
                     summary="Offline synthesis.", pillars=["Demand holds", "Supply keeps pace"],
                     supporting_node_ids=[], contradicting_node_ids=[], facets=[],
                 )
@@ -2784,7 +2784,7 @@ def _seed_consensus_evidence(
     prior_id = f"{company_id}_prior"
     db.upsert_consensus_view(
         company_id,
-        node(prior_id, "view", {"view_type": "consensus", "stance": "sell", "as_of": "2026-11-01",
+        node(prior_id, "view", {"view_type": "consensus", "sentiment": "negative", "as_of": "2026-11-01",
                                 "pillars": [f"Pillar of {prior_id}"]}),
         _deterministic_embed(prior_id), [], [],
     )
@@ -2805,7 +2805,7 @@ def _traces(text: str, node_id: str) -> set[str]:
     return {part for part, value in shown.items() if value in text}
 
 
-_VIEW = {"as_of": "2026-11-20", "stance": "buy", "support_strength": "moderate", "conviction": "medium"}
+_VIEW = {"as_of": "2026-11-20", "sentiment": "positive", "support_strength": "moderate", "conviction": "medium"}
 _THEME = {"stage": "emerging", "horizon": "0-6m"}
 
 
@@ -2821,7 +2821,7 @@ def test_consensus_is_written_without_pm_views_their_themes_or_the_previous_cons
             [
                 ("evt_order", "event", {"event_type": "news", "status": "occurred", "event_date": "2026-11-19"}),
                 ("vw_broker", "view", {"view_type": "analyst_report", **_VIEW}),
-                ("vw_check", "view", {"view_type": "channel_check", **_VIEW}),
+                ("vw_check", "view", {"view_type": "analyst_report", **_VIEW}),
                 ("vw_rumor", "view", {"view_type": "rumor", **_VIEW}),
                 ("vw_desk", "view", {"view_type": "pm_view", **_VIEW}),
                 ("vw_elsewhere", "view", {"view_type": "analyst_report", **_VIEW}),
@@ -2832,10 +2832,10 @@ def test_consensus_is_written_without_pm_views_their_themes_or_the_previous_cons
                 ("thm_desk", "theme", _THEME),
             ],
             [
-                ("evt_order", "ABOUT", "acmw"),
-                ("vw_broker", "ABOUT", "acmw"),
-                ("vw_check", "ABOUT", "acmw"),
-                ("vw_rumor", "ABOUT", "acmw"),
+                ("evt_order", "RELATES_TO", "acmw"),
+                ("vw_broker", "RELATES_TO", "acmw"),
+                ("vw_check", "RELATES_TO", "acmw"),
+                ("vw_rumor", "RELATES_TO", "acmw"),
                 ("acmw", "EXPOSED_TO", "thm_direct"),
                 ("evt_order", "SUPPORTS", "thm_event"),
                 ("vw_broker", "RELATES_TO", "thm_broker"),
@@ -2845,7 +2845,7 @@ def test_consensus_is_written_without_pm_views_their_themes_or_the_previous_cons
                 ("vw_desk", "RELATES_TO", "thm_desk"),
                 # A report that isn't about this company doesn't make the PM's theme the market's.
                 ("vw_elsewhere", "RELATES_TO", "thm_desk"),
-                ("vw_desk", "ABOUT", "acmw"),
+                ("vw_desk", "RELATES_TO", "acmw"),
             ],
         )
         via = {t["id"]: t["via"] for t in db.get_entity_overview("acmw")["themes"]}
@@ -2880,7 +2880,7 @@ def test_company_with_only_a_pm_view_ends_with_no_consensus_and_no_call(tmp_path
         _seed_consensus_evidence(
             db, "solo",
             [("vw_desk", "view", {"view_type": "pm_view", **_VIEW}), ("thm_desk", "theme", _THEME)],
-            [("vw_desk", "ABOUT", "solo"), ("vw_desk", "RELATES_TO", "thm_desk")],
+            [("vw_desk", "RELATES_TO", "solo"), ("vw_desk", "RELATES_TO", "thm_desk")],
         )
 
         report = IngestionPipeline(db, llm, tmp_path / "data", registry=registry).run(rebuild_consensus=True)

@@ -25,11 +25,10 @@ from typing import Any, Literal, cast, get_args
 from stock_ontology.types import Period
 
 EntityType = Literal["company", "person", "institution", "sector", "region"]
-EventType = Literal["fact", "news", "earnings", "catalyst", "meeting"]
+EventType = Literal["news", "earnings", "meeting"]
 EventStatus = Literal["occurred", "upcoming", "rumored"]
-ViewType = Literal["rumor", "analyst_report", "pm_view", "channel_check", "consensus"]
+ViewType = Literal["rumor", "analyst_report", "pm_view", "consensus"]
 ViewStatus = Literal["active", "superseded"]
-Stance = Literal["bullish", "bearish", "neutral"]
 Sentiment = Literal["positive", "negative", "neutral", "mixed"]
 SupportStrength = Literal["strong", "moderate", "weak"]
 Conviction = Literal["high", "medium", "low"]
@@ -111,13 +110,11 @@ EVENT_TYPE = Vocabulary(
     "event_type",
     EventType,
     {
-        "fact": "An objective observation or data point.",
-        "news": "A reported news item.",
+        "news": "Information that can be publicly confirmed, such as a reported news item or sourced government data.",
         "earnings": "An earnings release or results call.",
-        "catalyst": "A dated future event that may move the stock.",
-        "meeting": "A meeting, call or conference with a company or expert.",
+        "meeting": "Private information, such as a meeting, call or conference with a company, expert or channel contact.",
     },
-    fallback="fact",
+    fallback="news",
 )
 EVENT_STATUS = Vocabulary(
     "status",
@@ -137,7 +134,6 @@ VIEW_TYPE = Vocabulary(
         "rumor": "An unconfirmed claim heard in the market.",
         "analyst_report": "A sell-side or independent analyst's take.",
         "pm_view": "A portfolio manager's own view.",
-        "channel_check": "A finding from suppliers, customers or other channel contacts.",
         "consensus": "The market's view of a company, synthesized by the pipeline only.",
     },
     aliases={"rumour": "rumor", "house_consensus": "consensus"},
@@ -152,35 +148,27 @@ VIEW_STATUS = Vocabulary(
     },
     aliases={"stale": "superseded"},
 )
-STANCE = Vocabulary(
-    "stance",
-    Stance,
-    {
-        "bullish": "Expects the price or fundamentals to improve, including a buy rating.",
-        "bearish": "Expects the price or fundamentals to worsen, including a sell rating.",
-        "neutral": "No directional call, including a hold rating.",
-    },
-    aliases={
-        "buy": "bullish",
-        "outperform": "bullish",
-        "overweight": "bullish",
-        "sell": "bearish",
-        "cautious": "bearish",
-        "underperform": "bearish",
-        "underweight": "bearish",
-        "hold": "neutral",
-        "unknown": "neutral",
-    },
-    fallback="neutral",
-)
 SENTIMENT = Vocabulary(
     "sentiment",
     Sentiment,
     {
-        "positive": "Good for the subject.",
-        "negative": "Bad for the subject.",
-        "neutral": "No directional impact.",
+        "positive": "Good for the subject, including a bullish call or a buy rating.",
+        "negative": "Bad for the subject, including a bearish call or a sell rating.",
+        "neutral": "No directional impact, including a hold rating.",
         "mixed": "Offsetting effects, or opposite effects on different companies.",
+    },
+    # Rating words a model gives land here; `cautious` also sets low conviction (`fold_cautious_conviction`).
+    aliases={
+        "bullish": "positive",
+        "buy": "positive",
+        "outperform": "positive",
+        "overweight": "positive",
+        "bearish": "negative",
+        "sell": "negative",
+        "cautious": "negative",
+        "underperform": "negative",
+        "underweight": "negative",
+        "hold": "neutral",
     },
 )
 SUPPORT_STRENGTH = Vocabulary(
@@ -232,7 +220,6 @@ NODE_FACET_VOCABS: dict[str, dict[str, Vocabulary]] = {
     "view": {
         "view_type": VIEW_TYPE,
         "status": VIEW_STATUS,
-        "stance": STANCE,
         "sentiment": SENTIMENT,
         "support_strength": SUPPORT_STRENGTH,
         "conviction": CONVICTION,
@@ -267,7 +254,6 @@ ALL_VOCABS: tuple[Vocabulary, ...] = (
     EVENT_STATUS,
     VIEW_TYPE,
     VIEW_STATUS,
-    STANCE,
     SENTIMENT,
     SUPPORT_STRENGTH,
     CONVICTION,
@@ -309,10 +295,6 @@ def coerce_view_status(raw: Any) -> str | None:
     return VIEW_STATUS.coerce(raw)
 
 
-def coerce_stance(raw: Any) -> str | None:
-    return STANCE.coerce(raw)
-
-
 def coerce_sentiment(raw: Any) -> Sentiment | None:
     return cast(Sentiment | None, SENTIMENT.coerce(raw))
 
@@ -335,8 +317,8 @@ def normalize_sentiment(value: Any) -> Sentiment | None:
 
 
 def fold_cautious_conviction(facets: Any) -> Any:
-    """A `cautious` stance becomes `bearish` with low conviction, so the nuance moves to `conviction`."""
-    if isinstance(facets, dict) and _clean(facets.get("stance")) == "cautious":
+    """A `cautious` sentiment becomes `negative` with low conviction, so the nuance moves to `conviction`."""
+    if isinstance(facets, dict) and _clean(facets.get("sentiment")) == "cautious":
         return {**facets, "conviction": "low"}
     return facets
 
@@ -487,7 +469,6 @@ NODE_FACET_SCHEMA: dict[str, dict[str, FacetSpec]] = {
     "view": {
         "view_type": _REQUIRED_ENUM,
         "status": _ENUM,
-        "stance": _ENUM,
         "sentiment": _ENUM,
         "support_strength": _ENUM,
         "conviction": _ENUM,
@@ -702,31 +683,22 @@ UNCLASSIFIED = "unclassified"
 SIGNAL_CATEGORIES: tuple[str, ...] = (
     "rumor",
     "news",
-    "fact",
     "earnings",
-    "catalyst",
     "meeting",
     "analyst_report",
     "pm_view",
-    "channel_check",
 )
 SIGNAL_CATEGORY_ALIASES: dict[str, str] = {
     "rumor": "rumor",
     "rumors": "rumor",
     "news": "news",
-    "fact": "fact",
-    "facts": "fact",
     "earnings": "earnings",
-    "catalyst": "catalyst",
-    "catalysts": "catalyst",
     "meeting": "meeting",
     "meetings": "meeting",
     "analyst_report": "analyst_report",
     "analyst_reports": "analyst_report",
     "pm_view": "pm_view",
     "pm_views": "pm_view",
-    "channel_check": "channel_check",
-    "channel_checks": "channel_check",
     "consensus": "consensus",
 }
 SENTIMENT_FILTER_VALUES: tuple[str, ...] = (*SENTIMENT.members, UNCLASSIFIED)

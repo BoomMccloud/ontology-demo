@@ -48,7 +48,7 @@ def _entities(**overrides: Any) -> dict[str, Any]:
 def _events(**overrides: Any) -> dict[str, Any]:
     payload = {
         "events": [{"temp_id": "e1", "name": "Acme beat", "summary": "Beat.", "event_type": "earnings"}],
-        "edges": [{"from_ref": "e1", "to_ref": "r1.e1", "relation": "ABOUT"}],
+        "edges": [{"from_ref": "e1", "to_ref": "r1.e1", "relation": "RELATES_TO"}],
     }
     return {**payload, **overrides}
 
@@ -56,9 +56,9 @@ def _events(**overrides: Any) -> dict[str, Any]:
 def _views(*facets: dict[str, str]) -> dict[str, Any]:
     return {
         "views": [{"temp_id": "e1", "name": "Jo on Acme", "summary": "Buy.", "view_type": "analyst_report",
-                   "stance": "bullish", "facets": list(facets)}],
+                   "sentiment": "positive", "facets": list(facets)}],
         "edges": [
-            {"from_ref": "e1", "to_ref": "r1.e1", "relation": "ABOUT"},
+            {"from_ref": "e1", "to_ref": "r1.e1", "relation": "RELATES_TO"},
             {"from_ref": "e1", "to_ref": "r1.e2", "relation": "AUTHORED_BY"},
             {"from_ref": "r2.e1", "to_ref": "e1", "relation": "SUPPORTS"},
         ],
@@ -90,7 +90,7 @@ class _StageLLM:
         return ExtractionResult.model_validate(script[min(count, len(script) - 1)])
 
     def synthesize_consensus(self, **_: Any) -> ConsensusSynthesis:
-        return ConsensusSynthesis(stance="bullish", support_strength="moderate", conviction="medium", summary="s", pillars=["p"])
+        return ConsensusSynthesis(sentiment="positive", support_strength="moderate", conviction="medium", summary="s", pillars=["p"])
 
 
 def _ingest(tmp_path: Path, llm: _StageLLM) -> tuple[Any, Path]:
@@ -118,7 +118,7 @@ def test_runs_go_in_order_and_each_sees_what_earlier_runs_resolved(tmp_path: Pat
     assert [n.temp_id for n in llm.priors["events"].themes] == ["r1.t1"]
     assert llm.priors["events"].events == []
     assert [n.temp_id for n in llm.priors["views"].events] == ["r2.e1"]
-    assert _relations(db_path) == ["ABOUT", "ABOUT", "AUTHORED_BY", "EXPOSED_TO", "SUPPORTS", "WORKS_AT"]
+    assert _relations(db_path) == ["AUTHORED_BY", "EXPOSED_TO", "RELATES_TO", "RELATES_TO", "SUPPORTS", "WORKS_AT"]
 
 
 def test_same_temp_id_in_different_runs_does_not_collide(tmp_path: Path) -> None:
@@ -175,8 +175,8 @@ def test_note_fails_atomically_after_the_retry_cap(tmp_path: Path) -> None:
 
 def test_missing_reference_is_counted_and_the_note_is_kept(tmp_path: Path) -> None:
     events = _events(edges=[
-        {"from_ref": "e1", "to_ref": "r1.e1", "relation": "ABOUT"},
-        {"from_ref": "e1", "to_ref": "Nobody Inc", "relation": "ABOUT"},
+        {"from_ref": "e1", "to_ref": "r1.e1", "relation": "RELATES_TO"},
+        {"from_ref": "e1", "to_ref": "Nobody Inc", "relation": "RELATES_TO"},
     ])
     report, _ = _ingest(tmp_path, _StageLLM(events=[events]))
     assert report.errors == [] and report.unresolved_edge_refs == 1
@@ -191,8 +191,8 @@ def test_existing_catalog_id_in_run_one_is_reused_not_duplicated(tmp_path: Path)
     reused["entities"][0]["temp_id"] = acme.id
     reused["edges"] = [{"from_ref": "e2", "to_ref": acme.id, "relation": "WORKS_AT"}]
     views = _views()
-    views["edges"] = [{"from_ref": "e1", "to_ref": acme.id, "relation": "ABOUT"}]
-    events = _events(edges=[{"from_ref": "e1", "to_ref": acme.id, "relation": "ABOUT"}])
+    views["edges"] = [{"from_ref": "e1", "to_ref": acme.id, "relation": "RELATES_TO"}]
+    events = _events(edges=[{"from_ref": "e1", "to_ref": acme.id, "relation": "RELATES_TO"}])
     second = _StageLLM(entities=[reused], events=[events], views=[views])
     (tmp_path / "data" / "note2.md").write_text("Second note.", encoding="utf-8")
     reg = load_registry(SHIPPED)
@@ -274,8 +274,8 @@ def test_consensus_is_asked_for_as_the_markets_view() -> None:
     for text in (CONSENSUS_SYSTEM_PROMPT, prompt, schema):
         assert not re.search(r"\b(fund|house|prior|PM)\b", text, re.IGNORECASE), text
     assert "market's current consensus" in CONSENSUS_SYSTEM_PROMPT and "outside views" in CONSENSUS_SYSTEM_PROMPT
-    assert "Linked Views (analyst reports, channel checks, rumors):" in prompt
-    assert "market consensus" in schema and "Market stance" in schema
+    assert "Linked Views (analyst reports, rumors):" in prompt
+    assert "market consensus" in schema and "Market sentiment" in schema
     assert "gives our `accuracy` rating" in CONSENSUS_SYSTEM_PROMPT
 
 

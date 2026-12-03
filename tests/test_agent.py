@@ -85,7 +85,7 @@ def _seed_db(db_path: Path) -> None:
             name="NVL72 Q4 Ramp",
             summary="GB200 NVL72 ramping in Q4; hyperscaler capex +18% YoY.",
             facets={
-                "event_type": "fact",
+                "event_type": "news",
                 "event_date": "2026-10-15",
                 "source": {"file_path": "NVDA/2026-10-15_q3_preview.md"},
             },
@@ -98,7 +98,7 @@ def _seed_db(db_path: Path) -> None:
             summary="Buy NVDA on CUDA moat and hyperscaler AI capex; watch rack thermal/power pacing.",
             facets={
                 "view_type": "consensus",
-                "stance": "buy",
+                "sentiment": "positive",
                 "support_strength": "strong",
                 "conviction": "high",
                 "status": "active",
@@ -113,7 +113,7 @@ def _seed_db(db_path: Path) -> None:
             db.upsert_node(node, embedding=_unit_vec(idx))
 
         db.upsert_edge(
-            Edge(id="ed1", from_id="evt_q3", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_nvda_q3", facets={"basis": "extracted"})
+            Edge(id="ed1", from_id="evt_q3", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_nvda_q3", facets={"basis": "extracted"})
         )
         db.upsert_edge(
             Edge(id="ed2", from_id="ent_vrt", to_id="thm_power", relation="BENEFITS_FROM", facets={"basis": "extracted"})
@@ -191,7 +191,7 @@ class ScriptedAgentLLM:
                 pillars = cons["facets"]["pillars"]
                 src = payload["events"][0]["facets"]["source"]["file_path"]
                 return _text(
-                    f"Verdict: Keep ({cons['facets']['stance'].upper()}). "
+                    f"Verdict: Keep ({cons['facets']['sentiment'].upper()}). "
                     f"Checked pillars: {json.dumps(pillars)}. "
                     f"Source: {src}. Read-only mode: save note to data/NVDA/ and run ingest to update DB."
                 )
@@ -232,7 +232,7 @@ def test_agent_ux1_meeting_note_consensus_check(tmp_path: Path) -> None:
             "and only small colos face transformer delays. Does this change our NVDA consensus?"
         )
 
-        assert "Keep (BULLISH)" in reply
+        assert "Keep (POSITIVE)" in reply
         assert "NVDA/2026-10-15_q3_preview.md" in reply
         assert "read-only" in reply.lower()
         assert agent.tool_trace[0]["tool"] == "get_entity_overview"
@@ -307,7 +307,6 @@ def test_agent_ux3_query_entity_signals_negative_rumors_and_news(tmp_path: Path)
             summary="Rumor of early packaging yield caution.",
             facets={
                 "view_type": "rumor",
-                "stance": "cautious",
                 "sentiment": "negative",
                 "as_of": "2026-11-16",
                 "source": {"file_path": "NVDA/2026-11-16_rumor.md"},
@@ -360,17 +359,17 @@ def test_agent_ux3_query_entity_signals_negative_rumors_and_news(tmp_path: Path)
             db.upsert_node(node, embedding=_unit_vec(idx))
 
         db.upsert_edge(
-            Edge(id="es1", from_id="evt_sec", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_s1", facets={"basis": "extracted"})
+            Edge(id="es1", from_id="evt_sec", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_s1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="es2", from_id="vw_delay", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_s2", facets={"basis": "extracted"})
+            Edge(id="es2", from_id="vw_delay", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_s2", facets={"basis": "extracted"})
         )
         db.upsert_edge(
             Edge(
                 id="es3_nvda",
                 from_id="evt_dual",
                 to_id="ent_nvda",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "negative", "basis": "extracted"},
                 source_doc_id="doc_s3",
             )
@@ -380,16 +379,16 @@ def test_agent_ux3_query_entity_signals_negative_rumors_and_news(tmp_path: Path)
                 id="es3_aapl",
                 from_id="evt_dual",
                 to_id="ent_aapl",
-                relation="ABOUT",
+                relation="RELATES_TO",
                 facets={"sentiment": "positive", "basis": "extracted"},
                 source_doc_id="doc_s3",
             )
         )
         db.upsert_edge(
-            Edge(id="es4", from_id="evt_win", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_s4", facets={"basis": "extracted"})
+            Edge(id="es4", from_id="evt_win", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_s4", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="es5", from_id="evt_old", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_s5", facets={"basis": "extracted"})
+            Edge(id="es5", from_id="evt_old", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_s5", facets={"basis": "extracted"})
         )
 
     with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as ro_db:
@@ -399,11 +398,11 @@ def test_agent_ux3_query_entity_signals_negative_rumors_and_news(tmp_path: Path)
         reply = agent.ask("How many negative rumors or news have we heard about NVDA?")
 
         assert "Found 3 negative rumor/news items for NVIDIA" in reply
-        assert "Unclassified legacy items in scope: 1" in reply
+        assert "Unclassified legacy items in scope: 2" in reply
         assert agent.tool_trace[0]["tool"] == "query_entity_signals"
         payload = agent.tool_trace[0]["result"]
         assert payload["total_matched"] == 3
-        assert payload["unclassified_in_scope"] == 1
+        assert payload["unclassified_in_scope"] == 2
         dual_item = next(it for it in payload["items"] if it["id"] == "evt_dual")
         assert dual_item["effective_sentiment"] == "negative"
         assert dual_item["sentiment_source"] == "edge"
@@ -572,7 +571,7 @@ def test_agent_chat_returns_immutable_turn_contract(tmp_path: Path) -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         first.reply = "changed"  # type: ignore[misc]
 
-    assert "Keep (BULLISH)" in first.reply
+    assert "Keep (POSITIVE)" in first.reply
     assert "Affected companies" in second.reply
 
     # History is an opaque tuple handed back unchanged; it grows across turns.
@@ -601,12 +600,13 @@ def test_prompt_and_tool_schema_vocab_lists_come_from_vocab() -> None:
         EXTRACTED_VIEW_TYPES,
         SENTIMENT_FILTER_VALUES,
         SIGNAL_CATEGORIES,
-        STANCE,
+        SENTIMENT,
         SUPPORT_STRENGTH,
         format_choices,
     )
 
-    assert f"`stance` ({format_choices(STANCE.members, sep='|')})" in EXTRACTION_SYSTEM_PROMPT
+    assert f"`sentiment` ({format_choices(SENTIMENT.members, sep='|')}:" in EXTRACTION_SYSTEM_PROMPT
+    assert "`stance`" not in EXTRACTION_SYSTEM_PROMPT
     assert f"`view_type`: {format_choices(EXTRACTED_VIEW_TYPES)}." in EXTRACTION_SYSTEM_PROMPT
     assert f"`event_type`: {format_choices(EVENT_TYPE.members)}." in EXTRACTION_SYSTEM_PROMPT
     assert f"`status`: {format_choices(EVENT_STATUS.members)}." in EXTRACTION_SYSTEM_PROMPT
@@ -649,7 +649,7 @@ def _seed_search_db(db_path: Path) -> None:
             node_type="view",
             name="Consensus: Buy Apple Inc.",
             summary="Maintain Buy on services growth.",
-            facets={"stance": "buy", "view_type": "analyst_report"},
+            facets={"sentiment": "positive", "view_type": "analyst_report"},
         )
         db.upsert_consensus_view("ent_aapl", cons, _unit_vec(9), supporting_ids=[], contradicting_ids=[])
 

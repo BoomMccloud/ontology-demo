@@ -83,7 +83,7 @@ def seed_web_db(db_path: Path) -> None:
             name="Blackwell Rack Ramp",
             summary="GB200 NVL72 shipping in Q4.",
             facets={
-                "event_type": "fact",
+                "event_type": "news",
                 "event_date": "2026-10-15",
                 "status": "occurred",
                 "source": {"file_path": "NVDA/2026-10-15_q3.md"},
@@ -97,7 +97,7 @@ def seed_web_db(db_path: Path) -> None:
             summary="Buy on CUDA moat.",
             facets={
                 "view_type": "analyst_report",
-                "stance": "buy",
+                "sentiment": "positive",
                 "support_strength": "strong",
                 "conviction": "high",
                 "as_of": "2026-10-15",
@@ -112,7 +112,7 @@ def seed_web_db(db_path: Path) -> None:
             summary="Maintain Buy driven by hyperscaler capex.",
             facets={
                 "view_type": "consensus",
-                "stance": "buy",
+                "sentiment": "positive",
                 "support_strength": "strong",
                 "conviction": "high",
                 "as_of": "2026-11-20",
@@ -124,10 +124,10 @@ def seed_web_db(db_path: Path) -> None:
             db.upsert_node(n, embedding=unit_vec(idx))
 
         db.upsert_edge(
-            Edge(id="ed1", from_id="evt_q3", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"})
+            Edge(id="ed1", from_id="evt_q3", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
-            Edge(id="ed2", from_id="vw_analyst", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_1", facets={"basis": "extracted"})
+            Edge(id="ed2", from_id="vw_analyst", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_1", facets={"basis": "extracted"})
         )
         db.upsert_edge(
             Edge(id="ed3", from_id="ent_nvda", to_id="thm_power", relation="EXPOSED_TO", facets={"basis": "extracted"})
@@ -165,7 +165,7 @@ class FakeWebLLM:
         if isinstance(last, UserPromptPart):
             return ModelResponse(parts=[ToolCallPart("get_entity_overview", {"entity_name_or_id": "NVDA"})])
         if isinstance(last, ToolReturnPart):
-            stance = last.content["consensus"]["facets"]["stance"]
+            sentiment = last.content["consensus"]["facets"]["sentiment"]
             prior_turns = sum(
                 1
                 for m in messages
@@ -174,7 +174,7 @@ class FakeWebLLM:
                 if isinstance(p, UserPromptPart)
             )
             return ModelResponse(
-                parts=[TextPart(f"NVDA consensus is {stance}. Conversation user turns={prior_turns}.")]
+                parts=[TextPart(f"NVDA consensus is {sentiment}. Conversation user turns={prior_turns}.")]
             )
         return ModelResponse(parts=[TextPart("Ready.")])
 
@@ -276,7 +276,7 @@ def seed_search_db(db_path: Path) -> None:
             name="Q3 Data Center Beat",
             summary="Data center revenue beat guidance.",
             facets={
-                "event_type": "fact",
+                "event_type": "news",
                 "event_date": "2026-11-01",
                 "status": "occurred",
                 "source": {"file_path": SEARCH_EVENT_FILE},
@@ -289,7 +289,7 @@ def seed_search_db(db_path: Path) -> None:
         db.upsert_node(event, embedding=unit_vec(4))
         db.upsert_edge(Edge(id="se1", from_id="ent_nvda", to_id="thm_power", relation="EXPOSED_TO", facets={"basis": "extracted"}))
         db.upsert_edge(
-            Edge(id="se2", from_id="evt_nvda_q3", to_id="ent_nvda", relation="ABOUT", source_doc_id="doc_q3", facets={"basis": "extracted"})
+            Edge(id="se2", from_id="evt_nvda_q3", to_id="ent_nvda", relation="RELATES_TO", source_doc_id="doc_q3", facets={"basis": "extracted"})
         )
         # FakeWebLLM embeds every query as unit_vec(0), so this consensus is the nearest vector.
         cons = Node(
@@ -297,7 +297,7 @@ def seed_search_db(db_path: Path) -> None:
             node_type="view",
             name="Consensus: Buy Apple Inc.",
             summary="Maintain Buy on services growth.",
-            facets={"stance": "buy", "as_of": "2026-11-15", "view_type": "analyst_report"},
+            facets={"sentiment": "positive", "as_of": "2026-11-15", "view_type": "analyst_report"},
         )
         db.upsert_consensus_view("ent_aapl", cons, unit_vec(0), [], [])
 

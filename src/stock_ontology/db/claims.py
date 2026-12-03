@@ -21,13 +21,13 @@ from typing import Any
 _DAY = "json_extract(n.facets_json, CASE n.node_type WHEN 'event' THEN '$.event_date' ELSE '$.as_of' END)"
 _RECORD = (
     f"SELECT DISTINCT n.id, n.node_type, n.name, n.summary, {_DAY} AS date FROM nodes n "
-    "JOIN edges e ON e.from_id = n.id AND e.relation = 'ABOUT' WHERE e.to_id = ? "
+    "JOIN edges e ON e.from_id = n.id AND e.relation = 'RELATES_TO' WHERE e.to_id = ? "
     f"AND date({_DAY}) = {_DAY}"
 )
 _OCCURRED = "n.node_type = 'event' AND json_extract(n.facets_json, '$.status') = 'occurred'"
 _TRIGGER = f"{_OCCURRED} AND json_extract(n.facets_json, '$.event_type') IN ('news', 'earnings', 'meeting')"
 _EXTERNAL_VIEW = (
-    "n.node_type = 'view' AND json_extract(n.facets_json, '$.view_type') IN ('analyst_report', 'channel_check', 'rumor')"
+    "n.node_type = 'view' AND json_extract(n.facets_json, '$.view_type') IN ('analyst_report', 'rumor')"
 )
 
 
@@ -149,12 +149,12 @@ class ClaimStore:
         )]
 
     def about_pairs(self, node_ids: Iterable[str]) -> set[tuple[str, str]]:
-        """(node ID, company ID) for each `ABOUT` edge from these nodes to a company entity."""
+        """(node ID, company ID) for each `RELATES_TO` edge from these nodes to a company entity."""
         ids = sorted(set(node_ids))
         marks = ", ".join("?" for _ in ids)
         return {(r["from_id"], r["to_id"]) for r in self._select(
             "SELECT e.from_id, e.to_id FROM edges e JOIN nodes n ON n.id = e.to_id "  # noqa: S608
-            f"WHERE e.relation = 'ABOUT' AND e.from_id IN ({marks}) AND n.node_type = 'entity' "
+            f"WHERE e.relation = 'RELATES_TO' AND e.from_id IN ({marks}) AND n.node_type = 'entity' "
             "AND json_extract(n.facets_json, '$.entity_type') = 'company'",
             ids,
         )}

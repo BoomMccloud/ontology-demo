@@ -97,10 +97,10 @@ class RegistryChangedError(FacetSchemaError):
 
 
 def _edge_rank(relation: Any, edge_facets: dict[str, Any]) -> tuple[int, int]:
-    """Rank duplicate edges to one neighbor: prefer a known sentiment, then ABOUT."""
+    """Rank duplicate edges to one neighbor: prefer a known sentiment, then RELATES_TO."""
     return (
         1 if normalize_sentiment(edge_facets.get("sentiment")) is not None else 0,
-        1 if relation == "ABOUT" else 0,
+        1 if relation == "RELATES_TO" else 0,
     )
 
 
@@ -708,7 +708,7 @@ class OntologyDB:
                 )
             )
 
-        link(view_node.id, company_id, "ABOUT", {"consensus_link": True})
+        link(view_node.id, company_id, "RELATES_TO", {"consensus_link": True})
         if prior is not None and supersedes_prior:
             link(view_node.id, prior.id, "SUPERSEDES", {})
         for relation, ids in (("SUPPORTS", supporting_ids), ("CONTRADICTS", contradicting_ids)):
@@ -1345,7 +1345,7 @@ class OntologyDB:
             FROM nodes n
             JOIN edges e ON e.from_id = n.id
             WHERE e.to_id = ?
-              AND e.relation = 'ABOUT'
+              AND e.relation = 'RELATES_TO'
               AND n.node_type = 'view'
               AND json_extract(n.facets_json, '$.view_type') = 'consensus'
               AND COALESCE(json_extract(n.facets_json, '$.status'), 'active') = 'active'
@@ -1825,7 +1825,7 @@ class OntologyDB:
                 consensus = self.get_entity_consensus(cid)
                 company_map[cid] = {
                     "company": company_dict,
-                    "consensus_stance": consensus.facets.get("stance") if consensus else None,
+                    "consensus_sentiment": consensus.facets.get("sentiment") if consensus else None,
                     "consensus_summary": consensus.summary if consensus else None,
                     "links": [],
                 }
