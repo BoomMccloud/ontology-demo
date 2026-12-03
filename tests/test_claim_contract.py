@@ -1,6 +1,6 @@
 """The claim layer keeps the data contract: PMs match events, weigh evidence, grade and settle.
 
-Ledger: docs/proposals/claim-contract.md. The contract is Part 2 of the data-model blob and the
+Ledger: docs/proposals/claim-contract.md. The contract is docs/architecture/claims.md and the
 questions blob its Frame names. A thesis holds catalysts. Each has one watched event (C4), one
 expected outcome (C5) and evidence (C6). Everything here runs through the worker with a fake LLM and
 reads back through read-only contexts and `GET /thesis/{id}`. Page dates use the real day unless the demo and

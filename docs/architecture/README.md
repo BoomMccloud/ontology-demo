@@ -6,7 +6,7 @@ worker, which are described below.
 | Module | Files | Page |
 | --- | --- | --- |
 | Ontology | `models.py`, `registry.py`, `vocab.py`, `dates.py`, `observations.py` | [ontology.md](ontology.md) |
-| Storage | `db/schema.py`, `db/storage.py` | [storage.md](storage.md) |
+| Storage | `db/schema.py`, `db/storage.py`, `db/claims.py` | [storage.md](storage.md), and [claims.md](claims.md) for the claim rules |
 | Data pipeline | `pipeline.py`, `llm/prompts.py` | [pipeline.md](pipeline.md) |
 | LLM layer | `llm/` | [llm.md](llm.md) |
 | Search | `search.py` | [search.md](search.md) |

@@ -35,7 +35,7 @@ Pure definitions. Nothing here opens a connection.
   facets, source_doc_id, created_at; rows cascade when an endpoint node is
   deleted; `merge_node_into` repoints them to the survivor and drops self-loops). It then adds columns that shipped
   later, listed in `_ADDED_COLUMNS`. It also creates the claim tables, which
-  sit outside the ontology: `claim_theses` (a thesis statement for one company
+  sit outside the ontology (their rules are in [claims.md](claims.md)): `claim_theses` (a thesis statement for one company
   node under one theme node, with the `sentiment` the PM gave it, `positive` or
   `negative`, its `status` `open`, `accept` or `reject` and a
   `reason`, required by CHECK once settled; no uniqueness rule on theme and

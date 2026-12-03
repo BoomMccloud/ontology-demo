@@ -5,6 +5,12 @@ that talks to the agent. Its database connections are read-only. It imports
 services, never storage. It can add a pasted file under `ONTOLOGY_DATA_DIR`,
 and it submits Process and corrections as worker jobs.
 
+Every choice on screen comes from the graph contract. Each button or edit maps to
+one ontology relation, registry enum or claim connection
+([claims.md](claims.md)) with fixed endpoints and fixed values. A screen never
+invents a choice, renames a value or rephrases what an answer writes. What each
+screen reads is under [What each screen reads](#what-each-screen-reads).
+
 ## Files
 
 The web layer is a shell plus one package per user-facing module. Each module
@@ -135,7 +141,7 @@ requires that the selected note already supports that record through extraction
 membership, the node's source, or a sourced, non-synthesized incident edge.
 The review binds the supporting association and the worker rechecks it.
 
-Company and theme Registry editing requires `serve --registry-actions` on a
+A theme's `stage` is changed through Registry editing. Company and theme Registry editing requires `serve --registry-actions` on a
 literal loopback address. The web process checks the loopback peer and exact
 Host and Origin before every review or confirmation. Forwarded requests are
 refused. Publication and application have separate confirmations. Application
@@ -171,6 +177,89 @@ Chat sessions are kept in memory, capped at `MAX_CHAT_SESSIONS` (50).
 session's `ChatTurn.history` without reading it and passes it back on the next
 request. `tests/test_web_clippy.py::test_web_chat_endpoint_uses_only_agent_chat`
 enforces this.
+
+## What each screen reads
+
+Everything on screen is a stored record or computed from one, plus fixed labels.
+A field that is empty on its record is left out, never filled with a placeholder.
+
+### Field to record
+
+| What the user sees | Read from | Author |
+| --- | --- | --- |
+| Watched event and deadline | `claim_catalysts.event`, `by_date` | Team |
+| Expected outcome, settle by and why it matters | `claim_catalysts.outcome`, `settle_by`, `reason` | Team |
+| Measurable test, on a prediction | `claim_catalysts.{metric, period_start, period_end, operator, threshold, currency}`. The app doesn't say whether the test is met | Team |
+| Actuals beside a measurable test | `observations` of kind `actual` for the test's metric, the thesis's company, the period and the currency: the number or range, the note's words, and the note by `source_doc_id` | Ingestion |
+| Graded by hand, no record | Computed: no C6 link agrees with `followed` | |
+| House view ring | Computed: records with a C6 link to the company's theses that aren't rejected, each counted once, by `sentiment` | |
+| Evidence for and evidence against | Computed: C6 links on the thesis and its outcomes, counted by record. A link that supports a detracting outcome counts against | |
+| Predictions graded | Computed: count of `followed` that is not `open` | |
+| New evidence for, New evidence against | Computed from C6 on the thesis itself, when it's settled | |
+| Evidence over time on market consensus | `SUPPORTS` and `CONTRADICTS` edges to the active `view:consensus` | Synthesis |
+| Support and Conviction on market consensus | `support_strength`, `conviction` | Synthesis |
+| Market consensus and pillars | The active `view:consensus` for the company, which leaves out `pm_view` | Synthesis |
+| Linked event | `nodes.{name, summary}`, `event_date`, `source_doc_id` via `claim_catalysts.event_id` | Ingestion |
+| Evidence item and summary | `nodes.{name, summary}`, `event_date` or `as_of`, `source_doc_id` via `claim_evidence.node_id` | Ingestion |
+| Published, on a note | The note's publish date, stored once for the note | Ingestion |
+| Ingested, on a note | `ingestion_log.ingested_at` | Ingestion |
+| Numbers, on a company, by metric and period | `observations`: metric, period, number or range, currency, `kind`, the note's words, and the note by `source_doc_id` | Ingestion |
+| Author credibility on a rumor | The `entity:person` it is `AUTHORED_BY`, and its `accuracy` | Ingestion and person correction |
+| Backing and challenges on a rumor | `SUPPORTS` and `CONTRADICTS` edges reaching that `view:rumor` | Ingestion and relationship correction |
+| Thesis, verdict and reason | `claim_theses.{statement, status, reason}` | Team |
+
+### Screen to query
+
+Screens marked **Not built** are in the design
+(`docs/prototypes/ontolog-signal.html`) and have no route yet.
+
+| Screen | What it reads | Left out |
+| --- | --- | --- |
+| **Home, Needs review** | The questions in [questions.md](../prototypes/questions.md), on Undecided theses, grouped by the event they're about. Passed dates last | Thesis questions. Items from settled theses. Due soon cards. Link-by-link prompts |
+| **Home, New evidence** | `suggested` C6 links on an Undecided thesis or its outcome, dated in the last 30 days, with no question on that outcome. One row per record, with everything it bears on. A rumor shows what backs or contradicts it | Buttons. A row opens the thesis |
+| **Home, Coming up** | Next 30 days: `by_date` of a Waiting event, and `settle_by` of a Waiting prediction whose event occurred. Undecided theses | Buttons. A row opens the thesis |
+| **Recently changed**, Not built | Last 30 days: events and views by `created_at`, market consensus versions, and theses and catalysts by `updated_at` with their current state | What a value was before. No history is stored |
+| **Company page** (`/entity/{id}`) | 1. Header: `name`, `ticker`, `sector`<br>2. `EXPOSED_TO` themes with `sentiment`, and `BUY`, `COMPETE` and `OWNS` peers<br>3. Market consensus: `sentiment` and `summary` of the active `view:consensus` that `RELATES_TO` the company, and each record that supports or contradicts it, excluding `pm_view`, with its C6 links to our theses<br>4. House view: the company's theses, their catalysts, matched events and C6 evidence<br>5. Signals: `RELATES_TO` events and views by `event_date` or `as_of`, undated last, including `pm_view` and `rumor`<br>6. Numbers from Observations | Deduplicating events across notes: two notes are two rows. Which pillar a record supports: edges point at the whole consensus. Any score |
+| **Thesis** (`/thesis/{id}`) | One thesis with its waiting questions, C6 evidence, catalysts, verdicts and matched events, its actions, and the active market consensus | — |
+| **Note page** (`/catalog?file=`) | The note's title and text, its publish date and when it was ingested, and the records extraction made | A reliability score. An empty publish date shows nothing |
+| **Theme page** (`/theme/{id}`) | 1. Header: `name`, `description`, `stage`<br>2. Theses grouped by Undecided, Accept and Reject<br>3. Uncovered companies, with Add thesis and Leave uncovered ([claims.md](claims.md))<br>4. Events and views that `RELATES_TO` the theme | — |
+| **Rumor card**, Not built | `name`, `summary`, `as_of`, the author's `name`, `role`, `organization` and `accuracy`, and the `SUPPORTS` and `CONTRADICTS` edges reaching it | A document reliability score. A "Confirm with another source" button |
+| **Process note** | `pipeline.ingest` output: the nodes it created or matched, its `extracted` edges, refreshed market consensus, and suggested C6 links | A source reliability choice. A merge for duplicate events across notes |
+
+### Question templates
+
+Two templates show every question. A company, theme or event adds records and
+never a screen.
+
+| Slot | Event template (C4) | Prediction template (C5) |
+| --- | --- | --- |
+| States | Event match, Past due with records, Past due without | A new event is linked, Settle by has passed, A new event disagrees with the grade |
+| Left, what we wrote | `event`, `by_date` | `outcome`, `settle_by` |
+| Right, what the records say | Event match: the suggested event. Past due: how many events are eligible, and how many are already matched | The linked event, with linked views below it. The linked evidence, or the evidence against the grade. Every actual for the test's metric, company, period and currency, each with the note's words and its source, left out if there are none |
+| Below | `reason`, `outcome` with `settle_by`, polarity, thesis | `reason`, `event`, polarity, thesis |
+| Question, buttons | [questions.md](../prototypes/questions.md) | [questions.md](../prototypes/questions.md) |
+
+Hovering or focusing a button shows the state it leads to. On touch, the state
+sits in the button.
+
+**Choosing a record** opens a list, one line for each eligible event of any type:
+source title, `event_type` and `event_date`, newest first. Choosing a line shows
+its text and source, and its fiscal period for `earnings`. Match then writes it.
+Events already matched to another catalyst sit behind "Show N already matched"
+and can still be chosen, because one event can resolve two catalysts.
+
+**Needs review is grouped by event.** The list is on the left. Each heading is the
+event node its questions are about: company, type, date and title. Under it is one
+line for each question: its name, polarity and thesis. The card on the right shows
+one question, and each answer writes to one catalyst. A passed date has no event,
+so Past due and Settle by come last, one row for each catalyst or prediction. The
+same event in two notes is two nodes, and two rows.
+
+**Needs review is one component.** It loads suggestions from the states of the
+records, fills the question, lists the choices and runs the writes of the one
+chosen. It doesn't know which question it is showing, and the company page and the
+thesis use the same component. It shows claim suggestions only. Registry
+suggestions (companies, themes, relations, merges) stay with operators.
 
 ## Depends on
 

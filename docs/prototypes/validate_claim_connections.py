@@ -1,4 +1,4 @@
-"""Check Part 2 and Part 4 of demo-data-model.md against the real schema and registry.
+"""Check the claim rules (docs/architecture/claims.md) and the prototype's demo records against the real schema and registry.
 
 Throwaway database, no LLM, no project data touched. Run:
     uv run python docs/prototypes/validate_claim_connections.py
@@ -318,7 +318,7 @@ def anchors():
         print(f"     {value:15} " + (f"points at a node through {col} -> {fk.get(col, 'nodes')}" if col else "stores no node: it records an absence"))
 
 
-# 5. Part 4's records, and Needs review on the demo date.
+# 5. The demo records, and Needs review on the demo date.
 def demo():
     with tempfile.TemporaryDirectory() as t, open_db(Path(t) / "x.db") as db:
         for i, about, d, kind in (("ev_siri_gate", "apple", "2026-11-20", "news"), ("ev_carrier_promo", "apple", "2026-12-12", "news"),
@@ -351,8 +351,8 @@ def demo():
         want = {("Outcome", "cat_holiday"): ["Yes, it came true", "No, it did not", "Leave waiting"],
                 ("Past due", "cat_battery"): ["Occurred", "Did not occur", "Leave waiting"],
                 ("Event match", "cat_bull_ios"): ["Occurred", "Leave waiting"], ("Event match", "cat_bear_ios"): ["Occurred", "Leave waiting"]}
-        check("5 New evidence is the five links in Part 4", sum(len(fresh(db, t)) for t in ("bull", "bear", "sam", "grq")) == 5 and fresh(db, "grq") == {("vw_groq_channel", "contradicts")})
-        check("5 Needs review is the two items in Part 4, plus two matches once suggestions exist", got == want, str({k: got.get(k) for k in got.keys() ^ want.keys()} or ""))
+        check("5 New evidence is the five demo links", sum(len(fresh(db, t)) for t in ("bull", "bear", "sam", "grq")) == 5 and fresh(db, "grq") == {("vw_groq_channel", "contradicts")})
+        check("5 Needs review is the two demo items, plus two matches once suggestions exist", got == want, str({k: got.get(k) for k in got.keys() ^ want.keys()} or ""))
         ev = {w["event_id"] for k, i, a in questions(db) if i == "cat_battery" for _, w in a if "event_id" in w}
         check("5 the battery test, the old event, the undated event and Verizon's own record are never a match", not ev & {"ev_battery_test", "ev_old", "ev_undated", "ev_vz"}, str(sorted(ev)))
         c = rows(db, "SELECT c.*, t.company_id FROM claim_catalysts c JOIN claim_theses t ON t.id=c.thesis_id WHERE c.id='cat_holiday'")[0]
@@ -552,9 +552,9 @@ fresh();console.log(JSON.stringify({order,ev,soon,pickrows,cardrows:(card.match(
     want = {"match-cat_bull_ios": {"Yes, this is it", "Leave waiting"}, "match-cat_bear_ios": {"Yes, this is it", "Leave waiting"},
             "due_some-cat_battery": {"Choose a record", "Did not occur", "Leave waiting"}, "prediction_event-cat_holiday": {"Yes, it came true", "No, it did not", "Leave waiting"}}
     have = {i: set(x) for _, i, _, x in got["start"]}
-    check("7 prototype opens with Part 4's questions and the table's answers", have == want, "" if have == want else str(have))
+    check("7 prototype opens with the demo questions and the table's answers", have == want, "" if have == want else str(have))
     check("7 prototype asks each catalyst separately", all(n <= 1 for _, _, n, _ in got["start"]))
-    check("7 prototype offers the same events as Part 2", sorted(got["batt"]) == ["ev_carrier_promo", "ev_eu_delay", "ev_ios203_default", "ev_q1_earnings", "ev_siri_gate"], str(got["batt"]))
+    check("7 prototype offers the same events as claims.md", sorted(got["batt"]) == ["ev_carrier_promo", "ev_eu_delay", "ev_ios203_default", "ev_q1_earnings", "ev_siri_gate"], str(got["batt"]))
     check("7 prototype offers dated external records after the event, about the company", not set(got["back"]) & {"ev_siri_gate", "ev_eu_delay", "vw_groq_channel"}, str(got["back"]))
     check("7 a connection added to the table works with no new code", got["generic"][:2] == ["Did not come true, tested", "did_not_follow"], str(got["generic"][:2]))
     named = [k for k in json.loads(table)["questions"] if re.search(rf"[\"']{k}[\"']", got["generic"][2])]
@@ -563,7 +563,7 @@ fresh();console.log(JSON.stringify({order,ev,soon,pickrows,cardrows:(card.match(
             "due_some-cat_battery Did not occur": [["did_not_occur", None, "open", 0], False], "prediction_event-cat_holiday Yes, it came true": [["occurred", "ev_carrier_promo", "followed", 0], False],
             "prediction_event-cat_holiday No, it did not": [["occurred", "ev_carrier_promo", "did_not_follow", 0], False],
             "page_settle:bull Accept": [["Accept", "r", 0], False], "page_settle:bull Reject": [["Reject", "r", 0], False]}
-    check("7 each choice writes what Part 2 says and clears its question", got["each"] == want, "" if got["each"] == want else str({k: v for k, v in got["each"].items() if v != want.get(k)}))
+    check("7 each choice writes what claims.md says and clears its question", got["each"] == want, "" if got["each"] == want else str({k: v for k, v in got["each"].items() if v != want.get(k)}))
     want = [["ev_ios203_default", ["match-cat_bull_ios", "match-cat_bear_ios"]], ["ev_q1_earnings", ["prediction_event-cat_holiday"]], [None, ["due_some-cat_battery"]]]
     check("7 Needs review is grouped by event, passed dates last, and the queue follows", got["groups"] == want and got["order"] == ["ev_ios203_default", "ev_ios203_default", "ev_q1_earnings", "date"], str(got["groups"]))
     check("7 the list has one line for each question, and the card shows one question", (got["lines"], got["cards"]) == (4, 1), str((got["lines"], got["cards"])))

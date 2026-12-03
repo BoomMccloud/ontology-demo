@@ -5,6 +5,81 @@ which enum facet values and relation names are allowed. Everything else in the
 app reads or writes these shapes. These files import no app module outside this
 layer.
 
+## Domain rules
+
+What the types mean and the rules that are easy to get wrong. The lists
+themselves (subtypes, enum members and their definitions, relation endpoints,
+aliases and descriptions, metrics, companies and their reporting currency) are in
+`ontology_registry.json` and are not repeated here. Theses, catalysts and evidence
+links are not ontology nodes: see [claims.md](claims.md).
+
+### Node types
+
+- **entity**: who or what something is about. `entity_type` is required.
+  Products stay in event and view text and are not entities.
+- **event**: something reported as happening, observed, expected or rumored.
+  `event_type` is `news`, `earnings` or `meeting`, a bucket in which every member
+  can resolve a catalyst once it has occurred. Information that can be publicly
+  confirmed, such as government data with a source, is `news`. Private
+  information, such as a channel contact, is a `meeting`. An event the model gives
+  no type is stored as `news`. There is no `fact` or `catalyst` event type.
+- Event `status`: `occurred` (it already happened), `rumored` (reported but
+  unconfirmed) or `upcoming` (expected). Only an `occurred` event with an
+  `event_date` can resolve a catalyst or be evidence.
+- **view**: someone's claim or a market synthesis. `view_type` is `rumor`,
+  `analyst_report`, `pm_view` or `consensus`. `consensus` is written only by
+  synthesis, as Market consensus, with a `status` (`active` or `superseded`) and
+  2–5 falsifiable `pillars`. Synthesis leaves out `pm_view`, and `pm_view` is
+  never evidence for a thesis, so internal notes never grade our own theses.
+- A rating word the model gives a view (`buy`, `hold`, `sell`, `cautious`) is read
+  into `sentiment`, and `cautious` also sets low `conviction`. There is no
+  `stance`: sentiment says the same thing.
+- **theme**: a structural narrative spanning companies, with a `stage`.
+
+### Edges
+
+- Every edge stores a required `basis`: `extracted` (read from a source note) or
+  `synthesized` (inferred by consensus synthesis). Synthesis writes `SUPPORTS`
+  and `CONTRADICTS` only to a `view:consensus`. Only an `extracted` edge can be
+  corrected.
+- `SUPPORTS` and `CONTRADICTS` reach only a `view` or a `theme`, never an
+  `event`. That is why a rumor is a `view:rumor`: events and views can back or
+  challenge it.
+- `RELATES_TO` says who or what an event or view concerns, and carries a
+  per-company `sentiment` override.
+- `SUPERSEDES` joins view to view (newer consensus replaces older) or event to
+  event, never mixed. Only a PM adds the event one, and an event marked as
+  replaced keeps its status, date and text. Replacing isn't merging.
+- A relationship's `period` (on `BUY`, `COMPETE`, `OWNS` and `WORKS_AT`) has both
+  ends, as the note states them. "Since 2019" in a note that states its own date
+  runs from `2019` to that date. A period whose other end the note doesn't give
+  isn't stored. An edge with no period is unknown, not "always". In one note,
+  edges with the same ends and relation that differ in `period`, `role`, `area` or
+  `product_type` are separate edges. A denied relationship ("A doesn't compete
+  with B") isn't stored.
+
+### Observations
+
+An Observation is one note putting one value on one listed metric, for one
+company and period. It isn't a node and no edge or claim reaches it. Its `kind`
+is `actual`, `guidance` or `street_estimate`. Two notes make two, and a revision
+adds one. A number for a metric that isn't listed isn't stored, and neither is the
+team's own or one analyst's. Nothing is converted.
+
+### What never happens
+
+1. Nothing changes an event's `status` or `event_type`, or a view's `view_type`,
+   after extraction. A rumored event never becomes an occurred one: a confirming
+   note creates a new node.
+2. Notes are append-only. The same real-world event in two notes is two nodes,
+   and nothing deduplicates them.
+3. No ontology edge reaches a claim row. `claim_evidence` bridges `nodes.id` to
+   them.
+4. Consensus `pillars` are text inside a `view:consensus` node and hold no edges.
+5. Accuracy belongs to `entity:person`, never to a source document or an
+   institution. A rumor carries no source-confirmation flag; it is weighed by its
+   author's `accuracy` and the `SUPPORTS` and `CONTRADICTS` edges reaching it.
+
 ## Files
 
 - `src/stock_ontology/models.py`: the shapes.
@@ -30,8 +105,7 @@ layer.
 - Official facets are typed: the registry's `facet_schema` gives each one a
   kind and a required flag, and `OntologyDB` enforces it on write (see
   Facet schema below). Facets the registry does not declare stay open.
-- Sentiment helpers: `derive_sentiment_from_stance` and
-  `resolve_item_sentiment` (edge, then node, then stance). `VALID_SENTIMENTS`
+- Sentiment helper: `resolve_item_sentiment` (edge, then node). `VALID_SENTIMENTS`
   and `normalize_sentiment` are re-exported from `vocab.py`.
 - LLM structured-output shapes used by ingestion: `ExtractedEntity`,
   `ExtractedEvent`, `ExtractedView`, `ExtractedTheme`, `ExtractedEdge`,
@@ -48,12 +122,13 @@ layer.
 
 ## Vocabularies (`vocab.py`)
 
-One `Vocabulary` per closed enum: `entity_type`, `event_type`, event `status`,
-`view_type`, view `status`, `stance`, `sentiment`, `support_strength`,
-`conviction`, and `stage`. Each lists its members with a one-line definition,
-an alias map (for example `outperform` to `buy`, `rumour` to `rumor`, `stale`
-to `superseded`), and an ingest fallback. `NODE_FACET_VOCABS` keys them by node
-type.
+One `Vocabulary` per closed enum: `entity_type`, person `accuracy`,
+`event_type`, event `status`, `view_type`, view `status`, `sentiment`,
+`support_strength`, `conviction`, `stage`, and the edge facets `basis` and
+`confidence`. Each lists its members with a one-line definition, an alias map
+(for example `outperform` to `positive`, `rumour` to `rumor`, `stale` to
+`superseded`), and an ingest fallback. `NODE_FACET_VOCABS` keys them by node
+type, and `EDGE_FACET_VOCABS` holds the edge ones.
 
 - One normalization rule: strip, lowercase, spaces and hyphens to `_`, then
   aliases. `coerce_<enum>` returns the member or None.
@@ -84,7 +159,8 @@ type.
 ## Facet schema (`facet_schema`)
 
 `ontology_registry.json` declares, per node type and for edges, each official
-facet's `kind` (`enum`, `number`, `date`, `text`, `list`) and `required` flag.
+facet's `kind` (`enum`, `number`, `date`, `text`, `list`, `money`, `period`)
+and `required` flag.
 It is a required registry field and the only copy of the per-type specs. An
 entity type can add facets under `node["entity:<entity_type>"]`, layered on
 `node["entity"]` (a layer key overrides the base); only entity subtypes are
@@ -100,19 +176,22 @@ Code checks only a minimum (`facet_schema_problems`): each spec is
 `view_type`, theme `stage` and edge `basis` are required enums. Every `enum`
 facet must have a vocabulary in `facet_vocabularies`. `NODE_FACET_SCHEMA` and
 `EDGE_FACET_SCHEMA` in `vocab.py` are only the built-in registry's base schema.
-In the shipped registry, event `event_date` and view `as_of` are dates, view
-`target_price` is `money`; the other vocabulary facets are optional enums. Entity types are
+In the shipped registry, event `event_date` and view `as_of` are dates, event
+`period` is a `period`, view `target_price` is `money`; the other vocabulary facets are optional enums. Entity types are
 company, person, institution, sector and region. Products stay in event and
 view text and are not entities. A
 `money` value is `{amount, currency[, qualifier]}` with a 3-letter currency and
 `qualifier: at_least` for a target like `NT$3100+`. Magnitudes parse exactly
 (`USD 1.45B` is 1,450,000,000). A bare number or a plain
-`$` names no currency and is refused.
+`$` names no currency and is refused. A `period` value is `{start, end}`
+(`Period` in `types.py`), each end a year, month or day (`2024`, `2024-03`,
+`2024-03-15`), with the start's first day not after the end's last day.
 
 `facet_schema.relation.<RELATION>` layers facets on the base `edge` spec, the
 way `entity:<type>` layers on `entity`. `EXPOSED_TO` requires `sentiment`;
-`WORKS_AT.role`, `BUY.confidence`, `BUY.product_type`, `COMPETE.area` and
-`OWNS.transaction_value` (money) are optional. A layer must name a registry
+`WORKS_AT.role`, `BUY.confidence`, `BUY.product_type`, `COMPETE.area`,
+`OWNS.transaction_value` (money), and a `period` on `BUY`, `COMPETE`, `OWNS`
+and `WORKS_AT` are optional. A layer must name a registry
 relation and cannot redeclare `basis`. Consensus flags stay free-form.
 
 `OntologyDB.upsert_edge` and `update_edge` refuse endpoints outside the
@@ -161,9 +240,11 @@ and `update_edge` apply it on write.
 domain and range rules), core companies, house themes, facet aliases, the
 official facet vocabularies (`facet_vocabularies`: per node type and for
 edges, each vocabulary's members with definitions, aliases and fallback).
-Pending suggestions are stored in a separate queue. Official edge facets are `sentiment` and `basis`
-(`extracted | synthesized`, set by code at each edge write). Other edge facet
-keys stay free-form, and `audit` reports them in `non_official_edge_facet_keys`. `canonicalize_edge` maps a raw relation and
+Pending suggestions are stored in a separate queue. Official edge facets are
+the base `edge` facets, `sentiment` and `basis` (`extracted | synthesized`,
+set by code at each edge write), plus the relation's own layer under
+`facet_schema.relation` (`edge_facet_keys(relation)`). Other edge facet keys
+stay free-form, and `audit` reports them in `non_official_edge_facet_keys`. `canonicalize_edge` maps a raw relation and
 direction to the canonical form. `create_minimal_registry()` is the built-in
 default. `load_registry` and `save_registry` read and write the JSON file.
 
