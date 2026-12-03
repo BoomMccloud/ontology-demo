@@ -1,8 +1,8 @@
 ---
 proposal_id: "ontology-cleanup"
-state: FRAMED
+state: PROVED
 witness: independent
-candidate: "638ecce @ main checkout, branch ontology-cleanup"
+candidate: "c8346d7 @ main checkout, branch ontology-cleanup"
 ---
 
 # Proposal: Ontology cleanup before the front end and MCP
@@ -106,6 +106,44 @@ Candidate: `638ecce @ /Users/jasonbxu/Documents/GitHub/stock_ontology (branch on
 - None. Settled by the human on 2026-12-03: an event the model gives no type becomes `news` (option a), so it can be matched to a catalyst once it occurred; a PM still picks the match.
 
 ## Proof
+
+Candidate: `c8346d7 @ /Users/jasonbxu/Documents/GitHub/stock_ontology (branch ontology-cleanup)` (witness tests on top of source tree 666e8d5; RED observed on that tree)
+
+**Protected witness**
+- Primary claim (a fresh-database ingest of an old-vocabulary note stores only RELATES_TO, news|earnings|meeting, no channel_check, sentiment without stance) — `tests/test_pipeline.py` / `test_a_note_in_the_old_vocabulary_stores_only_the_cleaned_ontology`
+  - Defect and boundary: the registry and vocab still accept `ABOUT`, `fact`, `catalyst`, `channel_check` and `stance`, so they reach stored records; boundary is model answer (raw JSON via `ExtractionResult.model_validate`) → `IngestionPipeline` with the shipped registry → `ontology.db` nodes and edges.
+  - Assertion: the stored graph has no ABOUT edge (consensus link included); the news event and the rumor view each have RELATES_TO to the company and to the theme; no event type outside news|earnings|meeting; no channel_check view; no view (consensus included) has a `stance` facet; the rumor's sentiment is `positive`; `report.errors == []`. The fake answers again without the fact/catalyst/channel_check items if the pipeline regenerates, so Build may either refuse or coerce them. Proves the primary claim. Limit: one note, fake LLM, fake embeddings; does not prove prompts or web pages stopped naming the removed values.
+- Primary claim, untyped event (human decision 2026-12-03) — `tests/test_pipeline.py` / `test_an_event_the_model_gives_no_type_is_stored_as_news`
+  - Defect and boundary: `_required_subtype` treats an omitted `event_type` as missing and the note is refused after 3 attempts; pipeline → stored node.
+  - Assertion: the note ingests with no error and the event is stored with `event_type == "news"`. Proves an untyped event becomes news. Limit: shipped registry only.
+- Primary claim, registry refusal — `tests/test_canonical_vocabulary.py` / `test_loading_a_registry_that_still_declares_a_removed_member_or_relation_is_refused[event_type-fact|event_type-catalyst|view_type-channel_check|view-facet-stance|relation-ABOUT]`
+  - Defect and boundary: `load_registry` accepts a registry that declares the removed members, the `stance` facet and the `ABOUT` relation; registry file → `load_registry`.
+  - Assertion: loading a copy of the shipped registry with one removed item declared again raises `ValueError` (pydantic `ValidationError` included). Proves a registry with any removed member or relation is refused. Limit: it does not check the message, or that ABOUT is accepted as an alias of RELATES_TO.
+- Guardrail 1 (a rating word lands in sentiment) — `tests/test_canonical_vocabulary.py` / `test_a_rating_word_the_model_gives_lands_in_the_views_sentiment[Buy|outperform|hold|SELL|cautious]`
+  - Defect and boundary: rating aliases exist only on STANCE, and `fold_cautious_conviction` reads only `stance`, so a rating given as `sentiment` is lost (stored `neutral`); boundary is model answer → pipeline → stored view facets.
+  - Assertion: stored `sentiment`/`conviction` is positive/medium, positive/medium, neutral/medium, negative/medium, negative/low. Proves rating words land in sentiment and `cautious` still sets low conviction. Limit: only for a rating given in the `sentiment` key; `hold` already passes today, so it guards against regression and is not RED.
+- Guardrails 2 and 3 (overrides, consensus link, overview and catalyst matching through RELATES_TO) — `tests/test_pipeline.py` / `test_overrides_consensus_overview_and_catalyst_matching_work_through_relates_to`
+  - Defect and boundary: RELATES_TO to an entity is parked in `pending_edges`, and the readers query `ABOUT` (`storage.py:100-103,711,1348`, `claims.py:24,157`); boundary is ingest → read APIs `get_entity_overview`, `query_entity_signals`, `search_ontology`, `get_entity_consensus`, `claims.trigger_events`.
+  - Assertion: for a mixed event with RELATES_TO overrides (Acme positive, Beta negative), the overview's effective sentiment is (positive, negative); the agent signals and web search each find the event under each company's override; Acme's consensus is linked to Acme only by RELATES_TO; and `trigger_events(Acme, 2026-11-01..30)` returns the occurred news event. Proves these features follow RELATES_TO. Limit: no web-page rendering. That only news, earnings and meeting events resolve a catalyst stays guarded by the existing `tests/test_claim_contract.py::test_only_an_eligible_event_matches_a_waiting_catalyst` (still green; Build updates its FACT/WATCH_EVENT records); that "as today" part has no RED.
+- Protected paths: `tests/test_pipeline.py` (the section headed "Ontology cleanup", from `_RawExtractionFakeLLM` to end of file) and `tests/test_canonical_vocabulary.py` (the section headed "Ontology cleanup", from `_SHIPPED_REGISTRY` to end of file).
+- Protected revision: `c8346d7` (compare with `git diff c8346d7 -- tests/test_pipeline.py tests/test_canonical_vocabulary.py`, limited to those sections).
+
+**Red evidence**
+- `uv run pytest -vv tests/test_pipeline.py tests/test_canonical_vocabulary.py -k "old_vocabulary or no_type or through_relates_to or removed_member or rating_word"` → 12 failed, 1 passed (`hold`). Failures:
+  - decisive: ABOUT edges present, event types `['catalyst','fact']`, a channel_check view stored, `stance` on 3 views, note links are ABOUT;
+  - untyped: `report.errors` = "event node is missing required facet 'event_type'";
+  - guardrail 2/3: overview `(None, None)`, signals and search `(False, False)`, consensus link `None`, trigger events `[]`;
+  - registry: 5× `DID NOT RAISE`;
+  - ratings: stored `neutral` instead of positive/negative, conviction `medium` instead of `low`.
+  - log: `/private/tmp/claude-502/-Users-jasonbxu--claude-spares-spare-pllycL/d1be9af4-e623-49ca-9abd-4c38d485f2f5/scratchpad/proof-red.log`.
+- `uv run pytest -q` → 12 failed (exactly the new witnesses), 1813 passed; no import, setup or unrelated failure.
+- Each claim has no proof until its command above is observed RED.
+
+**Supporting test plan**
+- `vocab.py` members, aliases and fallback (`EVENT_TYPE.fallback == "news"`, SENTIMENT carries the rating aliases, no STANCE) → Build: `tests/test_vocab.py`; catches a vocabulary that drifts from the registry.
+- `models.py` extraction schema no longer offers `stance`, `fact`, `catalyst` or `channel_check`, and the prompt names RELATES_TO for entity and theme → Build: `tests/test_staged_extraction.py` / `tests/test_llm_router.py`; catches prompts or schema still naming the removed values.
+- Existing tests that use the old vocabulary (`tests/test_claim_contract.py` FACT/WATCH_EVENT/VIEW_TYPES, `tests/test_catalyst_resolution.py`, `tests/test_canonical_vocabulary.py` signal-filter seed, `tests/fixtures/typed_registry_baseline_graph.json`) → Build updates them; catches stale fixtures that hide the removal.
+- Frame discrepancy for triage: the Frame says an untyped event "is stored as `fact` today"; observed it is refused (`pipeline.py:178-181`, `_required_subtype`). Build must change that, not only the `ExtractedEvent.event_type` default.
 
 ## Build
 
