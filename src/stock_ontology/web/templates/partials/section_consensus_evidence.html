@@ -1,0 +1,51 @@
+{% if is_company %}
+<section id="sec-consensus-evidence" class="section-block" aria-label="{{ t('consensus.evidence_heading') }}">
+  <h2>{{ t('consensus.evidence_heading') }}{% if consensus_evidence %} ({{ consensus_evidence | length }}){% endif %}</h2>
+  {% if consensus_evidence %}
+    <table class="catalog-table">
+      <thead>
+        <tr>
+          <th class="u-w-18pct">{{ t('consensus.col_side') }}</th>
+          <th class="u-w-24pct">{{ t('consensus.col_record') }}</th>
+          <th>{{ t('consensus.col_our_links') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rec in consensus_evidence %}
+          <tr data-record-id="{{ rec.id }}">
+            <td>
+              <span class="badge badge-{{ 'positive' if rec.side == 'supports' else 'negative' }}">{{ t('thesis.evidence_' ~ rec.side) }}</span>
+              {% if rec.date %}<div class="mono">{{ rec.date }}</div>{% endif %}
+            </td>
+            <td>
+              <a href="#node-{{ rec.id }}"><strong>{{ rec.name }}</strong></a>
+              <div class="source-cite">
+                {{ t_enum('node_type', rec.node_type) }}{% if rec.kind %} &bull; {{ t_enum(rec.node_type ~ '_type', rec.kind) }}{% endif %}
+              </div>
+              {% if rec.sentiment %}<span class="badge badge-{{ rec.sentiment }}">{{ t_enum('sentiment', rec.sentiment) }}</span>{% endif %}
+              {% if rec.source.label %}<div class="source-cite">{{ t('common.source') }} {{ rec.source.label }}</div>{% endif %}
+            </td>
+            <td>
+              {% if rec.links %}
+                <ul class="u-m-0 u-pl-18px">
+                  {% for link in rec.links %}
+                    <li>
+                      <span class="badge">{{ t('thesis.evidence_' ~ link.polarity) }}</span>
+                      <a href="/thesis/{{ link.thesis_id }}">{{ link.statement }}</a>
+                      {% if link.outcome %}<div class="entry-meta">{{ t('consensus.prediction_link', outcome=link.outcome) }}</div>{% endif %}
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                {{ t('common.none') }}
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p data-consensus-evidence-empty>{{ t('consensus.evidence_empty') }}</p>
+  {% endif %}
+</section>
+{% endif %}

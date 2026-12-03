@@ -1,0 +1,22 @@
+{% if is_company %}
+<section id="sec-house-view" class="section-block" aria-label="{{ t('entity.house_view') }}">
+  <h2>{{ t('entity.house_view') }}</h2>
+  {% if house_view %}
+    <p class="entry-meta">{{ t('entity.house_view_hint') }}</p>
+    <ul class="u-m-0 u-pl-18px">
+      {% for item in house_view %}
+        <li>
+          {% if item.sentiment %}
+            <span class="badge badge-{{ item.sentiment }}" data-house-sentiment="{{ item.sentiment }}">{{ t_enum('sentiment', item.sentiment) }}</span>
+          {% else %}
+            <span class="badge" data-house-sentiment="">{{ t('entity.house_view_no_sentiment') }}</span>
+          {% endif %}
+          <span class="mono">{{ item.count }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p data-house-empty>{{ t('entity.house_view_empty') }}</p>
+  {% endif %}
+</section>
+{% endif %}

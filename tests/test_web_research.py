@@ -862,3 +862,151 @@ def test_every_replacement_is_shown_and_an_event_with_no_page_is_a_plain_name(tm
     newer = row("/entity/ent_tsmc", "evt_new")
     assert 'Replaces <a href="/entity/ent_tsmc#node-evt_capex">Capex Raise</a>' in newer and "Replaced by" not in newer
     assert "Replace" not in row("/entity/ent_tsmc", "evt_old")
+
+
+# --- Company page: House view, evidence counts and consensus evidence (proposal company-and-home-pages)
+
+
+def test_the_company_page_counts_house_view_evidence_and_lists_consensus_evidence(tmp_path: Path) -> None:
+    import sqlite3
+
+    from stock_ontology.web.research.views import (
+        ConsensusEvidenceLink,
+        HouseViewCount,
+        build_entity_context,
+    )
+
+    db_path = tmp_path / "company.db"
+    seed_web_db(db_path)
+    now = "2026-11-01T00:00:00+00:00"
+    with OntologyDB(db_path, embedding_dim=DIM) as db:
+        records = [
+            # The company edge says positive, so the page shows positive, not the node's negative.
+            ("evt_beat", "event", "Q3 Beat", {"event_type": "earnings", "status": "occurred",
+                                              "event_date": "2026-11-01", "sentiment": "negative"}, "positive"),
+            ("vw_bear", "view", "Bear Note", {"view_type": "analyst_report", "sentiment": "negative",
+                                              "as_of": "2026-11-05"}, None),
+            ("vw_pm", "view", "PM Take", {"view_type": "pm_view", "sentiment": "positive", "as_of": "2026-11-06"}, None),
+            ("evt_rej_only", "event", "Only Rejected", {"event_type": "news", "status": "occurred",
+                                                        "event_date": "2026-11-02", "sentiment": "mixed"}, None),
+            # One more record for the open thesis, so its for and against counts differ.
+            ("evt_guide", "event", "Guide Up", {"event_type": "news", "status": "occurred",
+                                                "event_date": "2026-11-03", "sentiment": "positive"}, None),
+        ]
+        for idx, (node_id, node_type, name, facets, edge_sentiment) in enumerate(records, start=20):
+            db.upsert_node(Node(id=node_id, node_type=node_type, name=name, summary="s", facets=facets),
+                           embedding=unit_vec(idx))
+            edge_facets = {"basis": "extracted", **({"sentiment": edge_sentiment} if edge_sentiment else {})}
+            db.upsert_edge(Edge(id=f"about_{node_id}", from_id=node_id, to_id="ent_nvda", relation="RELATES_TO",
+                                facets=edge_facets))
+        db.upsert_consensus_view(
+            "ent_nvda",
+            Node(id="vw_cons_new", node_type="view", name="Consensus: Hold NVIDIA", summary="Hold.",
+                 facets={"sentiment": "mixed", "as_of": "2026-11-10"}),
+            unit_vec(30), ["evt_beat", "vw_pm"], ["vw_bear"],
+        )
+        open_id, rejected_id = (
+            db.claims.add_theses("thm_power", ["ent_nvda"], statement, sentiment, now)[0]
+            for statement, sentiment in (("Power wins", "positive"), ("Power loses", "negative"))
+        )
+        support = db.claims.add_catalyst(open_id, event="Beat", by_date="2026-12-31", polarity="support",
+                                         outcome="Up", settle_by="2026-12-31", reason="R", now=now)
+        detract = db.claims.add_catalyst(open_id, event="Miss", by_date="2026-12-31", polarity="detract",
+                                         outcome="Down", settle_by="2026-12-31", reason="R", now=now)
+        with db.transaction():
+            db.claims.set_occurred(support, "occurred", "evt_beat", now)
+            db.claims.set_followed(support, "followed", now)
+            db.claims.set_occurred(detract, "occurred", "evt_q3", now)
+            db.claims.set_thesis_status(rejected_id, "reject", "No", now)
+            db.claims.add_evidence([
+                (open_id, None, "evt_beat", "supports"),
+                (open_id, None, "vw_bear", "contradicts"),
+                (open_id, None, "evt_guide", "supports"),
+                (open_id, support, "evt_q3", "supports"),
+                (open_id, detract, "vw_analyst", "supports"),  # supports a detracting outcome: against
+                (open_id, detract, "evt_beat", "contradicts"),  # contradicts a detracting outcome: for
+                (rejected_id, None, "evt_rej_only", "supports"),
+                (rejected_id, None, "evt_beat", "contradicts"),  # one record linked to both theses
+            ], "confirmed")
+
+    def snapshot() -> list[Any]:
+        conn = sqlite3.connect(db_path)
+        try:
+            return [conn.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()  # noqa: S608
+                    for table in ("claim_theses", "claim_catalysts", "claim_evidence", "jobs")]
+        finally:
+            conn.close()
+
+    before = snapshot()
+    client = TestClient(create_app(Settings(db_path=db_path, embedding_dim=DIM, data_dir=tmp_path), llm=FakeWebLLM()))
+    page = client.get("/entity/ent_nvda")
+    assert page.status_code == 200
+    assert snapshot() == before, "the company page writes nothing and queues no job"
+
+    with OntologyDB(db_path, embedding_dim=DIM, read_only=True) as db:
+        ctx = build_entity_context(db, "ent_nvda", data_dir=tmp_path, lang="en")
+        empty = build_entity_context(db, "ent_tsmc", data_dir=tmp_path, lang="en")
+    assert raw_facet_paths(ctx) == []
+    for key in ("house_view", "consensus_evidence", "theses"):
+        assert all(dataclasses.is_dataclass(item) for item in ctx[key]), key
+
+    # 1. Each record once, by the sentiment the page shows; nothing reachable only through the rejected thesis.
+    assert ctx["house_view"] == [HouseViewCount("positive", 3), HouseViewCount("negative", 1), HouseViewCount(None, 1)]
+
+    # 2. For, against and graded per thesis; support on the detracting outcome counts against.
+    counts = {row.thesis_id: (row.evidence_for, row.evidence_against, row.graded, row.predictions)
+              for row in ctx["theses"]}
+    assert counts == {open_id: (3, 2, 1, 2), rejected_id: (1, 1, 0, 0)}
+
+    # 3. Every SUPPORTS and CONTRADICTS record but the pm_view, with its links to our theses.
+    rows = {row.id: row for row in ctx["consensus_evidence"]}
+    assert set(rows) == {"evt_beat", "vw_bear"}
+    beat, bear = rows["evt_beat"], rows["vw_bear"]
+    assert (beat.side, beat.node_type, beat.kind, beat.date, beat.sentiment) == (
+        "supports", "event", "earnings", "2026-11-01", "positive")
+    assert (bear.side, bear.node_type, bear.kind, bear.date, bear.sentiment) == (
+        "contradicts", "view", "analyst_report", "2026-11-05", "negative")
+    assert set(beat.links) == {
+        ConsensusEvidenceLink(open_id, "Power wins", None, None, "supports"),
+        ConsensusEvidenceLink(open_id, "Power wins", detract, "Down", "contradicts"),
+        ConsensusEvidenceLink(rejected_id, "Power loses", None, None, "contradicts"),
+    }
+    assert bear.links == (ConsensusEvidenceLink(open_id, "Power wins", None, None, "contradicts"),)
+
+    text = page.text
+    house = text.split('id="sec-house-view"', 1)[1].split("</section>", 1)[0]
+    assert 'data-house-sentiment="positive">' in house and "data-house-empty" not in house
+    theses = text.split('id="sec-theses"', 1)[1].split("</section>", 1)[0]
+    open_row = theses.split(f'href="/thesis/{open_id}"', 1)[1].split("</tr>", 1)[0]
+    assert '<td class="mono" data-evidence-for>3</td>' in open_row
+    assert '<td class="mono" data-evidence-against>2</td>' in open_row
+    assert '<td class="mono" data-predictions-graded>1 of 2</td>' in open_row
+    evidence = text.split('id="sec-consensus-evidence"', 1)[1].split("</section>", 1)[0]
+    assert 'data-record-id="evt_beat"' in evidence and 'data-record-id="vw_bear"' in evidence
+    assert "vw_pm" not in evidence and "PM Take" not in evidence
+    assert 'href="#node-evt_beat"' in evidence and f'href="/thesis/{rejected_id}"' in evidence
+
+    # 4. A company with no thesis and no consensus shows the empty states.
+    assert empty["house_view"] == [] and empty["consensus_evidence"] == [] and empty["theses"] == []
+    tsmc = client.get("/entity/ent_tsmc").text
+    assert "data-house-empty" in tsmc.split('id="sec-house-view"', 1)[1].split("</section>", 1)[0]
+    assert "data-consensus-evidence-empty" in tsmc.split('id="sec-consensus-evidence"', 1)[1].split("</section>", 1)[0]
+    # A person has no House view and no consensus evidence section.
+    kenji = client.get("/entity/ent_kenji").text
+    assert 'id="sec-house-view"' not in kenji and 'id="sec-consensus-evidence"' not in kenji
+
+
+def test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting_prediction() -> None:
+    from stock_ontology.web.research.views import _evidence_sides
+
+    def link(node_id: str, polarity: str) -> dict[str, str]:
+        return {"node_id": node_id, "polarity": polarity}
+
+    thesis = {
+        "evidence": [link("a", "supports"), link("b", "contradicts")],
+        "catalysts": [
+            {"polarity": "support", "evidence": [link("a", "supports"), link("c", "contradicts")]},
+            {"polarity": "detract", "evidence": [link("d", "supports"), link("e", "contradicts"), link("b", "supports")]},
+        ],
+    }
+    assert _evidence_sides(thesis) == {"supports": {"a", "e"}, "contradicts": {"b", "c", "d"}}

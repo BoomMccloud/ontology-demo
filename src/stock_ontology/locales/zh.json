@@ -959,5 +959,19 @@
   "thesis.unlink": "移除",
   "thesis.add_catalyst": "添加催化剂",
   "thesis.remove_catalyst": "删除催化剂",
-  "thesis.confirm_remove_catalyst": "从论点中删除此催化剂？"
+  "thesis.confirm_remove_catalyst": "从论点中删除此催化剂？",
+  "entity.house_view": "内部观点",
+  "entity.house_view_hint": "与未被否决的论点关联的记录，按情绪各计一次。",
+  "entity.house_view_empty": "没有记录关联到未被否决的论点。",
+  "entity.house_view_no_sentiment": "无情绪",
+  "consensus.evidence_heading": "市场共识的证据",
+  "consensus.evidence_empty": "没有记录支持或反驳市场共识。",
+  "consensus.col_record": "记录",
+  "consensus.col_side": "对共识的影响",
+  "consensus.col_our_links": "关联到我们的论点",
+  "consensus.prediction_link": "预测：{outcome}",
+  "thesis.col_evidence_for": "支持证据",
+  "thesis.col_evidence_against": "反对证据",
+  "thesis.col_graded": "已判定的预测",
+  "thesis.graded_count": "{total} 项中 {graded} 项"
 }
