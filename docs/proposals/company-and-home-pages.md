@@ -1,8 +1,8 @@
 ---
 proposal_id: "company-and-home-pages"
-state: REVISING
+state: BUILT
 witness: builder
-candidate: "git tree 4cf42452 @ worktree/company-and-home-pages, uncommitted on 8ae4524"
+candidate: "git tree 61f7546d @ worktree/company-and-home-pages, uncommitted on f6eb4cc"
 ---
 
 # Proposal: Company Page and Home Page
@@ -152,12 +152,14 @@ Builder route: the decisive witness Frame names in `tests/test_web_research.py` 
 
 ## Build
 
-Candidate: git tree `d862ba163a5443f1c750fc964b77425a2234ad18`, uncommitted on top of `0bfddcb @ worktree/company-and-home-pages` (branch `proposal/company-and-home-pages`)
+Candidate: git tree `61f7546d62a1582c13a977521dfce03f7809e7bf` = HEAD `f6eb4cc` plus the uncommitted `src/`, `tests/` and `docs/architecture/` changes @ worktree/company-and-home-pages (branch `proposal/company-and-home-pages`). Built with a throwaway index: `git read-tree HEAD`, `git add -A -- src tests docs/architecture`, `git write-tree`.
 
 ### Files changed
 
-- `tests/test_web_research.py`: adds the decisive witness `test_the_company_page_counts_house_view_evidence_and_lists_consensus_evidence`, and the unit test `test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting_prediction` for the counting helper on a thesis with links at both the thesis and the catalyst level.
-- `src/stock_ontology/web/research/views.py`:
+- `tests/test_web_research.py`:
+  - Adds the decisive witness `test_the_company_page_counts_house_view_evidence_and_lists_consensus_evidence`, and the unit test `test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting_prediction` for the counting helper on a thesis with links at both the thesis and the catalyst level.
+  - Audit R1 revision: the witness gives the open thesis unequal counts. It adds one record, `evt_guide` (positive news event, no company edge), linked to the open thesis as `supports`, so the open thesis is 3 for and 2 against. Assertions updated to match: House view positive 3 (was 2), open thesis counts `(3, 2, 1, 2)` (was `(2, 2, 1, 2)`), rendered cell `data-evidence-for>3` (was 2). The rendered `data-evidence-against>2` assertion is unchanged and now tells the two columns apart. No other assertion changed.
+- `src/stock_ontology/web/research/views.py` (unchanged in this revision):
   - Three frozen dataclasses: `HouseViewCount`, `ConsensusEvidenceLink` and `ConsensusEvidenceRow`.
   - Four fields on `CompanyThesisRow`: `evidence_for`, `evidence_against`, `graded` and `predictions`.
   - Four helpers: `_evidence_sides` counts distinct records per side and flips the sides on a `detract` catalyst; `_record_sentiments` takes the overview's `effective_sentiment` (company edge first, then the node); `_house_view` counts each record once, skipping theses with status `reject`, in the order positive, negative, mixed, neutral, none; `_consensus_evidence` lists incoming SUPPORTS and CONTRADICTS edges from events and views to the active consensus, leaves out `pm_view`, sorts newest first with undated records last, and attaches each record's `claim_evidence` links.
@@ -168,28 +170,30 @@ Candidate: git tree `d862ba163a5443f1c750fc964b77425a2234ad18`, uncommitted on t
 - `src/stock_ontology/web/templates/partials/section_theses.html`: adds Evidence for, Evidence against and Predictions graded ("n of m"). Primary claim 2.
 - `src/stock_ontology/locales/{en,es,fr,ja,ko,zh}.json`: 14 fixed labels in every locale. Supports and contradicts reuse the existing `thesis.evidence_*` keys.
 - `docs/architecture/web.md`: one line naming the new presentation models.
-- No README constraint entry: no durable constraint beyond the tests.
+- No production code changed in this revision. No README constraint entry: no durable constraint beyond the tests.
 
 ### Unit evidence
 
 - Builder-owned decisive witness: `uv run pytest -q tests/test_web_research.py::test_the_company_page_counts_house_view_evidence_and_lists_consensus_evidence`
-  - RED: 1 failed with `ImportError` (`HouseViewCount` and `ConsensusEvidenceLink` don't exist in `web/research/views.py`), the expected missing behavior. Log: scratchpad `build/red.log`.
+  - RED (first build): 1 failed with `ImportError` (`HouseViewCount` and `ConsensusEvidenceLink` don't exist in `web/research/views.py`), the expected missing behavior. Log: scratchpad `build/red.log`.
+  - RED (R1, swapped cells): in a scratch copy of the worktree with `{{ row.evidence_for }}` and `{{ row.evidence_against }}` swapped in `partials/section_theses.html`, the same command gives 1 failed at `assert '<td class="mono" data-evidence-for>3</td>' in open_row`. Log: scratchpad `build-r1/swap-red.log`.
 - `uv run pytest -q tests/test_web_research.py::test_evidence_sides_count_each_record_once_per_side_and_flip_on_a_detracting_prediction`: GREEN. No separate RED, since it was written after `_evidence_sides` and the decisive witness's RED covered that behavior.
 
 ### Green evidence
 
-- Decisive witness, same command: 1 passed. It asserts:
-  - House view: positive 2, negative 1, no sentiment 1. A record on both theses counts once, a record reachable only through the rejected thesis isn't counted, and a company edge override wins over the node's sentiment.
-  - Per thesis: open thesis for 2, against 2, graded 1 of 2 (support on the detract catalyst counts against); rejected thesis 1, 1, 0 of 0.
+- Decisive witness, same command, on the candidate: 1 passed. It asserts:
+  - House view: positive 3, negative 1, no sentiment 1. A record on both theses counts once, a record reachable only through the rejected thesis isn't counted, and a company edge override wins over the node's sentiment.
+  - Per thesis: open thesis for 3, against 2, graded 1 of 2 (support on the detract catalyst counts against); rejected thesis 1, 1, 0 of 0. The rendered open row shows for 3, against 2 and "1 of 2".
   - Consensus evidence lists the event and the view with ids, dates, kinds and thesis links, and leaves out the `pm_view`.
   - A company with no thesis and no consensus shows both empty states; a person shows neither section.
   - Every list is dataclasses and `raw_facet_paths` is empty.
   - `GET /entity/{id}` leaves `claim_theses`, `claim_catalysts`, `claim_evidence` and `jobs` unchanged.
-- Gate: `uv run pytest -q`: 1828 passed, including `test_entity_page_templates_only_see_presentation_models` (unchanged), the theme and thesis page tests, `tests/test_i18n.py` and `tests/test_web_navigation.py`.
+- Gate: `uv run pytest -q`: 1828 passed.
 - Gate: `uv run ruff check .`: all checks passed.
 - Gate: `uv run pyright`, as in `.github/workflows/checks.yml`: 0 errors.
-- Render check, TestClient on `seed_web_db`: `/entity/ent_nvda` in en and ja returned 200 with the consensus evidence list (2 records with thesis links), the House view counts and the new thesis columns. `/entity/ent_tsmc` in en and ja returned 200 with both empty states.
-- Orchestrator recheck: `uv run pytest -q tests/test_web_research.py tests/test_i18n.py`: 29 passed. No existing line of `tests/test_web_research.py` was removed.
+- `git diff --stat HEAD -- tests`: additions only, so no existing line of `tests/test_web_research.py` was removed.
+- Earlier render check, TestClient on `seed_web_db`: `/entity/ent_nvda` and `/entity/ent_tsmc` in en and ja returned 200. On that seed `ent_nvda` has no theses, so it shows the House view empty state and no theses table; the witness's own fixture covers the populated cases. Not rerun in R1, since no production code changed.
+- Orchestrator recheck: the `src` and `docs/architecture` trees equal the first build's tree `d862ba16`, so only `tests/test_web_research.py` changed (7 insertions, 3 deletions). `uv run pytest -q tests/test_web_research.py`: 14 passed.
 
 ### Intervention record
 
@@ -199,6 +203,7 @@ Candidate: git tree `d862ba163a5443f1c750fc964b77425a2234ad18`, uncommitted on t
 
 - None.
 - Note: the existing theses table is still hidden for a company with no theses, as before. For that company the empty state appears in the House view section.
+- Not addressed, outside the Packet and left for triage: the Audit's residual risks, including the unwitnessed `direction != "incoming"` filter in `_consensus_evidence`.
 
 ## Audit
 
