@@ -71,6 +71,8 @@
   "section.views_col_thesis": "Thèse et source",
   "section.related_aria": "Entités associées",
   "section.related_heading": "Entités associées",
+  "relationship_graph.heading": "Chemins de relations",
+  "relationship_graph.empty": "Aucun chemin de relations enregistré à afficher.",
   "section.related_col_entity": "Entité",
   "section.related_col_type": "Type",
   "section.related_col_relationship": "Relation",

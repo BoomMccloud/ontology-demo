@@ -12,7 +12,9 @@ from pydantic import BaseModel
 
 from stock_ontology.agent import OntologyAgent
 from stock_ontology.i18n import normalize_language, translate
+from stock_ontology.services import GraphQueries
 from stock_ontology.web.shell import WebShell
+from stock_ontology.web.shared import relationship_graph_view
 
 MAX_CHAT_SESSIONS = 50
 
@@ -69,7 +71,9 @@ def build_router(shell: WebShell) -> APIRouter:
         with shell.open_db(lang) as db:
             try:
                 agent = OntologyAgent(
-                    db, shell.llm, model=shell.agent_models.for_turn(), language=lang, data_dir=settings.data_dir
+                    db, shell.llm, model=shell.agent_models.for_turn(), language=lang,
+                    data_dir=settings.data_dir, graph_generator=GraphQueries(db).relationship_graph,
+                    current_day=settings.current_day(),
                 )
                 turn = agent.chat(prompt, history)
             except Exception as exc:  # noqa: BLE001
@@ -85,17 +89,18 @@ def build_router(shell: WebShell) -> APIRouter:
                 )
             sessions[sid] = turn.history
 
-        return JSONResponse(
-            {
-                "session_id": sid,
-                "lang": lang,
-                "reply": turn.reply,
-                "tools_used": list(turn.tools_used),
-                "provider": turn.provider,
-                "model": turn.model,
-                "fallback_used": turn.fallback_used,
-            }
-        )
+        response = {
+            "session_id": sid,
+            "lang": lang,
+            "reply": turn.reply,
+            "tools_used": list(turn.tools_used),
+            "provider": turn.provider,
+            "model": turn.model,
+            "fallback_used": turn.fallback_used,
+        }
+        if turn.graph is not None:
+            response["graph"] = relationship_graph_view(turn.graph, data_dir=settings.data_dir, lang=lang)
+        return JSONResponse(response)
 
     @router.post("/api/chat/reset")
     def chat_reset(payload: ChatResetRequest) -> JSONResponse:

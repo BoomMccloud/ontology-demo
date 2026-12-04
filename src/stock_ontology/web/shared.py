@@ -4,19 +4,59 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlencode
 
 from stock_ontology.audit import node_type_label
-from stock_ontology.i18n import DEFAULT_LANGUAGE, translate, translate_enum, translate_facet_label
+from stock_ontology.i18n import DEFAULT_LANGUAGE, format_relation_label, translate, translate_enum, translate_facet_label
 from stock_ontology.models import Node
 from stock_ontology.registry import OntologyRegistry
 from stock_ontology.search import node_source_file, resolve_safe_note_path
 from stock_ontology.services import GraphStore
 
 GENERAL_FOLDERS = {"_general", "(root)"}
+
+
+def relationship_graph_view(graph: Mapping[str, Any], *, data_dir: Path | None, lang: str) -> dict[str, Any]:
+    """Prepare the shared browser model and resolve record links for either host."""
+    nodes = []
+    for node in graph["nodes"]:
+        node_type = node["node_type"]
+        entity_type = node["entity_type"]
+        view = {
+            "id": node["id"], "name": node["name"], "node_type": node_type,
+            "type_label": (translate_enum("entity_type", entity_type, lang=lang) if entity_type
+                           else translate_enum("node_type", node_type, lang=lang)),
+        }
+        if node_type in {"entity", "theme"}:
+            view["href"] = f"/{node_type}/{quote(node['id'], safe='')}"
+        source_file = node["source_file"]
+        if data_dir is not None and source_file and resolve_safe_note_path(data_dir, source_file) is not None:
+            view["source_href"] = f"/catalog?{urlencode({'file': source_file})}"
+        nodes.append(view)
+
+    edges, edge_indexes = [], {}
+    for edge in graph["edges"]:
+        edge_indexes[edge["edge_id"]] = len(edges)
+        edges.append({
+            "from_id": edge["from_id"], "to_id": edge["to_id"], "relation": edge["relation"],
+            "label": format_relation_label(edge["relation"], lang=lang),
+        })
+    return {
+        "root_id": graph["root_id"],
+        "nodes": nodes,
+        "edges": edges,
+        "paths": [
+            {"start_id": path["start_id"], "edge_indexes": [edge_indexes[edge_id] for edge_id in path["edge_ids"]]}
+            for path in graph["paths"]
+        ],
+        "heading": translate("relationship_graph.heading", lang=lang),
+        "empty": translate("relationship_graph.empty", lang=lang),
+        "source_label": translate("ontology.source_note", lang=lang),
+    }
 
 
 def editor_node(node: Node, lang: str) -> dict[str, str]:

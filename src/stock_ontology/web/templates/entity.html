@@ -17,6 +17,10 @@
   {% include "partials/section_numbers.html" %}
   {% include "partials/section_events.html" %}
   {% include "partials/section_views.html" %}
+  {% if relationship_graph %}
+    <div data-relationship-graph="company-relationship-graph-data"></div>
+    <script id="company-relationship-graph-data" type="application/json">{{ relationship_graph | tojson }}</script>
+  {% endif %}
   {% include "partials/section_related_entities.html" %}
 
   <p class="portal-more-link">

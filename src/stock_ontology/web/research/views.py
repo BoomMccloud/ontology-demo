@@ -15,7 +15,7 @@ from stock_ontology.i18n import (
 )
 from stock_ontology.models import resolve_item_sentiment
 from stock_ontology.observations import measurable
-from stock_ontology.services import GraphStore, reconcile_sentiment
+from stock_ontology.services import GraphQueries, GraphStore, reconcile_sentiment
 from stock_ontology.services.processing import AGREES, CATALYST_FIELDS, OPERATORS
 from stock_ontology.vocab import (
     is_synthesized_edge,
@@ -26,6 +26,7 @@ from stock_ontology.web.shared import (
     event_marks,
     format_facet_pairs,
     format_source_citation,
+    relationship_graph_view,
 )
 
 COMPANY_FACET_KEYS = (
@@ -1235,6 +1236,7 @@ def build_entity_context(
 
     facets: dict[str, Any] = entity.get("facets", {})
     entity_type = str(facets.get("entity_type", "entity"))
+    is_company = is_company_entity(entity_type)
 
     company_facets = format_facet_pairs(facets, COMPANY_FACET_KEYS, lang=lang)
     person_facets = format_facet_pairs(facets, PERSON_FACET_KEYS, lang=lang)
@@ -1263,7 +1265,7 @@ def build_entity_context(
     return {
         "entity": _entity_header(entity, entity_type),
         "entity_type": entity_type,
-        "is_company": is_company_entity(entity_type),
+        "is_company": is_company,
         "is_person": entity_type == "person" or bool(person_facets),
         "company_facets": company_facets,
         "person_facets": person_facets,
@@ -1275,6 +1277,9 @@ def build_entity_context(
         "views": [_view_row(vw, data_dir) for vw in views],
         "themes": [_theme_link_row(thm) for thm in overview["themes"]],
         "related_entities": [_related_entity_row(rel) for rel in overview["related_entities"]],
+        "relationship_graph": relationship_graph_view(
+            GraphQueries(db).relationship_graph(entity_id), data_dir=data_dir, lang=lang
+        ) if is_company else None,
         "theses": _company_thesis_rows(db, theses, claim_nodes, today or _real_day()),
         "house_view": _house_view(theses, claim_nodes, sentiments),
         "consensus_evidence": _consensus_evidence(db, str(cons_raw["id"]), theses, sentiments, data_dir)

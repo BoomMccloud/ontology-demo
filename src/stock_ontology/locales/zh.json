@@ -71,6 +71,8 @@
   "section.views_col_thesis": "论点与来源引用",
   "section.related_aria": "关联实体",
   "section.related_heading": "关联实体",
+  "relationship_graph.heading": "关系路径",
+  "relationship_graph.empty": "没有可显示的已记录关系路径。",
   "section.related_col_entity": "实体",
   "section.related_col_type": "类型",
   "section.related_col_relationship": "关系",

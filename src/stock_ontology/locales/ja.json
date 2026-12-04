@@ -71,6 +71,8 @@
   "section.views_col_thesis": "論旨と出典",
   "section.related_aria": "関連エンティティ",
   "section.related_heading": "関連エンティティ",
+  "relationship_graph.heading": "関係パス",
+  "relationship_graph.empty": "表示できる記録済みの関係パスがありません。",
   "section.related_col_entity": "エンティティ",
   "section.related_col_type": "種別",
   "section.related_col_relationship": "関係",

@@ -567,12 +567,14 @@ def test_agent_chat_returns_immutable_turn_contract(tmp_path: Path) -> None:
         "provider",
         "model",
         "fallback_used",
+        "graph",
     ]
     with pytest.raises(dataclasses.FrozenInstanceError):
         first.reply = "changed"  # type: ignore[misc]
 
     assert "Keep (POSITIVE)" in first.reply
     assert "Affected companies" in second.reply
+    assert first.graph is None and second.graph is None
 
     # History is an opaque tuple handed back unchanged; it grows across turns.
     assert isinstance(first.history, tuple) and isinstance(second.history, tuple)

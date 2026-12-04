@@ -406,7 +406,9 @@ def test_web_clean_reader_pages_no_db_ids_plumbing_or_italic_markers(tmp_path: P
     # Entity page resolves 1-hop via event by human name (never evt_... ID) and resolves disk note title
     r_ent = client.get(f"/entity/{comp.id}")
     assert r_ent.status_code == 200
-    ent_visible = html.unescape(re.sub(r"<[^>]+>", " ", r_ent.text))
+    # Script bodies are inert data and aren't visible text on the reader page.
+    without_scripts = re.sub(r"<script\b[^>]*>.*?</script>", "", r_ent.text, flags=re.DOTALL)
+    ent_visible = html.unescape(re.sub(r"<[^>]+>", " ", without_scripts))
     assert "event: Bridge Launch Event" in ent_visible
     assert "via event" not in ent_visible
     assert evt_bridge.id not in ent_visible

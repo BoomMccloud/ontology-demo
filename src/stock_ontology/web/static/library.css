@@ -710,6 +710,67 @@ code,
   font-family: var(--font-mono);
 }
 
+.relationship-graph {
+  margin: 12px 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border-rule);
+  background: var(--bg-subtle);
+}
+
+.relationship-graph h2 {
+  margin: 0 0 6px;
+  color: var(--burgundy);
+  font: bold 14px var(--font-ui);
+}
+
+.relationship-graph p {
+  margin: 0;
+}
+
+.relationship-graph-paths {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 19rem;
+  overflow: auto;
+}
+
+.relationship-graph-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 0;
+}
+
+.relationship-graph-path + .relationship-graph-path {
+  border-top: 1px solid var(--border-rule);
+}
+
+.relationship-graph-node {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 5px;
+  border: 1px solid var(--border-rule);
+  background: var(--bg-pane);
+  overflow-wrap: anywhere;
+}
+
+.relationship-graph-type,
+.relationship-graph-source,
+.relationship-graph-edge {
+  font: 11px var(--font-ui);
+}
+
+.relationship-graph-type,
+.relationship-graph-edge {
+  color: var(--ink-muted);
+}
+
 /* Search & Advanced Search Screen */
 .search-box {
   background: var(--bg-subtle);

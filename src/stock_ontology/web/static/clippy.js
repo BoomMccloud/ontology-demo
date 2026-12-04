@@ -94,7 +94,7 @@
     return safe;
   }
 
-  function renderMessage(role, text, toolsUsed) {
+  function renderMessage(role, text, toolsUsed, graph) {
     const wrapper = document.createElement("div");
     wrapper.className = "clippy-msg " + (role === "user" ? "clippy-msg-user" : "clippy-msg-bot");
 
@@ -106,6 +106,10 @@
     const bodyEl = document.createElement("div");
     bodyEl.innerHTML = formatReplyHtml(text);
     wrapper.appendChild(bodyEl);
+
+    if (role === "bot" && graph && window.RelationshipGraph) {
+      wrapper.appendChild(window.RelationshipGraph.render(graph));
+    }
 
     const metaParts = [];
     if (Array.isArray(toolsUsed) && toolsUsed.length > 0) {
@@ -122,14 +126,15 @@
     messagesBox.scrollTop = messagesBox.scrollHeight;
   }
 
-  function appendMessage(role, text, toolsUsed, isReset) {
-    renderMessage(role, text, toolsUsed);
+  function appendMessage(role, text, toolsUsed, { isReset, graph } = {}) {
+    renderMessage(role, text, toolsUsed, graph);
     const history = loadHistory();
     history.push({
       role: role,
       text: text,
       toolsUsed: toolsUsed || [],
       isReset: Boolean(isReset),
+      graph: graph,
     });
     saveHistory(history);
   }
@@ -168,7 +173,7 @@
       const data = await resp.json();
       ok = resp.ok && !data.error;
       if (data.session_id) setSessionId(data.session_id);
-      appendMessage("bot", data.reply || data.error || i18n.no_response, data.tools_used || []);
+      appendMessage("bot", data.reply || data.error || i18n.no_response, data.tools_used || [], { graph: data.graph });
     } catch (err) {
       appendMessage("bot", i18n.network_error + err);
     } finally {
@@ -203,7 +208,7 @@
       sessionStorage.removeItem(STORAGE_KEY);
       sessionStorage.removeItem(HISTORY_KEY);
       messagesBox.innerHTML = "";
-      appendMessage("bot", i18n.reset_message, [], true);
+      appendMessage("bot", i18n.reset_message, [], { isReset: true });
     });
   }
 
@@ -240,7 +245,7 @@
       messagesBox.innerHTML = "";
     }
     savedHistory.forEach((entry) => {
-      renderMessage(entry.role, entry.text, entry.toolsUsed);
+      renderMessage(entry.role, entry.text, entry.toolsUsed, entry.graph);
     });
   }
 

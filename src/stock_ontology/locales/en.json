@@ -71,6 +71,8 @@
   "section.views_col_thesis": "Thesis & Source Citation",
   "section.related_aria": "Related Entities",
   "section.related_heading": "Related Entities",
+  "relationship_graph.heading": "Relationship paths",
+  "relationship_graph.empty": "No stored relationship paths to display.",
   "section.related_col_entity": "Entity",
   "section.related_col_type": "Type",
   "section.related_col_relationship": "Relationship",

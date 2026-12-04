@@ -71,6 +71,8 @@
   "section.views_col_thesis": "Tesis y cita de fuente",
   "section.related_aria": "Entidades relacionadas",
   "section.related_heading": "Entidades relacionadas",
+  "relationship_graph.heading": "Rutas de relaciones",
+  "relationship_graph.empty": "No hay rutas de relaciones registradas para mostrar.",
   "section.related_col_entity": "Entidad",
   "section.related_col_type": "Tipo",
   "section.related_col_relationship": "Relación",

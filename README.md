@@ -57,6 +57,7 @@ Other components call the agent through two entry points and nothing else.
   turn.reply          # str, the answer
   turn.history        # tuple, pass back next time; don't inspect it
   turn.tools_used     # tuple[str, ...], tools called in this turn only
+  turn.graph          # current turn's relationship graph, or None
   turn.provider, turn.model, turn.fallback_used  # from the answering Pydantic AI ModelResponse
   ```
 
@@ -239,6 +240,9 @@ Run `./deploy.sh` after pushing `main`. It deploys a commit only after its GitHu
 - The web app talks to the agent only through `OntologyAgent(...)` and `OntologyAgent.chat()`. It stores `ChatTurn.history` per session without inspecting it and never reads or writes other agent attributes (`messages`, `tool_trace`, `last_provider`, and so on).
   **Why:** the pydantic-ai rewrite kept `/api/chat` working only because the agent's attribute names happened to survive; a stated contract lets agent internals change without breaking the web chat (proposal `agent-chat-contract`, 2026-11-22).
   **Guarded by:** `tests/test_web_clippy.py::test_web_chat_endpoint_uses_only_agent_chat` and `tests/test_agent.py::test_agent_chat_returns_immutable_turn_contract`.
+- Build relationship graphs for both Clippy and the company page through `GraphQueries.relationship_graph`. Attach a Clippy graph only from a successful `generate_relationship_graph` call in the current turn.
+  **Why:** a path must use stored edges, and a previous answer's graph would give the wrong evidence for an ordinary or failed follow-up (`relationship-graph`).
+  **Guarded by:** `tests/test_web_clippy.py::test_clippy_returns_only_the_current_questions_stored_relationship_path` and `::test_company_relationship_graph_loads_without_clippy`.
 - Give the agent its chat model as a Pydantic AI `Model` (`OntologyAgent(..., model=, model_settings=)`, built by `build_agent_models`). Never route agent chat through `LLMClient` or wrap it in a custom `Model` adapter.
   **Why:** the custom `LLMClientModel` adapter dropped `model_settings`, so upstream controls such as `max_tokens` never reached the provider while Clippy was too verbose (proposal `native-pydantic-ai-models`, 2026-11-24).
   **Guarded by:** `tests/test_agent.py::test_agent_answers_through_native_model_with_model_settings` and `tests/test_agent.py::test_agent_falls_back_to_next_native_model_and_stamps_answering_provider`.

@@ -71,6 +71,8 @@
   "section.views_col_thesis": "논지 및 출처",
   "section.related_aria": "관련 엔티티",
   "section.related_heading": "관련 엔티티",
+  "relationship_graph.heading": "관계 경로",
+  "relationship_graph.empty": "표시할 저장된 관계 경로가 없습니다.",
   "section.related_col_entity": "엔티티",
   "section.related_col_type": "유형",
   "section.related_col_relationship": "관계",

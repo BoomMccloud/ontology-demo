@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -51,6 +51,41 @@ Rules:
    - Report the exact deterministic counts from tool output (`total_matched`, `counts_by_sentiment`, `counts_by_subtype`), list each matching item with its date, `effective_sentiment` (noting when a `RELATES_TO` edge override sets the company-specific polarity), and source file path (`facets.source.file_path`).
    - If `unclassified_in_scope` is greater than 0, explicitly note how many older items in scope lack a `sentiment` facet and mention that running `stock-ontology ingest --force` classifies legacy notes.
 """
+
+GRAPH_TOOL_NAME = "generate_relationship_graph"
+
+GRAPH_INSTRUCTIONS = """
+Use `generate_relationship_graph` when asked to draw a graph, show how records connect, or summarize recent company news.
+- Use a stored node ID as the root. For questions about particular evidence, pass its stored node IDs in `focus_node_ids`.
+- For dated company news, use `query_entity_signals` with the requested dates and news category first. Use the returned news IDs as the focus, or an empty list if no news matches. Report the period actually covered.
+"""
+
+GRAPH_TOOL_SCHEMA = {
+    "name": GRAPH_TOOL_NAME,
+    "description": (
+        "Generate a displayable relationship graph for this answer from stored ontology records. "
+        "Use focus IDs for a question about specific signals or records."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "start_node_id": {"type": "string", "description": "Exact stored ID of the graph root."},
+            "focus_node_ids": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": 40,
+                "description": "Only show paths to these records. Pass [] for no matches. Omit for a neighborhood.",
+            },
+            "max_hops": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "description": "Maximum path depth, default 2.",
+            },
+        },
+        "required": ["start_node_id"],
+    },
+}
 
 
 def build_agent_system_prompt(language: str = DEFAULT_LANGUAGE) -> str:
@@ -268,6 +303,7 @@ class ChatTurn:
     provider: str | None
     model: str | None
     fallback_used: bool
+    graph: Mapping[str, Any] | None = None
 
 
 class OntologyAgent:
@@ -290,6 +326,8 @@ class OntologyAgent:
         language: str = DEFAULT_LANGUAGE,
         toolsets: Sequence[AbstractToolset[Any]] = (),
         data_dir: Path | None = None,
+        graph_generator: Callable[..., Mapping[str, Any]] | None = None,
+        current_day: str | None = None,
     ) -> None:
         if not db.read_only:
             raise ValueError(
@@ -302,6 +340,8 @@ class OntologyAgent:
         self.language = normalize_language(language) or DEFAULT_LANGUAGE
         self.toolsets = list(toolsets)
         self.data_dir = Path(data_dir) if data_dir is not None else None
+        self.graph_generator = graph_generator
+        self.current_day = current_day
         self.messages: list[ModelMessage] = []
         self.tool_trace: list[dict[str, Any]] = []
         self.last_provider: str | None = None
@@ -508,6 +548,8 @@ class OntologyAgent:
             "traverse_graph": lambda: self._tool_traverse_graph(**args),
             "list_catalog": lambda: self._tool_list_catalog(),
         }
+        if (generate_graph := self.graph_generator) is not None:
+            handlers[GRAPH_TOOL_NAME] = lambda: dict(generate_graph(**args))
         handler = handlers.get(name)
         if handler is None:
             return {"error": f"Unknown tool: {name!r}"}
@@ -527,6 +569,7 @@ class OntologyAgent:
 
             return handler
 
+        schemas = TOOL_SCHEMAS if self.graph_generator is None else [*TOOL_SCHEMAS, GRAPH_TOOL_SCHEMA]
         return FunctionToolset(
             [
                 Tool.from_schema(
@@ -536,7 +579,7 @@ class OntologyAgent:
                     json_schema=schema["parameters"],
                     sequential=True,
                 )
-                for schema in TOOL_SCHEMAS
+                for schema in schemas
             ]
         )
 
@@ -556,9 +599,14 @@ class OntologyAgent:
 
     def ask(self, user_message: str, max_rounds: int = 8) -> str:
         """Process a user query over the read-only ontology and return the final answer."""
+        instructions = build_agent_system_prompt(self.language)
+        if self.graph_generator is not None:
+            instructions += GRAPH_INSTRUCTIONS
+        if self.current_day:
+            instructions += f"\nCurrent research date: {self.current_day}."
         agent = Agent(
             self.model,
-            instructions=build_agent_system_prompt(self.language),
+            instructions=instructions,
             model_settings=self.model_settings,
             toolsets=[
                 self._ontology_toolset(),
@@ -593,11 +641,18 @@ class OntologyAgent:
         self.last_fallback_used = False
         trace_start = len(self.tool_trace)
         reply = self.ask(user_message, max_rounds=max_rounds)
+        trace = self.tool_trace[trace_start:]
+        graph = next(
+            (entry["result"] for entry in reversed(trace)
+             if entry["tool"] == GRAPH_TOOL_NAME and "root_id" in entry["result"]),
+            None,
+        )
         return ChatTurn(
             reply=reply,
             history=tuple(self.messages),
-            tools_used=tuple(entry["tool"] for entry in self.tool_trace[trace_start:]),
+            tools_used=tuple(entry["tool"] for entry in trace),
             provider=self.last_provider,
             model=self.last_model,
             fallback_used=self.last_fallback_used,
+            graph=graph,
         )

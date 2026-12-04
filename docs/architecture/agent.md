@@ -20,8 +20,9 @@ and `model_settings` on every request. `llm` is only used to embed tool queries.
 two ways to call it:
 
 - `chat(message, history=())` returns a `ChatTurn`, a frozen dataclass with
-  `reply`, `history`, `tools_used` (this turn only), `provider`, `model`, and
-  `fallback_used`. Use it when the caller keeps its own sessions. `history` is
+  `reply`, `history`, `tools_used` (this turn only), `provider`, `model`,
+  `fallback_used`, and an optional `graph` from the current turn. Use it when
+  the caller keeps its own sessions. `history` is
   opaque: store it and pass it back to the next `chat()` call unchanged.
 - `ask(message, max_rounds=8)` returns the reply text and keeps history inside
   the agent until `reset()`. The CLI uses this.
@@ -47,8 +48,13 @@ Tools exposed to the model (`TOOL_SCHEMAS`):
 - `traverse_graph`: breadth-first walk from a node.
 - `list_catalog`: counts and top nodes, for orientation.
 
-Each tool is a thin wrapper over an `OntologyDB` query or the shared search. Every call is recorded
-in a tool trace that the web chat shows.
+Clippy supplies `GraphQueries.relationship_graph` when it constructs the agent. The agent then
+registers `generate_relationship_graph` as a tool, with optional focus on specific stored records.
+A successful call supplies the current turn's `graph` alongside the reply. The company page uses
+the same query and browser renderer.
+
+Each tool calls an `OntologyDB` query, the shared graph query, or the shared search. The web chat
+shows the names of the tools called during the turn.
 
 `build_agent_system_prompt(language)` adds a reply-language instruction. The
 graph's own text stays in its original language.
